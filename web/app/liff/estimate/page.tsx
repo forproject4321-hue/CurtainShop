@@ -25,7 +25,8 @@ type Product = { product_id: number; name: string; base_price: number; price_uni
 
 // 1 บรรทัดในใบสรุปราคา = ของในตะกร้า + ชื่อ/ราคา/หน่วยจากแคตตาล็อก
 //   id = key ของรายการในตะกร้า (ใช้ติ๊กเลือก และลบออกจากตะกร้าหลังส่ง)
-type Item = { id: string; product_id: number; name: string; price_unit: string; width: number | null; height: number | null; quantity: number; unit_price: number };
+//   room = ห้องที่ติดตั้ง (null = ไม่ระบุห้อง)
+type Item = { id: string; product_id: number; name: string; price_unit: string; width: number | null; height: number | null; quantity: number; unit_price: number; room: string | null };
 
 // ============================================================
 // บล็อก 2: รวมตะกร้ากับแคตตาล็อก + คิดยอด
@@ -40,8 +41,19 @@ function joinCart(cart: CartItem[], products: Product[]): Item[] {
     return [{
       id: c.key, product_id: c.product_id, name: p.name, price_unit: p.price_unit,
       width: c.width ?? null, height: c.height ?? null, quantity: c.quantity, unit_price: p.base_price,
+      room: c.room ?? null,
     }];
   });
+}
+
+// จัดกลุ่มรายการตามห้อง เรียงตามห้องที่ใส่ก่อน / "ไม่ระบุห้อง" ไว้ท้ายสุด
+//   ใช้แค่ตอนแสดงผล ไม่มีผลกับราคา
+function groupByRoom(list: Item[]): { room: string | null; items: Item[] }[] {
+  const rooms = [...new Set(list.map((i) => i.room).filter((r): r is string => r !== null))];
+  const groups = rooms.map((room) => ({ room: room as string | null, items: list.filter((i) => i.room === room) }));
+  const noRoom = list.filter((i) => i.room === null);
+  if (noRoom.length) groups.push({ room: null, items: noRoom });
+  return groups;
 }
 
 // ยอดรวม: คิดเหมือน server (priceItems ใน lib/quotation.ts) ตัวเลขจะได้ตรงกัน
@@ -117,7 +129,7 @@ export default function LiffEstimate() {
       const res = await api<{ estimate: { estimate_id: number } }>("/api/liff/estimates", {
         method: "POST",
         body: JSON.stringify({
-          items: selected.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity })),
+          items: selected.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity, room_name: i.room })),
           room_count: rooms,
           billing: buyer,
         }),
@@ -262,61 +274,78 @@ function EditToggle({ editing, onChange }: { editing: boolean; onChange: (editin
 }
 
 // ตารางรายการ: ส่ง onToggle = มีช่องติ๊กเลือก / ส่ง onRemove = มีปุ่มลบ (ทั้งคู่ใช้แค่ขั้นสรุปราคา)
+//   มีรายการไหนระบุห้อง = แบ่งหัวข้อตามห้อง / ไม่มีเลย = รายการเรียงต่อกันแบบเดิม (ไม่มีหัวข้อ)
 function ItemTable({ items, unpicked, onToggle, onRemove }: {
   items: Item[]; unpicked?: Set<string>; onToggle?: (id: string) => void; onRemove?: (id: string) => void;
 }) {
+  const groups = groupByRoom(items);
+  const showRooms = groups.some((g) => g.room !== null);
   return (
     <div className="border-t border-border">
       <div className="flex justify-between gap-3 py-2 text-sm text-muted-foreground border-b border-border">
         <span>รายการ</span><span>รวม (฿)</span>
       </div>
-      {items.map((i) => {
-        const size = lineArea(i, i.price_unit); // ตร.ม.รวม / เมตรรวม / null = นับชิ้น
-        const noSize = missingSize(i, i.price_unit); // ไม่มีขนาด = ไม่นับรวม ติ๊กไม่ได้ ต้องไปกรอกขนาดใหม่
-        const off = noSize || (unpicked?.has(i.id) ?? false);
-        // จำนวนที่คิดเงิน + หน่วย แบบคอลัมน์ "จำนวน / หน่วย / ราคาต่อหน่วย" ของ FlowAccount
-        const qty = `${size === null ? i.quantity : size.toFixed(2)} ${i.price_unit}`;
-        return (
-          <label key={i.id} className={`flex items-start gap-2 py-3 border-b border-border ${off ? "opacity-50" : ""}`}>
-            {onToggle && (
-              <input type="checkbox" checked={!off} disabled={noSize} onChange={() => onToggle(i.id)} className="mt-1.5 w-4 h-4 accent-[var(--primary)] shrink-0" />
-            )}
-            <span className="flex-1 min-w-0 space-y-0.5">
-              <span className="flex justify-between gap-3 text-base">
-                <span className="font-medium">{i.name}</span>
-                <span className="font-mono font-semibold whitespace-nowrap">{noSize ? "–" : baht(lineTotal(i, i.price_unit))}</span>
-              </span>
-              {noSize && (
-                <span className="block text-sm text-amber-800">
-                  ยังไม่มีขนาด{" "}
-                  <Link href={`/liff/catalog/${i.product_id}/measure`} className="font-semibold underline">กรอกขนาด</Link>
-                  {" "}แล้วลบรายการนี้ทิ้ง
-                </span>
-              )}
-              {/* ที่มาของจำนวน: ผ้าม่าน = กว้าง × สูง × บาน / หน่วยเมตร = กว้าง × บาน */}
-              {size !== null && !noSize && (
-                <span className="block text-sm text-muted-foreground">
-                  {isAreaUnit(i.price_unit)
-                    ? `กว้าง ${i.width} × สูง ${i.height} ม. × ${i.quantity} หน้าต่าง = ${qty}`
-                    : `กว้าง ${i.width} ม. × ${i.quantity} หน้าต่าง = ${qty}`}
-                </span>
-              )}
-              <span className="block text-sm text-muted-foreground">
-                {qty} × {baht(i.unit_price)} / {i.price_unit}
-              </span>
-            </span>
-            {/* ปุ่มลบ: เอาออกจากตะกร้าเลย / preventDefault กันกดแล้วไปติ๊กช่องเลือกของแถวนี้ (ปุ่มอยู่ใน label) */}
-            {onRemove && (
-              <button type="button" aria-label={`ลบ ${i.name}`}
-                onClick={(e) => { e.preventDefault(); if (confirm(`ลบ "${i.name}" ออกจากใบสรุปราคา?`)) onRemove(i.id); }}
-                className="-mr-1 shrink-0 rounded-lg p-1.5 text-stone-400 active:text-red-600">
-                <Trash2 size={18} />
-              </button>
-            )}
-          </label>
-        );
-      })}
+      {groups.map((g) => (
+        <div key={g.room ?? "no-room"}>
+          {showRooms && (
+            <p className={`mt-2 rounded-lg px-3 py-1.5 text-base font-bold ${g.room ? "bg-primary/10 text-foreground" : "bg-muted text-muted-foreground"}`}>
+              {g.room ?? "ไม่ระบุห้อง"}
+            </p>
+          )}
+          {g.items.map((i) => <ItemRow key={i.id} i={i} unpicked={unpicked} onToggle={onToggle} onRemove={onRemove} />)}
+        </div>
+      ))}
     </div>
+  );
+}
+
+// 1 แถวในตารางรายการ
+function ItemRow({ i, unpicked, onToggle, onRemove }: {
+  i: Item; unpicked?: Set<string>; onToggle?: (id: string) => void; onRemove?: (id: string) => void;
+}) {
+  const size = lineArea(i, i.price_unit); // ตร.ม.รวม / เมตรรวม / null = นับชิ้น
+  const noSize = missingSize(i, i.price_unit); // ไม่มีขนาด = ไม่นับรวม ติ๊กไม่ได้ ต้องไปกรอกขนาดใหม่
+  const off = noSize || (unpicked?.has(i.id) ?? false);
+  // จำนวนที่คิดเงิน + หน่วย แบบคอลัมน์ "จำนวน / หน่วย / ราคาต่อหน่วย" ของ FlowAccount
+  const qty = `${size === null ? i.quantity : size.toFixed(2)} ${i.price_unit}`;
+  return (
+    <label className={`flex items-start gap-2 py-3 border-b border-border ${off ? "opacity-50" : ""}`}>
+      {onToggle && (
+        <input type="checkbox" checked={!off} disabled={noSize} onChange={() => onToggle(i.id)} className="mt-1.5 w-4 h-4 accent-[var(--primary)] shrink-0" />
+      )}
+      <span className="flex-1 min-w-0 space-y-0.5">
+        <span className="flex justify-between gap-3 text-base">
+          <span className="font-medium">{i.name}</span>
+          <span className="font-mono font-semibold whitespace-nowrap">{noSize ? "–" : baht(lineTotal(i, i.price_unit))}</span>
+        </span>
+        {noSize && (
+          <span className="block text-sm text-amber-800">
+            ยังไม่มีขนาด{" "}
+            <Link href={`/liff/catalog/${i.product_id}/measure`} className="font-semibold underline">กรอกขนาด</Link>
+            {" "}แล้วลบรายการนี้ทิ้ง
+          </span>
+        )}
+        {/* ที่มาของจำนวน: ผ้าม่าน = กว้าง × สูง × บาน / หน่วยเมตร = กว้าง × บาน */}
+        {size !== null && !noSize && (
+          <span className="block text-sm text-muted-foreground">
+            {isAreaUnit(i.price_unit)
+              ? `กว้าง ${i.width} × สูง ${i.height} ม. × ${i.quantity} หน้าต่าง = ${qty}`
+              : `กว้าง ${i.width} ม. × ${i.quantity} หน้าต่าง = ${qty}`}
+          </span>
+        )}
+        <span className="block text-sm text-muted-foreground">
+          {qty} × {baht(i.unit_price)} / {i.price_unit}
+        </span>
+      </span>
+      {/* ปุ่มลบ: เอาออกจากตะกร้าเลย / preventDefault กันกดแล้วไปติ๊กช่องเลือกของแถวนี้ (ปุ่มอยู่ใน label) */}
+      {onRemove && (
+        <button type="button" aria-label={`ลบ ${i.name}`}
+          onClick={(e) => { e.preventDefault(); if (confirm(`ลบ "${i.name}" ออกจากใบสรุปราคา?`)) onRemove(i.id); }}
+          className="-mr-1 shrink-0 rounded-lg p-1.5 text-stone-400 active:text-red-600">
+          <Trash2 size={18} />
+        </button>
+      )}
+    </label>
   );
 }
 
@@ -326,12 +355,12 @@ function RoomStepper({ value, onChange, error }: { value: string; onChange: (v: 
   const set = (x: number) => onChange(String(Math.min(MAX_ROOMS, Math.max(1, x))));
   return (
     <div className={`flex items-center rounded-xl border bg-card ${error ? "border-red-400" : "border-border"}`}>
-      <button type="button" onClick={() => set(n - 1)} disabled={n <= 1} aria-label="ลดจำนวนห้อง"
+      <button type="button" onClick={() => set(n - 1)} disabled={n <= 1} aria-label="ลดจำนวนชุด"
         className="px-3 py-1.5 text-lg disabled:text-muted-foreground/40">−</button>
-      <input type="text" inputMode="numeric" maxLength={2} value={value} aria-label="จำนวนห้องที่ติดเหมือนกัน" aria-invalid={!!error}
+      <input type="text" inputMode="numeric" maxLength={2} value={value} aria-label="จำนวนชุดที่เหมือนกัน" aria-invalid={!!error}
         onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
         className="w-8 bg-transparent text-center text-base font-semibold outline-none" />
-      <button type="button" onClick={() => set(n + 1)} disabled={n >= MAX_ROOMS} aria-label="เพิ่มจำนวนห้อง"
+      <button type="button" onClick={() => set(n + 1)} disabled={n >= MAX_ROOMS} aria-label="เพิ่มจำนวนชุด"
         className="px-3 py-1.5 text-lg disabled:text-muted-foreground/40">+</button>
     </div>
   );
@@ -349,12 +378,12 @@ function Totals({ rooms, roomSubTotal, subTotal, vat, total, roomInput, roomErro
       {showRooms && (
         <div className="space-y-1.5 border-b border-border pb-2">
           <div className="flex justify-between text-muted-foreground">
-            <span>ราคาต่อห้อง</span><span className="font-mono">{baht(roomSubTotal)}</span>
+            <span>ราคาต่อชุด</span><span className="font-mono">{baht(roomSubTotal)}</span>
           </div>
           <div className="flex items-center justify-between gap-3 text-muted-foreground">
             <span>ติดเหมือนกัน</span>
             <span className="flex items-center gap-2">
-              {roomInput ?? <span className="font-mono">{rooms}</span>} ห้อง
+              {roomInput ?? <span className="font-mono">{rooms}</span>} ชุด
             </span>
           </div>
           {roomError && <p className="text-sm text-red-600" role="alert">{roomError}</p>}

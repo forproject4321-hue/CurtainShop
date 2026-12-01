@@ -9,6 +9,7 @@ import Link from "next/link";
 import { ArrowDownUp, Camera, Check, ChevronDown, Search, SlidersHorizontal, X } from "lucide-react";
 import { useApi } from "@/components/liff/LiffProvider";
 import {PageHeader, CartLink} from "@/components/liff/PageHeader";
+import { RoomBar } from "@/components/liff/RoomPicker";
 // สินค้าจริงจาก GET /api/liff/catalog (เฉพาะแคตตาล็อกที่เปิดให้ลูกค้าเห็น)
 type Fabric = {
   product_id: number; name: string; base_price: number; price_unit: string; image_url: string | null; category: string; catalog: string;
@@ -250,6 +251,8 @@ export default function LiffCatalog() {
       <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 -top-6 h-56 bg-[radial-gradient(ellipse_45%_60%_at_50%_40%,rgba(226,190,240,.55),rgba(214,240,200,.35)_55%,transparent_75%)] blur-xl" />
        <PageHeader backHref="/liff" backLabel="หน้าหลัก" />
       <div className="relative space-y-4 px-4">
+        {/* ห้องที่ติดตั้ง (ไม่บังคับ) ของที่ใส่ตะกร้าจากหน้านี้ไปจะติดชื่อห้องนี้ */}
+        <RoomBar />
         <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white/90 px-3 py-2.5 shadow-sm backdrop-blur focus-within:border-stone-400">
           <Search size={16} className="shrink-0 text-stone-500" aria-hidden="true" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" enterKeyHint="search"

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/liff/PageHeader";
 import { Plus, Trash2 } from "lucide-react";
 import { isAreaUnit, lineTotal, lineArea, missingSize, priceMode } from "@/lib/pricing";
 import { MAX_QTY } from "@/lib/quantity";
+import { RoomBar } from "@/components/liff/RoomPicker";
 
 type Product = {
   product_id: number;
@@ -15,36 +16,123 @@ type Product = {
 };
 
 // ============================================================
-// บล็อก 1: ข้อมูล 1 กล่อง = 1 ขนาดหน้าต่าง (เก็บเป็นข้อความ เพราะระหว่างพิมพ์ช่องอาจว่าง)
+// บล็อก 1: ข้อมูลของ 1 กล่อง (1 กล่อง = หน้าต่าง 1 ขนาด)
 // ============================================================
-type Win = { id: number; w: string; h: string; qty: string };
-const newWin = (id: number): Win => ({ id, w: "", h: "", qty: "1" });
+// ค่าที่ลูกค้ากรอกเก็บเป็นข้อความ (string) ไม่ใช่ตัวเลข
+//   เพราะระหว่างพิมพ์ ช่องอาจยังว่าง "" หรือพิมพ์ค้างไว้ที่ "1." ซึ่งเก็บเป็นตัวเลขไม่ได้
+type Win = {
+  id: number;  // เลขประจำกล่อง ใช้ตอนแก้ค่าหรือลบกล่อง
+  w: string;   // กว้าง (เมตร)
+  h: string;   // สูง (เมตร)
+  qty: string; // จำนวนบาน
+};
+
+// สร้างกล่องใหม่: กว้าง/สูงยังว่าง จำนวนเริ่มที่ 1
+function newWin(id: number): Win {
+  return { id: id, w: "", h: "", qty: "1" };
+}
 
 // ============================================================
 // บล็อก 2: ฟังก์ชันช่วย (หน้าบ้าน)
 // ============================================================
-const num = (s: string) => (s.trim() === "" ? NaN : Number(s));
-const baht = (n: number) => `฿${n.toLocaleString("th-TH", { maximumFractionDigits: 2 })}`;
 
-// กรองตัวอักษรที่พิมพ์: ขนาด = ทศนิยมไม่เกิน 2 ตำแหน่ง / จำนวน = เลขจำนวนเต็มไม่เกิน 3 หลัก
-const okDecimal = (s: string) => /^\d{0,3}(\.\d{0,2})?$/.test(s);
-const okInt = (s: string) => /^\d{0,3}$/.test(s);
+// แปลงข้อความเป็นตัวเลข
+//   "2.5" → 2.5
+//   ""    → NaN (แปลว่า "ยังไม่ได้กรอก")
+//   ที่ไม่ใช้ Number("") ตรงๆ เพราะมันได้ 0 → ระบบจะเข้าใจผิดว่าลูกค้ากรอก 0
+function num(text: string): number {
+  if (text.trim() === "") {
+    return NaN;
+  }
+  return Number(text);
+}
 
-// แปลงกล่องเป็นรายการสำหรับสูตรราคา (lib/pricing.ts)
-const toLine = (win: Win, price: number) => ({ width: num(win.w), height: num(win.h), quantity: num(win.qty), unit_price: price });
+// แสดงเป็นเงินบาท ใส่ลูกน้ำ ทศนิยมไม่เกิน 2 ตำแหน่ง
+//   1500     → "฿1,500"
+//   1234.567 → "฿1,234.57"
+function baht(amount: number): string {
+  const formatted = amount.toLocaleString("th-TH", { maximumFractionDigits: 2 });
+  return "฿" + formatted;
+}
 
-// ตรวจค่าในกล่อง คืนข้อความ error หรือ null ถ้าครบ
+// ตรวจตัวอักษรที่ลูกค้าพิมพ์ในช่องกว้าง/สูง (ผ่าน = true)
+//   รับ: เลขไม่เกิน 3 หลัก + ทศนิยมไม่เกิน 2 ตำแหน่ง เช่น "" "2" "2." "2.5" "150.25"
+//   ไม่รับ: "2.555" (ทศนิยม 3 ตำแหน่ง) "1000" (4 หลัก) "abc" (ไม่ใช่ตัวเลข)
+//   อ่าน pattern:  ^ = เริ่มต้น  \d{0,3} = ตัวเลข 0-3 ตัว
+//                 (\.\d{0,2})? = จุด + ตัวเลข 0-2 ตัว (มีหรือไม่มีก็ได้)  $ = จบ
+const DECIMAL_PATTERN = /^\d{0,3}(\.\d{0,2})?$/;
+function okDecimal(text: string): boolean {
+  return DECIMAL_PATTERN.test(text);
+}
+
+// ตรวจตัวอักษรที่ลูกค้าพิมพ์ในช่องจำนวน (ผ่าน = true)
+//   รับ: เลขจำนวนเต็มไม่เกิน 3 หลัก เช่น "" "1" "12"
+//   ไม่รับ: "1.5" (มีจุด) "1000" (4 หลัก)
+const INTEGER_PATTERN = /^\d{0,3}$/;
+function okInt(text: string): boolean {
+  return INTEGER_PATTERN.test(text);
+}
+
+// แปลงกล่องเป็นรูปแบบที่สูตรราคา (lib/pricing.ts) ต้องการ
+//   ต้องแปลงก่อน เพราะกล่องเก็บค่าเป็นข้อความ แต่สูตรต้องใช้ตัวเลข
+//   เช่น { w: "2", h: "1.5", qty: "1" } ราคา 500 → { width: 2, height: 1.5, quantity: 1, unit_price: 500 }
+function toLine(win: Win, price: number) {
+  return {
+    width: num(win.w),
+    height: num(win.h),
+    quantity: num(win.qty),
+    unit_price: price,
+  };
+}
+
+// ตรวจค่าในกล่อง
+//   กรอกครบ   → null
+//   ไม่ครบ/ผิด → ข้อความ error ที่จะโชว์ให้ลูกค้าเห็น
 function winError(win: Win, unit: string): string | null {
-  const q = num(win.qty);
-  if (!Number.isInteger(q) || q < 1 || q > MAX_QTY) return `จำนวนต้องเป็นเลข 1–${MAX_QTY}`;
-  if (missingSize(toLine(win, 0), unit)) return isAreaUnit(unit) ? "กรุณากรอกกว้างและสูงให้มากกว่า 0" : "กรุณากรอกความกว้างให้มากกว่า 0";
+  // 1) จำนวนต้องเป็นเลขจำนวนเต็ม 1 ถึง MAX_QTY
+  const qty = num(win.qty);
+  const qtyOk = Number.isInteger(qty) && qty >= 1 && qty <= MAX_QTY;
+  if (!qtyOk) {
+    return `จำนวนต้องเป็นเลข 1–${MAX_QTY}`;
+  }
+
+  // 2) ขนาดต้องครบตามหน่วย (ใช้ missingSize จาก lib ให้ตรงกับที่ server ตรวจ)
+  //    ส่งราคา 0 ไป เพราะตอนนี้ตรวจแค่ขนาด ยังไม่ได้คิดเงิน
+  if (missingSize(toLine(win, 0), unit)) {
+    if (isAreaUnit(unit)) {
+      return "กรุณากรอกกว้างและสูงให้มากกว่า 0";
+    }
+    return "กรุณากรอกความกว้างให้มากกว่า 0";
+  }
+
   return null;
 }
 
-// ราคาของกล่อง (ข้อมูลไม่ครบ = 0)
-const winTotal = (win: Win, p: Product) => (winError(win, p.price_unit) ? 0 : lineTotal(toLine(win, p.base_price), p.price_unit));
-// พื้นที่รวม / ความยาวรวม (ข้อมูลไม่ครบ = 0)
-const winSize = (win: Win, p: Product) => (winError(win, p.price_unit) ? 0 : lineArea(toLine(win, p.base_price), p.price_unit) ?? 0);
+// ราคาของกล่อง (บาท)
+//   กรอกยังไม่ครบ → 0 (ยังไม่โชว์ราคา เพราะคิดจากค่าที่ไม่ครบจะได้ตัวเลขผิด)
+//   เช่น กว้าง 2 สูง 1.5 จำนวน 1 ราคา ฿500/ตร.ม. → 3 ตร.ม. × ฿500 = 1500
+function winTotal(win: Win, product: Product): number {
+  if (winError(win, product.price_unit)) {
+    return 0;
+  }
+  const line = toLine(win, product.base_price);
+  return lineTotal(line, product.price_unit);
+}
+
+// พื้นที่รวม / ความยาวรวม / หลาที่ใช้ ของกล่อง (ไว้แสดงผล)
+//   กรอกยังไม่ครบ → 0
+//   สินค้าชิ้น/ชุด → lineArea ให้ null กลับมา → แสดงเป็น 0
+function winSize(win: Win, product: Product): number {
+  if (winError(win, product.price_unit)) {
+    return 0;
+  }
+  const line = toLine(win, product.base_price);
+  const size = lineArea(line, product.price_unit);
+  if (size === null) {
+    return 0;
+  }
+  return size;
+}
 
 export default function MeasurePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -70,39 +158,107 @@ export default function MeasurePage({ params }: { params: Promise<{ id: string }
   //   ชิ้น / ชุด   = จำนวนอย่างเดียว
   // ============================================================
   const mode = priceMode(p.price_unit);
-  const showWidth = mode !== "piece";
-  const showHeight = isAreaUnit(p.price_unit);
-  const sizeLabel = showHeight ? "พื้นที่รวม" : "ความยาวรวม";
-  const qtyLabel = mode === "piece" ? `จำนวน (${p.price_unit})` : "จำนวน (บาน)";
+  const showWidth = mode !== "piece";          // ชิ้น/ชุด ไม่ต้องกรอกกว้าง
+  const showHeight = isAreaUnit(p.price_unit); // เฉพาะ ตร.ม. / หลา ที่ต้องกรอกสูง
+
+  // ชื่อบรรทัดสรุปขนาดในกล่อง
+  let sizeLabel = "ความยาวรวม"; // เมตร
+  if (mode === "yard") {
+    sizeLabel = "ผ้าที่ใช้";
+  } else if (showHeight) {
+    sizeLabel = "พื้นที่รวม"; // ตร.ม.
+  }
+
+  // ชื่อช่องจำนวน: ชิ้น/ชุด ใช้หน่วยของสินค้า เช่น "จำนวน (ชุด)" / ผ้าม่านนับเป็นบาน
+  let qtyLabel = "จำนวน (บาน)";
+  if (mode === "piece") {
+    qtyLabel = `จำนวน (${p.price_unit})`;
+  }
 
   // ============================================================
   // บล็อก 5: การกระทำของผู้ใช้
   // ============================================================
-  const update = (wid: number, field: "w" | "h" | "qty", value: string) => {
-    if (!(field === "qty" ? okInt(value) : okDecimal(value))) return; // พิมพ์ตัวที่ไม่ใช่ตัวเลข = ไม่รับ
-    setAdded(false);
-    setWins(wins.map((x) => (x.id === wid ? { ...x, [field]: value } : x)));
-  };
-  const addWin = () => setWins([...wins, newWin(Math.max(...wins.map((x) => x.id)) + 1)]);
-  const removeWin = (wid: number) => setWins(wins.filter((x) => x.id !== wid));
 
-  const grandTotal = wins.reduce((s, x) => s + winTotal(x, p), 0);
+  // ลูกค้าพิมพ์ในช่อง กว้าง / สูง / จำนวน ของกล่องที่ id = winId
+  function update(winId: number, field: "w" | "h" | "qty", value: string) {
+    // พิมพ์ตัวที่ไม่ผ่าน (เช่น ตัวอักษร, ทศนิยม 3 ตำแหน่ง) = ไม่รับ ช่องจะไม่เปลี่ยน
+    let ok: boolean;
+    if (field === "qty") {
+      ok = okInt(value);
+    } else {
+      ok = okDecimal(value);
+    }
+    if (!ok) {
+      return;
+    }
 
-  const submit = () => {
-    setTried(true);
-    if (wins.some((x) => winError(x, p.price_unit))) return;
-    for (const x of wins) {
+    setAdded(false); // แก้ค่าแล้ว ซ่อนข้อความ "เพิ่มแล้ว" ของรอบก่อน
+
+    // สร้างรายการกล่องใหม่ เปลี่ยนแค่กล่องที่แก้ กล่องอื่นเหมือนเดิม
+    //   (React ต้องได้ array ใหม่ถึงจะรู้ว่าต้องวาดหน้าใหม่ แก้ของเดิมตรงๆ ไม่ได้)
+    const newWins = wins.map((win) => {
+      if (win.id !== winId) {
+        return win;
+      }
+      return { ...win, [field]: value };
+    });
+    setWins(newWins);
+  }
+
+  // เพิ่มกล่องใหม่ต่อท้าย id = id มากสุดตอนนี้ + 1 (ไม่ซ้ำกับกล่องที่มีอยู่)
+  function addWin() {
+    let maxId = 0;
+    for (const win of wins) {
+      if (win.id > maxId) {
+        maxId = win.id;
+      }
+    }
+    setWins([...wins, newWin(maxId + 1)]);
+  }
+
+  // ลบกล่อง = เก็บไว้ทุกกล่อง ยกเว้นกล่องที่ id = winId
+  function removeWin(winId: number) {
+    const newWins = wins.filter((win) => win.id !== winId);
+    setWins(newWins);
+  }
+
+  // ราคารวมทุกกล่อง (กล่องที่กรอกไม่ครบ winTotal ให้ 0)
+  //   เช่น กล่อง 1 = 1500, กล่อง 2 = 0 (ยังกรอกไม่ครบ) → 1500
+  const grandTotal = wins.reduce((sum, win) => sum + winTotal(win, p), 0);
+
+  // กด "เพิ่มลงใบสรุปราคา"
+  function submit() {
+    setTried(true); // ให้โชว์ error ทุกกล่อง แม้กล่องที่ยังไม่ได้พิมพ์อะไร
+
+    // กล่องที่ยังกรอกไม่ครบ มีสักกล่อง = ยังไม่เพิ่ม
+    const badWins = wins.filter((win) => winError(win, p.price_unit) !== null);
+    if (badWins.length > 0) {
+      return;
+    }
+
+    // 1 กล่อง = 1 รายการในตะกร้า (เก็บแค่ขนาด/จำนวน ไม่เก็บราคา ราคาดึงใหม่ตอนเปิดใบสรุป)
+    for (const win of wins) {
+      let width: number | undefined = undefined;
+      if (showWidth) {
+        width = Number(win.w);
+      }
+      let height: number | undefined = undefined;
+      if (showHeight) {
+        height = Number(win.h);
+      }
       add({
         product_id: p.product_id,
-        quantity: Number(x.qty),
-        width: showWidth ? Number(x.w) : undefined,
-        height: showHeight ? Number(x.h) : undefined,
+        quantity: Number(win.qty),
+        width: width,
+        height: height,
       });
     }
+
+    // เริ่มฟอร์มใหม่ให้กรอกชุดถัดไปได้เลย
     setWins([newWin(1)]);
     setTried(false);
     setAdded(true);
-  };
+  }
 
   const inputCls = "w-full rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-primary";
 
@@ -208,6 +364,8 @@ export default function MeasurePage({ params }: { params: Promise<{ id: string }
 
       {/* ปุ่ม */}
       <div className="space-y-2 px-4 pt-6">
+        {/* ห้องที่ติดตั้ง (ไม่บังคับ) ทุกหน้าต่างในหน้านี้จะลงห้องเดียวกัน */}
+        <RoomBar />
         <button type="button" onClick={submit}
           className="w-full rounded-xl bg-stone-900 py-2.5 text-sm font-semibold text-white active:bg-stone-700 disabled:bg-stone-300">
           เพิ่มลงใบสรุปราคา

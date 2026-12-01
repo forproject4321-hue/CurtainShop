@@ -1,5 +1,6 @@
 // POST /api/liff/estimates   ลูกค้าส่งใบประเมินราคา (Use Case 4-5) -> แอดมินเห็นในหน้าใบประเมินราคา
-// body: { items: [{ product_id, width, height, quantity }], room_count?, method?, billing }
+// body: { items: [{ product_id, width, height, quantity, room_name? }], room_count?, method?, billing }
+//   room_name = ห้องที่ติดตั้ง ไม่บังคับ (ไม่ส่ง / ว่าง = ไม่ระบุห้อง เก็บเป็น null) เป็นแค่ป้ายกำกับ ไม่มีผลกับราคา
 //   ราคาต่อหน่วยดึงจากตาราง product เสมอ ไม่รับราคาจากหน้าเว็บ (คำนวณด้วย priceItems เดียวกับใบเสนอราคา)
 //   billing = ข้อมูลลูกค้าบนเอกสาร (บุคคลธรรมดา / นิติบุคคล) เก็บใน price_estimate.details.billing
 //     ไม่แก้ข้อมูลของฉัน (ตาราง customer) แอดมินทำใบเสนอราคาเมื่อไร ระบบคัดลอกไป quotation.details.customer
@@ -8,14 +9,21 @@ import { pool } from "@/lib/db";
 import { currentCustomer, unauthorized } from "@/lib/liff-auth";
 import { priceItems } from "@/lib/quotation";
 import { parseEstimateBuyer } from "@/lib/buyer";
+import { MAX_ROOM_NAME, cleanRoomName } from "@/lib/room";
 
 export async function POST(req: Request) {
   const c = await currentCustomer(req);
   if (!c) return unauthorized();
 
   const body = await req.json().catch(() => ({}));
-  const input: { product_id: number; width?: number | null; height?: number | null; quantity?: number }[] = Array.isArray(body.items) ? body.items : [];
+  const input: { product_id: number; width?: number | null; height?: number | null; quantity?: number; room_name?: unknown }[] = Array.isArray(body.items) ? body.items : [];
   if (!input.length) return NextResponse.json({ error: "กรุณาเลือกสินค้าอย่างน้อย 1 รายการ" }, { status: 400 });
+  // ชื่อห้อง: ทำให้สะอาดก่อน (ตัดช่องว่าง / ว่าง = null) แล้วตรวจความยาวไม่เกินขนาดคอลัมน์
+  //   หน้าเว็บจำกัดความยาวไว้แล้ว ตรวจซ้ำกันคนยิง API ตรง
+  const roomNames = input.map((i) => cleanRoomName(i.room_name));
+  if (roomNames.some((r) => r !== null && r.length > MAX_ROOM_NAME)) {
+    return NextResponse.json({ error: `ชื่อห้องต้องยาวไม่เกิน ${MAX_ROOM_NAME} ตัวอักษร` }, { status: 400 });
+  }
   // จำนวนห้อง: ไม่ส่งมา = 1 ห้อง / ส่งมาต้องเป็นจำนวนเต็ม 1–99 (ค่าเดียวกับหน้าสรุปราคา)
   const roomCount = body.room_count == null ? 1 : Number(body.room_count);
   if (!Number.isInteger(roomCount) || roomCount < 1 || roomCount > 99) {
@@ -53,9 +61,10 @@ export async function POST(req: Request) {
     const estimate = e.rows[0];
     for (const i of priced.items) {
       // width / height ในตารางห้ามว่าง: อุปกรณ์ (ชุด/ชิ้น) เก็บเป็น 0
+      // i.id = ลำดับใน input (ตั้งไว้ตอนสร้าง rows) จึงหยิบชื่อห้องของแถวเดียวกันได้
       await client.query(
-        `insert into price_estimate_item (estimate_id, product_id, width, height, quantity) values ($1, $2, $3, $4, $5)`,
-        [estimate.estimate_id, i.product_id, i.width ?? 0, i.height ?? 0, i.windows],
+        `insert into price_estimate_item (estimate_id, product_id, width, height, quantity, room_name) values ($1, $2, $3, $4, $5, $6)`,
+        [estimate.estimate_id, i.product_id, i.width ?? 0, i.height ?? 0, i.windows, roomNames[i.id]],
       );
     }
     await client.query("commit");
