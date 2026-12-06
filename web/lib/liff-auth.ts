@@ -4,12 +4,22 @@
 // LIFF_MOCK=true (ยังไม่มี LIFF ID) = ใช้ลูกค้าทดสอบ LIFF_MOCK_LINE_USER_ID หรือลูกค้าคนแรก
 import "server-only";
 import { NextResponse } from "next/server";
-import { pool } from "./db";
+import { prisma } from "@/lib/prisma";
+import type { customer as CustomerRow } from "@/lib/generated/prisma/client";
+
 
 export type Customer = {
   customer_id: number; line_user_id: string; display_name: string;
   full_name: string | null; phone: string | null; address: string | null; details: Record<string, string>;
 };
+
+// แถวจาก Prisma → Customer
+// details เป็นคอลัมน์ jsonb Prisma เลยให้ type กว้างๆ (JsonValue = อะไรก็ได้)
+// แต่ในตารางเราเก็บเป็น { ชื่อช่อง: ข้อความ } เสมอ (ค่าเริ่มต้น "{}" · เขียนโดย lib/buyer.ts)
+// เช่น { email: "a@b.com" } → details.email = "a@b.com"
+function toCustomer(row: CustomerRow): Customer {
+  return { ...row, details: row.details as Record<string, string> };
+}
 
 async function verifyIdToken(idToken: string) {
   const res = await fetch("https://api.line.me/oauth2/v2.1/verify", {
@@ -27,9 +37,12 @@ export async function currentCustomer(req: Request): Promise<Customer | null> {
   // เฉพาะ npm run dev: ตั้ง LIFF_MOCK บน Vercel (production) ก็ไม่มีผล กันทุกคนกลายเป็นลูกค้าคนแรก
   if (process.env.LIFF_MOCK === "true" && process.env.NODE_ENV === "development") {
     const r = process.env.LIFF_MOCK_LINE_USER_ID
-      ? await pool.query(`select * from customer where line_user_id = $1`, [process.env.LIFF_MOCK_LINE_USER_ID])
-      : await pool.query(`select * from customer order by customer_id limit 1`);
-    return r.rows[0] ?? null;
+      ? await prisma.customer.findUnique({
+        where: { line_user_id: process.env.LIFF_MOCK_LINE_USER_ID },
+      })
+      : await prisma.customer.findFirst({ orderBy: { customer_id: "asc" } });
+    if (!r) return null; // ไม่มีลูกค้าทดสอบในตาราง
+    return toCustomer(r);
   }
 
   const token = req.headers.get("authorization")?.replace(/^Bearer /, "");
@@ -37,13 +50,16 @@ export async function currentCustomer(req: Request): Promise<Customer | null> {
   const line = await verifyIdToken(token);
   if (!line) return null;
 
-  const r = await pool.query(
-    `insert into customer (line_user_id, display_name) values ($1, $2)
-     on conflict (line_user_id) do update set display_name = excluded.display_name
-     returning *`,
-    [line.lineUserId, line.name],
-  );
-  return r.rows[0];
+  const r = await prisma.customer.upsert({
+    where: {line_user_id: line.lineUserId},
+    create: {
+      line_user_id: line.lineUserId,
+      display_name: line.name,
+
+    },
+    update: { display_name: line.name },
+  })
+  return toCustomer(r);
 }
 
 export const unauthorized = () => NextResponse.json({ error: "ไม่สามารถเข้าสู่ระบบได้" }, { status: 401 });

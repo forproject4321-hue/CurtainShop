@@ -1,0 +1,225 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model admin {
+  admin_id      Int         @id @default(autoincrement())
+  username      String      @unique @db.VarChar(50)
+  password_hash String      @db.VarChar(255)
+  full_name     String      @db.VarChar(100)
+  payment       payment[]
+  qna           qna[]
+  quotation     quotation[]
+}
+
+model catalog {
+  catalog_id  Int       @id @default(autoincrement())
+  category_id Int
+  name        String    @db.VarChar(100)
+  description String?
+  file_url    String?   @db.VarChar(255)
+  is_visible  Boolean   @default(true)
+  category    category  @relation(fields: [category_id], references: [category_id], onDelete: NoAction, onUpdate: NoAction)
+  product     product[]
+}
+
+model category {
+  category_id Int       @id @default(autoincrement())
+  name        String    @db.VarChar(100)
+  catalog     catalog[]
+}
+
+model contract {
+  contract_id     Int       @id @default(autoincrement())
+  quotation_id    Int       @unique
+  created_at      DateTime  @default(now()) @db.Timestamptz(6)
+  file_url        String    @db.VarChar(255)
+  signed_file_url String?   @db.VarChar(255)
+  signed_at       DateTime? @db.Timestamptz(6)
+  quotation       quotation @relation(fields: [quotation_id], references: [quotation_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model customer {
+  customer_id    Int              @id @default(autoincrement())
+  line_user_id   String           @unique @db.VarChar(50)
+  display_name   String           @db.VarChar(100)
+  full_name      String?          @db.VarChar(100)
+  phone          String?          @db.VarChar(10)
+  address        String?
+  details        Json             @default("{}")
+  price_estimate price_estimate[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model invoice {
+  invoice_id            Int       @id @default(autoincrement())
+  quotation_id          Int
+  type                  String    @db.VarChar(20)
+  amount                Decimal   @db.Decimal(10, 2)
+  due_date              DateTime  @db.Date
+  flowaccount_record_id BigInt?
+  flowaccount_serial    String?   @db.VarChar(50)
+  quotation             quotation @relation(fields: [quotation_id], references: [quotation_id], onDelete: NoAction, onUpdate: NoAction)
+  payment               payment[]
+
+  @@unique([quotation_id, type])
+}
+
+model job {
+  job_id       Int            @id @default(autoincrement())
+  quotation_id Int            @unique
+  status       String         @default("pending") @db.VarChar
+  created_at   DateTime       @default(now()) @db.Timestamptz(6)
+  started_at   DateTime?      @db.Timestamptz(6)
+  completed_at DateTime?      @db.Timestamptz(6)
+  quotation    quotation      @relation(fields: [quotation_id], references: [quotation_id], onDelete: NoAction, onUpdate: NoAction)
+  job_schedule job_schedule[]
+}
+
+model job_schedule {
+  schedule_id   Int        @id @default(autoincrement())
+  job_id        Int
+  technician_id Int
+  work_time     DateTime   @db.Timestamptz(6)
+  job           job        @relation(fields: [job_id], references: [job_id], onDelete: Cascade, onUpdate: NoAction)
+  technician    technician @relation(fields: [technician_id], references: [technician_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model payment {
+  payment_id  Int          @id @default(autoincrement())
+  invoice_id  Int
+  admin_id    Int?
+  amount      Decimal      @db.Decimal(10, 2)
+  qr_ref      String?      @db.VarChar(50)
+  status      String       @default("pending") @db.VarChar(20)
+  pay_method  String       @db.VarChar(20)
+  paid_at     DateTime?    @db.Timestamptz(6)
+  admin       admin?       @relation(fields: [admin_id], references: [admin_id], onDelete: NoAction, onUpdate: NoAction)
+  invoice     invoice      @relation(fields: [invoice_id], references: [invoice_id], onDelete: NoAction, onUpdate: NoAction)
+  receipt     receipt?
+  tax_invoice tax_invoice?
+}
+
+model price_estimate {
+  estimate_id         Int                   @id @default(autoincrement())
+  customer_id         Int
+  method              String                @db.VarChar(20)
+  total_price         Decimal               @db.Decimal(10, 2)
+  created_at          DateTime              @default(now()) @db.Timestamptz(6)
+  room_count          Int
+  is_contacted        Boolean               @default(false)
+  details             Json                  @default("{}")
+  customer            customer              @relation(fields: [customer_id], references: [customer_id], onDelete: NoAction, onUpdate: NoAction)
+  price_estimate_item price_estimate_item[]
+  quotation           quotation?
+}
+
+model price_estimate_item {
+  item_id        Int            @id @default(autoincrement())
+  estimate_id    Int
+  product_id     Int
+  width          Decimal        @db.Decimal(6, 2)
+  height         Decimal        @db.Decimal(6, 2)
+  quantity       Int            @default(1)
+  room_name      String?        @db.VarChar(100)
+  price_estimate price_estimate @relation(fields: [estimate_id], references: [estimate_id], onDelete: Cascade, onUpdate: NoAction)
+  product        product        @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model product {
+  product_id          Int                   @id @default(autoincrement())
+  catalog_id          Int
+  name                String                @db.VarChar(100)
+  base_price          Decimal               @db.Decimal(10, 2)
+  price_unit          String                @db.VarChar(20)
+  description         Json?                 @default("{}")
+  image_url           String?               @db.VarChar(255)
+  details             Json?                 @default("{}")
+  price_estimate_item price_estimate_item[]
+  catalog             catalog               @relation(fields: [catalog_id], references: [catalog_id], onDelete: NoAction, onUpdate: NoAction)
+  quotation_item      quotation_item[]
+  vector_embedding    vector_embedding[]
+}
+
+model qna {
+  qna_id     Int     @id @default(autoincrement())
+  admin_id   Int
+  question   String
+  answer     String
+  is_visible Boolean @default(true)
+  admin      admin   @relation(fields: [admin_id], references: [admin_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model quotation {
+  quotation_id          Int              @id @default(autoincrement())
+  estimate_id           Int              @unique
+  admin_id              Int
+  total_amount          Decimal          @db.Decimal(10, 2)
+  deposit_amount        Decimal          @db.Decimal(10, 2)
+  created_at            DateTime         @default(now()) @db.Timestamptz(6)
+  confirmed_at          DateTime?        @db.Timestamptz(6)
+  details               Json             @default("{}")
+  flowaccount_record_id BigInt?
+  flowaccount_serial    String?          @db.VarChar(50)
+  room_count            Int              @default(1)
+  contract              contract?
+  invoice               invoice[]
+  job                   job?
+  admin                 admin            @relation(fields: [admin_id], references: [admin_id], onDelete: NoAction, onUpdate: NoAction)
+  price_estimate        price_estimate   @relation(fields: [estimate_id], references: [estimate_id], onDelete: NoAction, onUpdate: NoAction)
+  quotation_item        quotation_item[]
+}
+
+model quotation_item {
+  quotation_item_id Int       @id @default(autoincrement())
+  quotation_id      Int
+  product_id        Int
+  width             Decimal?  @db.Decimal(6, 2)
+  height            Decimal?  @db.Decimal(6, 2)
+  quantity          Int       @default(1)
+  unit_price        Decimal   @db.Decimal(10, 2)
+  room_name         String?   @db.VarChar(100)
+  product           product   @relation(fields: [product_id], references: [product_id], onDelete: NoAction, onUpdate: NoAction)
+  quotation         quotation @relation(fields: [quotation_id], references: [quotation_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model receipt {
+  receipt_id            Int      @id @default(autoincrement())
+  payment_id            Int      @unique
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  flowaccount_record_id BigInt?
+  flowaccount_serial    String?  @db.VarChar(50)
+  payment               payment  @relation(fields: [payment_id], references: [payment_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model tax_invoice {
+  tax_invoice_id        Int      @id @default(autoincrement())
+  payment_id            Int      @unique
+  tax_id                String?  @db.VarChar(13)
+  created_at            DateTime @default(now()) @db.Timestamptz(6)
+  flowaccount_record_id BigInt?
+  flowaccount_serial    String?  @db.VarChar(50)
+  payment               payment  @relation(fields: [payment_id], references: [payment_id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+model technician {
+  technician_id Int            @id @default(autoincrement())
+  name          String         @db.VarChar(100)
+  phone         String         @db.VarChar(10)
+  line_id       String?        @db.VarChar(50)
+  job_schedule  job_schedule[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model vector_embedding {
+  embedding_id   Int                   @id @default(autoincrement())
+  product_id     Int
+  embedding_type String                @db.VarChar(20)
+  vector_data    Unsupported("vector")
+  product        product               @relation(fields: [product_id], references: [product_id], onDelete: Cascade, onUpdate: NoAction)
+}
