@@ -7,12 +7,36 @@ import "server-only";
 import { pool } from "./db";
 import type { Customer } from "./liff-auth";
 
-const clean = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-
+// หยิบเฉพาะช่องที่ต้องใช้จากข้อมูลที่หน้าเว็บส่งมา แล้วทำความสะอาด
+//   ช่องที่ไม่อยู่ใน keys = ทิ้ง (ไม่เชื่อข้อมูลจากหน้าเว็บ กันคนแอบส่งช่องแปลกๆ มา)
+//   ทุกช่องที่ได้กลับไปเป็นข้อความเสมอ โค้ดถัดไปใช้ได้เลยไม่ต้องกลัว undefined
+//   ตัวอย่าง input = { name: "  สมชาย ", phone: "081-234-5678", hack: "xxx" }
+//          keys  = ["name", "phone", "email"]
+//          ได้    { name: "สมชาย", phone: "0812345678", email: "" }
 function read(input: Record<string, unknown> | undefined, keys: readonly string[]) {
-  const b: Record<string, string> = Object.fromEntries(keys.map((k) => [k, clean(input?.[k])]));
-  b.phone = b.phone.replace(/[-\s]/g, "");
-  return b;
+  const result: Record<string, string> = {};
+
+  for (const key of keys) {
+    // หน้าเว็บอาจไม่ส่งอะไรมาเลย (input = undefined)
+    let value: unknown = undefined;
+    if (input !== undefined) {
+      value = input[key];
+    }
+
+    // เป็นข้อความ = ตัดช่องว่างหน้า-หลังออก ("  สมชาย " → "สมชาย")
+    // ไม่ได้ส่งมา หรือส่งมาเป็นอย่างอื่น (ตัวเลข, null) = ""
+    if (typeof value === "string") {
+      result[key] = value.trim();
+    } else {
+      result[key] = "";
+    }
+  }
+
+  // เบอร์โทร: ลบขีดและช่องว่างออก ลูกค้าพิมพ์แบบไหนก็ได้ ("081-234 5678" → "0812345678")
+  //   pattern [-\s] = ขีด หรือ ช่องว่าง / g = ลบทุกตัวที่เจอ ไม่ใช่แค่ตัวแรก
+  result.phone = result.phone.replace(/[-\s]/g, "");
+
+  return result;
 }
 
 // กฎที่ใช้ทั้งสองฟอร์ม
@@ -36,10 +60,23 @@ export function parseProfile(input: Record<string, unknown> | undefined) {
 
 // บันทึกลงตาราง customer (รวมกับ details เดิม เก็บเฉพาะช่องที่มีค่า) คืนแถวใหม่
 export async function saveProfile(c: Customer, b: Record<string, string>) {
+  // อีเมลกับรหัสไปรษณีย์ไม่มีคอลัมน์ของตัวเอง เก็บรวมในคอลัมน์ details (JSON)
+  //   ก๊อปของเดิมมาก่อน เพื่อไม่ให้ข้อมูลอื่นที่เคยเก็บใน details หายไป
+  //   { ...c.details } = กล่องใหม่ที่มีของเหมือน c.details ทุกอย่าง
   const details: Record<string, string> = { ...c.details };
-  for (const k of ["email", "zip_code"] as const) {
-    if (b[k]) details[k] = b[k];
-    else delete details[k];
+
+  // อีเมล: กรอกมา = เก็บค่าใหม่ / ปล่อยว่าง = ลบออก (ไม่เก็บ "" ค้างไว้)
+  if (b.email) {
+    details.email = b.email;
+  } else {
+    delete details.email;
+  }
+
+  // รหัสไปรษณีย์: กรอกมา = เก็บค่าใหม่ / ปล่อยว่าง = ลบออก
+  if (b.zip_code) {
+    details.zip_code = b.zip_code;
+  } else {
+    delete details.zip_code;
   }
   const r = await pool.query(
     `update customer set full_name = $1, phone = $2, address = $3, details = $4 where customer_id = $5 returning *`,
@@ -58,8 +95,11 @@ export function parseEstimateBuyer(input: Record<string, unknown> | undefined) {
   const wantTaxInvoice = input?.want_tax_invoice === true;
   if (!company) {
     b.contact_person = ""; b.branch = "";
-  } else if (!b.branch) b.branch = "สำนักงานใหญ่";
-  if (!wantTaxInvoice) b.tax_id = "";
+  } 
+  else if (!b.branch) 
+    b.branch = "สำนักงานใหญ่";
+  if (!wantTaxInvoice) 
+    b.tax_id = "";
 
   const error =
     !b.name ? (company ? "กรุณากรอกชื่อธุรกิจ" : "กรุณากรอกชื่อ-นามสกุล")

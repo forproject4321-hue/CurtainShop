@@ -13,10 +13,13 @@ export type CartItem = {
   quantity: number;
   width?: number;
   height?: number;
+  room?: string;      // ห้องที่ติดตั้ง (ไม่บังคับ) ไม่มี = ไม่ระบุห้อง
 };
 
 type Cart = {
   items: CartItem[];
+  room: string;                                 // ห้องที่กำลังใส่ของ ("" = ไม่ระบุห้อง) ของที่กดใส่จะติดชื่อห้องนี้ไป
+  setRoom: (room: string) => void;
   count: number;                                // จำนวน "รายการ" (บรรทัดในใบสรุปราคา) ไว้แสดงบนไอคอนตะกร้า
   loaded: boolean;                              // อ่าน localStorage เสร็จแล้วหรือยัง (แยก "ว่างจริง" กับ "ยังโหลดไม่เสร็จ")
   lastAddAt: number;                            // เวลาที่ใส่ของสำเร็จครั้งล่าสุด (รวมกรณีเพิ่มจำนวนรายการเดิม) ใช้สั่งจุดแดงให้เด้ง
@@ -33,6 +36,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [lastAddAt, setLastAddAt] = useState(0);
+  // ห้องที่กำลังใส่ของ ไม่เก็บลง localStorage: เปิดแอปใหม่ = เริ่มที่ "ไม่ระบุห้อง" (ไม่บังคับเลือกอยู่แล้ว)
+  const [room, setRoom] = useState("");
 
   // เปิดแอป: โหลดตะกร้าเดิมจากเครื่อง (ทำใน useEffect เพราะตอน render บน server ไม่มี localStorage)
   useEffect(() => {
@@ -58,9 +63,11 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  function add(item: Omit<CartItem, "key">) {
-    // อุปกรณ์ชิ้นเดิม (ไม่มีขนาด) → รวมจำนวนเข้ารายการเดิม ไม่เกิน MAX_QTY
-    const same = items.find((i) => i.product_id === item.product_id && i.width == null && item.width == null);
+  function add(newItem: Omit<CartItem, "key" | "room">) {
+    // ติดชื่อห้องที่กำลังใส่อยู่ไปกับของ (ไม่ได้เลือกห้อง = ไม่ใส่ช่อง room)
+    const item = { ...newItem, room: room || undefined };
+    // อุปกรณ์ชิ้นเดิม (ไม่มีขนาด) ห้องเดียวกัน → รวมจำนวนเข้ารายการเดิม ไม่เกิน MAX_QTY
+    const same = items.find((i) => i.product_id === item.product_id && i.width == null && item.width == null && i.room === item.room);
     if (same) {
       const quantity = Math.min(MAX_QTY, same.quantity + item.quantity);
       if (quantity === same.quantity) return; // เต็ม MAX_QTY แล้ว เพิ่มไม่ได้ → ไม่เด้ง
@@ -75,6 +82,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const value: Cart = {
     items,
+    room,
+    setRoom,
     count: items.length,
     loaded,
     lastAddAt,

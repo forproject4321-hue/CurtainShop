@@ -1,4 +1,10 @@
 {
   "name": "curtain-shop",
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "prisma": "^8.0.0-rc.40"
+  },
+  "dependencies": {
+    "@prisma/client": "^7.10.1"
+  }
 }

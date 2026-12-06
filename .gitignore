@@ -17,3 +17,4 @@ extract_out/
 ai-server/models/
 ai-server/logs/
 ai-server/mobileclip_blt.ts
+node_modules

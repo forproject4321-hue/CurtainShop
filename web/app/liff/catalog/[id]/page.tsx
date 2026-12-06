@@ -10,6 +10,7 @@ import { PageHeader} from "@/components/liff/PageHeader";
 import { useCart } from "@/components/liff/CartProvider";
 import { MAX_QTY } from "@/lib/quantity"; // จำนวนสูงสุดต่อรายการ (ใช้ค่าเดียวกับตะกร้าและ server)
 import { usesSize } from "@/lib/pricing"; // หน่วยนี้ต้องกรอกขนาดไหม
+import { RoomBar } from "@/components/liff/RoomPicker";
 
 
 const LIGHT_LABEL: Record<string, string> = { sheer: "โปร่งแสง", dimout: "กรองแสง", blackout: "ทึบแสง" };
@@ -166,6 +167,13 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
           ))}
         </dl>
       </section>
+
+      {/* ของชิ้น/ชุดใส่ตะกร้าจากหน้านี้เลย จึงให้เลือกห้องตรงนี้ (ผ้าม่านไปเลือกที่หน้ากรอกขนาด) */}
+      {!usesSize(p.price_unit) && (
+        <div className="px-4 pt-6">
+          <RoomBar />
+        </div>
+      )}
 
       <div className="flex gap-3 px-4 pt-6">
         {/* TODO: ยังไม่มีหน้าจำลอง ปุ่มเลยยังไม่ทำงาน */}
