@@ -18,3 +18,11 @@ ai-server/models/
 ai-server/logs/
 ai-server/mobileclip_blt.ts
 node_modules
+
+# ไฟล์ skill ที่ prisma สร้างให้ AI editor
+.agents/
+.claude/
+.cursor/
+.devin/
+.windsurf/
+skills-lock.json
