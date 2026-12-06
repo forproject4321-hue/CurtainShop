@@ -1,0 +1,16 @@
+# รายชื่อไลบรารีที่ต้องติดตั้ง
+# ลง torch แยกก่อน (รุ่นการ์ดจอ) ดูคำสั่งในขั้นที่ 1
+
+# เปิด API ให้ฝั่ง web เรียก
+fastapi
+uvicorn[standard]
+
+# อ่านค่าจาก .env
+python-dotenv
+
+# ค้นหาสินค้าด้วยข้อความ (BGE-M3)
+sentence-transformers
+
+# บันทึกเวกเตอร์ลงฐานข้อมูล (ใช้ใน tools/build_embeddings.py)
+psycopg[binary]
+pgvector
