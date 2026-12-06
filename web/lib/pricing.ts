@@ -39,7 +39,7 @@ export function priceMode(unit: Unit): PriceMode {
 }
 
 // ต้องกรอกทั้งกว้างและสูงไหม
-//   "ตร.ม." → true / "หลา" → true / "เมตร" → false / "ชุด" → false
+//   "ตร.ม." → true / "หลา" → true / "เมตร" → true (แก้) / "ชุด" → false
 export function isAreaUnit(unit: Unit): boolean {
   const mode = priceMode(unit);
   return mode === "area" || mode === "yard";
