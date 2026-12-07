@@ -51,3 +51,5 @@ if __name__ == "__main__":
     score_sheer = sum(a * b for a, b in zip(query, sheer))
     print(f"คำค้น vs ทึบแสง:   {score_blackout:.3f}")
     print(f"คำค้น vs โปร่งแสง: {score_sheer:.3f}")
+
+    #รอรหัสDB
