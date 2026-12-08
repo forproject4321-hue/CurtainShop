@@ -1,13 +1,12 @@
 // หน้าแรกของแอดมินหลัง login: แดชบอร์ดภาพรวมธุรกิจ (Use Case 14, ขอบเขต 1.3.11)
 //   ?range=day | month | year  แอดมินเลือกช่วงเวลา (UC 14 ข้อ 1) ไม่ส่งมา = รายเดือน
 //   หน้านี้แสดงผลอย่างเดียว ข้อมูลและการคำนวณทั้งหมดอยู่ใน lib/dashboard.ts
-//   ยังไม่แยกสิทธิ์ owner / staff (RBAC) ทุกคนที่ login เห็นเหมือนกัน
 import Link from "next/link";
 import { Banknote, Calculator, ClipboardCheck, Receipt, ShoppingBag, Timer } from "lucide-react";
-import { verifySession } from "@/lib/admin-auth";
+import { currentAdmin } from "@/lib/admin-auth";
 import { getDashboardData, RANGES, type Range } from "@/lib/dashboard";
 import { BarChart } from "@/components/admin/BarChart";
-import { Badge, baht, Card, EmptyState, JOB_STATUS, PageHeader, StatusBadge, Table, thDate } from "@/components/admin/ui";
+import { Badge, baht, Card, JOB_STATUS, PageHeader, StatusBadge, Table, thDate } from "@/components/admin/ui";
 
 // ============================================================
 // บล็อก 1: ตัวช่วยแสดงผล
@@ -78,26 +77,32 @@ const OTHER_COLOR = "#a1a1aa";
 // บล็อก 2: หน้าแดชบอร์ด
 // ============================================================
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  await verifySession(); // ยังไม่ login → ไปหน้า login
+  const admin = await currentAdmin(); // ยังไม่ login → ไปหน้า login
+  const isOwner = admin?.role === "owner";
 
   const { range: rangeParam } = await searchParams;
   let range: Range = "month";
   if (rangeParam === "day" || rangeParam === "month" || rangeParam === "year") range = rangeParam;
   const R = RANGES[range];
 
-  const data = await getDashboardData(range);
+  // พนักงาน: ไม่ดึงตัวเลขเงินจากฐานข้อมูลเลย (data.money = null)
+  const data = await getDashboardData(range, isOwner);
+  const money = data.money;
 
   // จุดในกราฟรายได้ เช่น { key: "2026-12-01", value: 15000, label: "ธ.ค.", full: "ธ.ค. 2569" }
-  const points = data.trend.map((point) => ({ ...point, ...bucketLabel(point.key, range) }));
-  const salesCurrent = data.salesByCategory.reduce((sum, category) => sum + category.current, 0);
-  const salesPrevious = data.salesByCategory.reduce((sum, category) => sum + category.previous, 0);
-  const salesWithAmount = data.salesByCategory.filter((category) => category.current > 0);
-  const noData = data.revenueCurrent === 0 && salesCurrent === 0 && data.jobs.created === 0 && data.jobs.done === 0;
+  const points = (money?.trend ?? []).map((point) => ({ ...point, ...bucketLabel(point.key, range) }));
+  const salesByCategory = money?.salesByCategory ?? [];
+  const salesCurrent = salesByCategory.reduce((sum, category) => sum + category.current, 0);
+  const salesPrevious = salesByCategory.reduce((sum, category) => sum + category.previous, 0);
+  const salesWithAmount = salesByCategory.filter((category) => category.current > 0);
+  const revenueCurrent = money?.revenueCurrent ?? 0;
+  const noData = revenueCurrent === 0 && salesCurrent === 0 && data.jobs.created === 0 && data.jobs.done === 0;
   const technicianOverflow = data.technicians.length > TECHNICIAN_VISIBLE_ROWS;
 
   return (
     <>
-      <PageHeader title="ภาพรวมธุรกิจ" sub={`ข้อมูล ณ ${thDate(new Date(), true)}`}>
+      <PageHeader title="ภาพรวมธุรกิจ"
+        sub={`ข้อมูล ณ ${thDate(new Date(), true)} · เข้าสู่ระบบเป็น${isOwner ? "เจ้าของร้าน" : "พนักงาน"}`}>
         <nav className="flex gap-1 bg-muted rounded-xl p-1" aria-label="ช่วงเวลา">
           {(Object.keys(RANGES) as Range[]).map((key) => (
             <Link key={key} href={`/admin?range=${key}`} aria-current={key === range ? "page" : undefined}
@@ -109,25 +114,36 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </PageHeader>
 
       {/* UC 14 Alternate Flow */}
-      {noData && <EmptyState>ไม่พบข้อมูลในช่วงเวลานี้ ({R.current})</EmptyState>}
+      {/*   พนักงาน: ไม่ได้ดึงเงิน (รายได้/ยอดขาย = 0) → noData ขึ้นกับงานอย่างเดียว = ช่วงนี้ไม่มีงานใหม่และงานเสร็จ */}
+      {/* แถบเตี้ยบรรทัดเดียว (ไม่ใช้ EmptyState เพราะกล่องสูง ดูเหมือนช่องว่างรอใส่ของ) */}
+      {noData && (
+        <p className="rounded-xl border border-dashed border-border bg-card px-4 py-2.5 text-center text-sm text-muted-foreground">
+          ไม่พบข้อมูลในช่วงเวลานี้ ({R.current})
+        </p>
+      )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Kpi icon={Banknote} label={`รายได้${R.current}`} value={baht(data.revenueCurrent)}
-          sub={<Growth current={data.revenueCurrent} previous={data.revenuePrevious} label={R.prev} />} />
-        <Kpi icon={ShoppingBag} label={`ยอดขาย${R.current} (ก่อน VAT)`} value={baht(salesCurrent)}
-          sub={<Growth current={salesCurrent} previous={salesPrevious} label={R.prev} />} />
+      <div className={`grid grid-cols-2 gap-3 ${money ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
+        {money && (
+          <>
+            <Kpi icon={Banknote} label={`รายได้${R.current}`} value={baht(money.revenueCurrent)}
+              sub={<Growth current={money.revenueCurrent} previous={money.revenuePrevious} label={R.prev} />} />
+            <Kpi icon={ShoppingBag} label={`ยอดขาย${R.current} (ก่อน VAT)`} value={baht(salesCurrent)}
+              sub={<Growth current={salesCurrent} previous={salesPrevious} label={R.prev} />} />
+          </>
+        )}
         <Kpi icon={ClipboardCheck} label={`งานที่เสร็จ${R.current}`} value={`${data.jobs.done} งาน`}
           sub={<span className="text-muted-foreground">งานใหม่ {data.jobs.created} งาน · {R.prev} เสร็จ {data.jobs.donePrevious}</span>} />
         <Kpi icon={Timer} label="ระยะเวลาติดตั้งเฉลี่ย" value={duration(data.jobs.avgHours)}
           sub={<span className="text-muted-foreground">จากเริ่มงานถึงเสร็จ ({R.current})</span>} />
       </div>
 
+      {money && (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title={`รายได้ ${data.trendLabel}`} className="lg:col-span-2">
+        <Card title={`รายได้ ${money.trendLabel}`} className="lg:col-span-2">
           <p className="px-4 -mt-1 pb-3 text-xs text-muted-foreground">
             เงินที่ได้รับแล้วทั้งเงินสดและ QR ตามวันที่ชำระ
             {/* บอกว่าก่อนหน้านี้ไม่มีข้อมูลในระบบ กันเข้าใจผิดว่าร้านไม่มีรายได้ */}
-            {range === "year" && data.dataSinceYear !== null && ` · ระบบเริ่มเก็บข้อมูลปี ${data.dataSinceYear + BUDDHIST_YEAR_OFFSET}`}
+            {range === "year" && money.dataSinceYear !== null && ` · ระบบเริ่มเก็บข้อมูลปี ${money.dataSinceYear + BUDDHIST_YEAR_OFFSET}`}
           </p>
           <BarChart data={points} unitLabel="รายได้" />
         </Card>
@@ -140,17 +156,17 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               <>
                 {/* แถบสัดส่วน มีช่องว่าง 2px ระหว่างส่วน */}
                 <div className="flex gap-[2px] h-4" role="img"
-                  aria-label={data.salesByCategory.map((category) => `${category.name} ${baht(category.current)}`).join(", ")}>
+                  aria-label={salesByCategory.map((category) => `${category.name} ${baht(category.current)}`).join(", ")}>
                   {salesWithAmount.map((category) => (
                     <div key={category.category_id} className="h-full first:rounded-l-[4px] last:rounded-r-[4px]"
                       style={{
                         width: `${(category.current / salesCurrent) * 100}%`,
-                        background: SERIES_COLORS[data.salesByCategory.indexOf(category)] ?? OTHER_COLOR,
+                        background: SERIES_COLORS[salesByCategory.indexOf(category)] ?? OTHER_COLOR,
                       }} />
                   ))}
                 </div>
                 <ul className="space-y-2.5">
-                  {data.salesByCategory.map((category, index) => (
+                  {salesByCategory.map((category, index) => (
                     <li key={category.category_id} className="flex items-center gap-2 text-sm">
                       <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: SERIES_COLORS[index] ?? OTHER_COLOR }} />
                       <span className="flex-1">{category.name}</span>
@@ -167,6 +183,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
           </div>
         </Card>
       </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card title={`ผลการทำงานของช่าง (${R.current})`} className="lg:col-span-2">
@@ -208,8 +225,9 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
               sub={<span className="text-muted-foreground">ลูกค้ารอนัดดูหน้างาน</span>} />
           </Link>
           <Link href="/admin/invoices">
+            {/* มูลค่ารวม: เจ้าของร้านเท่านั้น · พนักงานเห็นแค่จำนวนใบ */}
             <Kpi icon={Receipt} label="ใบวางบิลรอชำระ" value={`${data.unpaidCount} ใบ`}
-              sub={<span className="text-muted-foreground">มูลค่า {baht(data.unpaidTotal)}</span>} />
+              sub={money && <span className="text-muted-foreground">มูลค่า {baht(money.unpaidTotal)}</span>} />
           </Link>
         </div>
         <Card title="ใบเสนอราคาล่าสุด" className="lg:col-span-2">

@@ -1,8 +1,7 @@
 // หน้าใบประเมินราคาจากลูกค้า (ส่งมาผ่าน LINE LIFF) → แอดมินติดต่อลูกค้า → วัดหน้างาน → ทำใบเสนอราคา (Use Case 12)
 //   ไล่ตาม Activity Diagram (ภาพที่ 3-4): ยังไม่ได้ติดต่อ → ติดต่อแล้ว (รอวัดหน้างาน) → ทำใบเสนอราคาแล้ว
 //   ?tab=todo | contacted | done | all  ไม่ส่งมา = ยังไม่ได้ติดต่อ
-//   ?page=2  หน้าที่เท่าไร (หน้าละ CARD_PAGE_SIZE ใบ ดู lib/pagination.ts) เปลี่ยนแท็บแล้วกลับไปหน้า 1
-//   ข้อมูลทั้งหมดดึงจาก lib/estimates.ts (Prisma)
+//   ข้อมูลทั้งหมดดึงจาก lib/estimates.ts 
 import { CalendarDays, Check, ChevronRight, Clock, Home, Phone, Ruler } from "lucide-react";
 import { verifySession } from "@/lib/admin-auth";
 import { countByTab, listEstimates, stageOf, TABS, type Stage, type Tab } from "@/lib/estimates";
