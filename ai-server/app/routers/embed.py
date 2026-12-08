@@ -6,14 +6,15 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.services.embedder import embed_text
 
-#ข้อความยาวสุดที่สามารถรับได้ (เกินกว่านี้จะตัดออก) กันคนมาใส่ข้อความยาวๆ เพื่อให้ server ทำงานหนักเกินไป + มันเปลือง
+#ข้อความยาวสุดที่รับได้ (เกินกว่านี้ตอบ 422) กันคนมาใส่ข้อความยาวๆ ให้ server ทำงานหนักเกินไป
 MAX_TEXT_LENGTH = 200
 
 router = APIRouter()
 
 #หน้าตาข้อมลูที่สรับเข้า-ส่งออก
 class TextRequest(BaseModel):
-    #ตัดช่องว่างหน้า-หลังออกก่อนตรวจ เช่น "  ผ้าสีเทา  " → "ผ้าสีเทา"    model_config = ConfigDict(str_strip_whitespace=True)
+    #ตัดช่องว่างหน้า-หลังออกก่อนตรวจ เช่น "  ผ้าสีเทา  " → "ผ้าสีเทา"    
+    model_config = ConfigDict(str_strip_whitespace=True)
     text: str = Field(min_length=1, max_length=MAX_TEXT_LENGTH) #ข้อความที่จะแปลงเป็นเวกเตอร์
 
 class VectorResponse(BaseModel):

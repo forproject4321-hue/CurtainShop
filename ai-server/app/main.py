@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.security import APIKeyHeader
 
-from app.routers import embed
+from app.routers import embed, search
 
 
 #อ่าน API_KEY จาก .env
@@ -44,6 +44,7 @@ def check_api_key(api_key: str | None = Depends(api_key_header)) -> None:
 #   dependencies=[...] = ทุก route ใน embed ต้องผ่าน check_api_key ก่อน 
 app = FastAPI(title="CurtainShop AI Search")
 app.include_router(embed.router, dependencies=[Depends(check_api_key)])
+app.include_router(search.router, dependencies=[Depends(check_api_key)])  
 
 
 #เช็กว่าเซิฟเวอร์ทำงานมั้ย (ไม่มีข้อมูลลับ)
