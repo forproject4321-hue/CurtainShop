@@ -89,7 +89,8 @@ function yearPoints(thisYear: number, firstYear: number | null): number {
 // ============================================================
 // บล็อก 2: ชนิดข้อมูลที่ส่งให้หน้าแดชบอร์ด
 // ============================================================
-export type DashboardData = {
+// ตัวเลขเงินของร้าน: เจ้าของร้านเห็นคนเดียว (RBAC) พนักงาน = null ทั้งก้อน
+export type MoneyData = {
   trendLabel: string;                                    // หัวกราฟ เช่น "14 วันล่าสุด", "2 ปีล่าสุด"
   dataSinceYear: number | null;                          // ปีแรก (ค.ศ.) ที่ระบบมีข้อมูล ไม่มี = null
   trend: { key: string; value: number }[];               // รายได้ต่อช่อง เรียงเก่า → ใหม่
@@ -101,6 +102,11 @@ export type DashboardData = {
     current: number;                                     // ยอดขายช่วงปัจจุบัน (ก่อน VAT)
     previous: number;                                    // ยอดขายช่วงก่อนหน้า (ก่อน VAT)
   }[];
+  unpaidTotal: number;                                   // ยอดรวมใบวางบิลที่ยังไม่ได้ชำระ
+};
+
+export type DashboardData = {
+  money: MoneyData | null;                               // พนักงาน = null (ไม่ได้ดึงจากฐานข้อมูลเลย)
   jobs: {
     created: number;                                     // งานใหม่ในช่วงนี้
     done: number;                                        // งานที่เสร็จในช่วงนี้
@@ -117,8 +123,7 @@ export type DashboardData = {
   }[];
   statusCount: Record<string, number>;                   // จำนวนงานตามสถานะ เช่น { pending: 3 }
   estimatesWaiting: number;                              // ใบประเมินที่ยังไม่ได้ติดต่อ
-  unpaidCount: number;                                   // ใบวางบิลที่ยังไม่ได้ชำระ
-  unpaidTotal: number;                                   // ยอดรวมใบวางบิลที่ยังไม่ได้ชำระ
+  unpaidCount: number;                                   // ใบวางบิลที่ยังไม่ได้ชำระ (จำนวนใบ ไม่ใช่เงิน)
   recentQuotations: {
     quotation_id: number;
     serial: string | null;                               // เลขที่จาก FlowAccount (ยังไม่มี = null)
@@ -144,9 +149,12 @@ function average(values: number[]): number | null {
 // ============================================================
 // บล็อก 3: ดึงข้อมูลและคำนวณ
 // ============================================================
-export async function getDashboardData(range: Range, now: Date = new Date()): Promise<DashboardData> {
+// includeMoney = ดึงตัวเลขเงินของร้านไหม (เจ้าของร้าน = true · พนักงาน = false)
+//   false → ไม่ query รายได้ ยอดขาย ยอดค้างชำระ จากฐานข้อมูลเลย ไม่ใช่แค่ซ่อนในหน้าเว็บ
+//   (ถ้าดึงมาแล้วแค่ซ่อน ตัวเลขยังอยู่ในข้อมูลที่ส่งไปเบราว์เซอร์ เปิด DevTools ก็เห็น)
+export async function getDashboardData(range: Range, includeMoney: boolean, now: Date = new Date()): Promise<DashboardData> {
   const todayKey = bangkokDate(now);
-  const dataSinceYear = await firstDataYear();
+  const dataSinceYear = includeMoney ? await firstDataYear() : null;
   let points: number = RANGES[range].points;
   if (range === "year") points = yearPoints(Number(todayKey.slice(0, 4)), dataSinceYear);
   const buckets = lastBuckets(todayKey, range, points);
@@ -161,16 +169,21 @@ export async function getDashboardData(range: Range, now: Date = new Date()): Pr
     return bucketOf(bangkokDate(date), range);
   }
 
-  const [payments, categories, quotations, jobs, technicians, statusGroups, estimatesWaiting, unpaidInvoices, recent] =
+  // ใบวางบิลที่ยังไม่มีการชำระสำเร็จเลย
+  const unpaidWhere = { payment: { none: { status: "paid" } } };
+
+  const [payments, categories, quotations, jobs, technicians, statusGroups, estimatesWaiting, unpaidCount, unpaidSum, recent] =
     await Promise.all([
-      // รายได้: เงินที่รับแล้ว
-      prisma.payment.findMany({
-        where: { status: "paid", paid_at: { gte: fetchFrom } },
-        select: { amount: true, paid_at: true },
-      }),
+      // รายได้: เงินที่รับแล้ว (เจ้าของร้านเท่านั้น)
+      includeMoney
+        ? prisma.payment.findMany({
+          where: { status: "paid", paid_at: { gte: fetchFrom } },
+          select: { amount: true, paid_at: true },
+        })
+        : [],
       prisma.category.findMany({ orderBy: { category_id: "asc" }, select: { category_id: true, name: true } }),
-      // ยอดขาย: ใบเสนอราคาที่ลูกค้ายืนยันแล้ว พร้อมรายการสินค้าและหมวด
-      prisma.quotation.findMany({
+      // ยอดขาย: ใบเสนอราคาที่ลูกค้ายืนยันแล้ว พร้อมรายการสินค้าและหมวด (เจ้าของร้านเท่านั้น)
+      !includeMoney ? [] : prisma.quotation.findMany({
         where: { confirmed_at: { gte: fetchFrom } },
         select: {
           confirmed_at: true,
@@ -209,11 +222,9 @@ export async function getDashboardData(range: Range, now: Date = new Date()): Pr
       // ใบประเมินรอติดต่อ: เงื่อนไขเดียวกับแท็บ "ยังไม่ได้ติดต่อ" ในหน้าใบประเมิน (lib/estimates.ts)
       //   ต้องยังไม่มีใบเสนอราคาด้วย ใบที่ทำใบเสนอราคาแล้วไม่ต้องติดต่อ แม้ is_contacted ยังเป็น false
       prisma.price_estimate.count({ where: { quotation: null, is_contacted: false } }),
-      // ใบวางบิลที่ยังไม่มีการชำระสำเร็จเลย
-      prisma.invoice.findMany({
-        where: { payment: { none: { status: "paid" } } },
-        select: { amount: true },
-      }),
+      prisma.invoice.count({ where: unpaidWhere }),
+      // ยอดเงินค้างชำระรวม (เจ้าของร้านเท่านั้น)
+      includeMoney ? prisma.invoice.aggregate({ where: unpaidWhere, _sum: { amount: true } }) : null,
       prisma.quotation.findMany({
         orderBy: { created_at: "desc" },
         take: 5,
@@ -298,8 +309,6 @@ export async function getDashboardData(range: Range, now: Date = new Date()): Pr
   const statusCount: Record<string, number> = {};
   for (const group of statusGroups) statusCount[group.status] = group._count._all;
 
-  const unpaidTotal = unpaidInvoices.reduce((sum, invoice) => sum + Number(invoice.amount), 0);
-
   const recentQuotations = recent.map((quotation) => {
     // ชื่อลูกค้าอยู่ใน details.customer.name (สำเนาข้อมูลลูกค้า ณ วันออกเอกสาร)
     const details = quotation.details as { customer?: { name?: string } };
@@ -313,19 +322,26 @@ export async function getDashboardData(range: Range, now: Date = new Date()): Pr
     };
   });
 
+  let money: MoneyData | null = null;
+  if (includeMoney) {
+    money = {
+      trendLabel: `${points} ${RANGES[range].unit}ล่าสุด`,
+      dataSinceYear,
+      trend,
+      revenueCurrent: revenueByBucket.get(currentKey) ?? 0,
+      revenuePrevious: revenueByBucket.get(previousKey) ?? 0,
+      salesByCategory,
+      unpaidTotal: Number(unpaidSum?._sum.amount ?? 0),
+    };
+  }
+
   return {
-    trendLabel: `${points} ${RANGES[range].unit}ล่าสุด`,
-    dataSinceYear,
-    trend,
-    revenueCurrent: revenueByBucket.get(currentKey) ?? 0,
-    revenuePrevious: revenueByBucket.get(previousKey) ?? 0,
-    salesByCategory,
+    money,
     jobs: { created, done, donePrevious, avgHours: average(doneHours) },
     technicians: technicianRows,
     statusCount,
     estimatesWaiting,
-    unpaidCount: unpaidInvoices.length,
-    unpaidTotal,
+    unpaidCount,
     recentQuotations,
   };
 }

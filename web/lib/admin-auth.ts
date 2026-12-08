@@ -33,8 +33,18 @@ export async function getSession() {
 
   return { admin_id: Number(session.admin_id) }
 }
-//ฟังชัน ถ้าเปนแอดมิน
-//ฟังชัน ถ้าเปนพนักงาน
+// บทบาท (RBAC): owner = เจ้าของร้าน ทำได้ทุกอย่าง · staff = พนักงาน ไม่เห็นตัวเลขเงินของร้าน
+//   ⚠️ ชั่วคราว (ต้นแบบไว้คุยกับอาจารย์): ตาราง admin ยังไม่มีคอลัมน์ role → กำหนดรายชื่อพนักงานไว้ตรงนี้ที่เดียว
+//   TODO: ถ้าอาจารย์ให้ทำ RBAC → เพิ่มคอลัมน์ role ในตาราง admin แล้วแก้แค่ roleOf ให้อ่านจากตาราง ที่อื่นไม่ต้องแก้
+//   ถ้าไม่ทำ → ลบ STAFF_ADMIN_IDS, roleOf และบัญชี staff (admin_id 3) ทิ้ง
+export type Role = 'owner' | 'staff'
+const STAFF_ADMIN_IDS = [3] // 3 = บัญชีทดสอบ staff / staff1234
+
+// 3 → 'staff' · 2 → 'owner' (ไม่อยู่ในรายชื่อพนักงาน = เจ้าของร้าน)
+export function roleOf(admin_id: number): Role {
+  if (STAFF_ADMIN_IDS.includes(admin_id)) return 'staff'
+  return 'owner'
+}
 
 export const currentAdmin = cache(async () => {
   const session = await verifySession()
@@ -50,7 +60,8 @@ export const currentAdmin = cache(async () => {
       },
     })
 
-    return user
+    if (!user) return null
+    return { ...user, role: roleOf(user.admin_id) } // เช่น { admin_id: 3, username: 'staff', full_name: '...', role: 'staff' }
   } catch (error) {
     console.log('Failed to fetch user')
     return null
