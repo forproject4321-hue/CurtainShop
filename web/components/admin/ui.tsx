@@ -138,15 +138,19 @@ export function EmptyState({ children }: { children: React.ReactNode }) {
 }
 
 // ตารางแบบง่าย: headers + rows
-export function Table({ headers, children, empty, size = "sm" }: {
-  headers: string[]; children: React.ReactNode; empty?: boolean; size?: "sm" | "lg";
+// scrollHeight = ความสูงสูงสุดของตาราง (คลาส Tailwind เช่น "max-h-72") เกินแล้วเลื่อนในกล่อง หัวตารางค้างอยู่ด้านบน
+//   ไม่ส่ง = ตารางยาวตามจำนวนแถว (แบบเดิม)
+export function Table({ headers, children, empty, size = "sm", scrollHeight }: {
+  headers: string[]; children: React.ReactNode; empty?: boolean; size?: "sm" | "lg"; scrollHeight?: string;
 }) {
   const lg = size === "lg";
+  // เลื่อนในกล่อง: หัวตารางต้องเป็นสีทึบ ไม่งั้นแถวที่เลื่อนผ่านจะซ้อนทับให้เห็น
+  const headerRowClass = scrollHeight ? "sticky top-0 z-10 bg-muted" : "bg-muted/50";
   return (
-    <div className="overflow-x-auto">
+    <div className={scrollHeight ? `overflow-auto ${scrollHeight}` : "overflow-x-auto"}>
       <table className={`w-full ${lg ? "text-base" : "text-sm"}`}>
         <thead>
-          <tr className={`bg-muted/50 border-b border-border ${lg ? "text-sm" : "text-xs"} text-muted-foreground text-left`}>
+          <tr className={`${headerRowClass} border-b border-border ${lg ? "text-sm" : "text-xs"} text-muted-foreground text-left`}>
             {headers.map((h) => (
               <th key={h} className={`px-4 ${lg ? "py-3" : "py-2.5"} font-semibold whitespace-nowrap`}>{h}</th>
             ))}
