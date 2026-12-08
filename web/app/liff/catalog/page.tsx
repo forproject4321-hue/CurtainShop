@@ -160,6 +160,11 @@ export default function LiffCatalog() {
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const [edge, setEdge] = useState({ start: false, end: false }); // ยังเลื่อนไปทางซ้าย / ขวาได้อีกไหม
 
+  // ผลค้นด้วย AI: product_id → คะแนน เช่น Map { 12 → 0.677, 18 → 0.675 } / null = ไม่ได้ใช้ AI
+const [aiScores, setAiScores] = useState<Map<number, number> | null>(null);
+const [aiQuery, setAiQuery] = useState(""); // คำที่ส่งให้ AI ครั้งล่าสุด (พิมพ์เปลี่ยน = ผลเก่าใช้ไม่ได้แล้ว)
+const [aiLoading, setAiLoading] = useState(false);
+
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
   useEffect(() => {
@@ -224,23 +229,70 @@ export default function LiffCatalog() {
   ].filter(Boolean).join(" · ") || "ราคา";
   const priceOn = priceSort !== "" || lo !== null || hi !== null;
 
+    // ใช้ผล AI ได้ไหม: ต้องกด Enter แล้ว และยังไม่ได้พิมพ์แก้คำค้นหลังจากนั้น
+  const aiActive = aiScores !== null && query.trim() === aiQuery;
+
   const fabrics = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = (products ?? []).filter((f) =>
-      (!q || [f.code ?? "", f.name, f.catalog, f.pattern_type ?? "", f.light_filter ? LIGHT_LABEL[f.light_filter] : "", ...f.colors, ...f.tags]
-        .some((s) => s.toLowerCase().includes(q)))
+
+    // คะแนน AI ของสินค้า: BK-108 → 0.677 / ไม่อยู่ในผล AI หรือไม่ได้ใช้ AI → 0 (ไปอยู่ท้าย)
+    function aiScore(fabric: Fabric) {
+      if (!aiActive) return 0;
+      return aiScores?.get(fabric.product_id) ?? 0;
+    }
+
+    // ตรงกับคำค้นไหม: มีคำนี้อยู่ตรงๆ (เช่น รหัส "BK-105") หรือ AI บอกว่าใกล้เคียง
+    function matchesQuery(fabric: Fabric) {
+      if (!q) return true;
+      const lightLabel = fabric.light_filter ? LIGHT_LABEL[fabric.light_filter] : "";
+      // ข้อความทุกช่องที่ค้นได้ เช่น ["BK-105", "ผ้าม่านกันแสงสีเทา", "ทึบแสง", "เทา", ...]
+      const texts = [fabric.code ?? "", fabric.name, fabric.catalog, fabric.pattern_type ?? "", lightLabel, ...fabric.colors, ...fabric.tags];
+      const keywordMatch = texts.some((text) => text.toLowerCase().includes(q));
+      return keywordMatch || aiScore(fabric) > 0;
+    }
+      const list = (products ?? []).filter((f) =>
+      matchesQuery(f)
       && (!category || f.category === category) && (!popular || f.orders > 0) && (!catalog.length || catalog.includes(f.catalog))
       && (lo === null || f.base_price >= lo) && (hi === null || f.base_price <= hi));
-    // เรียงตามราคาก่อน (ถ้าเลือก) ราคาเท่ากันค่อยเรียงตามวันที่ (ยังไม่มีวันที่ ใช้ product_id แทน) / ยอดนิยม = ขายบ่อยก่อน
+
+  // ลำดับการเรียง: ราคา (ถ้าเลือก) → คะแนน AI (ถ้ากด Enter) → ยอดนิยม → วันที่ (ยังไม่มีวันที่ ใช้ product_id แทน)
     const byDate = (a: Fabric, b: Fabric) => (newest ? b.product_id - a.product_id : a.product_id - b.product_id);
     return list.sort((a, b) =>
       (priceSort === "asc" ? a.base_price - b.base_price : priceSort === "desc" ? b.base_price - a.base_price : 0)
+      || (aiScore(b) - aiScore(a))
       || (popular ? b.orders - a.orders : 0) || byDate(a, b));
-  }, [products, query, category, popular, catalog, lo, hi, priceSort, newest]);
+  }, [products, query, category, popular, catalog, lo, hi, priceSort, newest, aiActive, aiScores]);
 
   const clearPrice = () => { setPriceSort(""); setMinPrice(""); setMaxPrice(""); };
   const resetFilters = () => { setCategory(""); setPopular(false); setCatalog([]); clearPrice(); setOpen(null); };
   const toggleOpen = (p: Panel) => setOpen((v) => (v === p ? null : p));
+
+  //กด Enter -> ถาม AI แล้วเก็บคะแนนไว้ / ถ้า AI ใช้ไม่ได้ให้ล้างผลแล้วกลับไปค้นแบบเดิม
+  // "ม่านทึบแสง" → aiScores = Map { 12 → 0.677, ... }
+  async function searchWithAi() {
+    const text = query.trim();
+    if (text === "") {
+      setAiScores(null);
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const data = await api<{ results: { product_id: number; score: number }[] }>("/api/liff/catalog/search", {
+        method: "POST",
+        body: JSON.stringify({ text }),
+      });
+      const scores = new Map<number, number>();
+      for (const item of data.results) {
+        scores.set(item.product_id, item.score);
+      }
+      setAiScores(scores);
+      setAiQuery(text);
+    } catch {
+      setAiScores(null);
+    } finally {
+      setAiLoading(false);
+    }
+  }
 
   // ออกจากหน้าเว็บ: ในแอป LINE = ปิดหน้า LIFF กลับห้องแชท / เบราว์เซอร์ธรรมดา = ปิดแท็บ
   // (เบราว์เซอร์ยอมให้ window.close() เฉพาะแท็บที่เปิดด้วยสคริปต์หรือลิงก์จาก LINE ถ้าปิดไม่ได้จะไม่เกิดอะไร)
@@ -253,7 +305,7 @@ export default function LiffCatalog() {
       <div className="relative space-y-4 px-4">
         {/* ห้องที่ติดตั้ง (ไม่บังคับ) ของที่ใส่ตะกร้าจากหน้านี้ไปจะติดชื่อห้องนี้ */}
         <RoomBar />
-        <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white/90 px-3 py-2.5 shadow-sm backdrop-blur focus-within:border-stone-400">
+        <form onSubmit={(e) => { e.preventDefault(); searchWithAi(); }} className="flex items-center gap-2 rounded-xl border border-stone-200 bg-white/90 px-3 py-2.5 shadow-sm backdrop-blur focus-within:border-stone-400">
           <Search size={16} className="shrink-0 text-stone-500" aria-hidden="true" />
           <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" enterKeyHint="search"
             placeholder="พิมพ์คำค้นหา หรืออธิบายแบบที่ต้องการ..." aria-label="ค้นหาลายผ้า"
@@ -267,7 +319,7 @@ export default function LiffCatalog() {
           </button>
           <input ref={fileRef} type="file" accept="image/*" hidden
             onChange={(e) => { const f = e.target.files?.[0]; if (f) setPhoto(URL.createObjectURL(f)); e.target.value = ""; }} />
-        </div>
+        </form>
 
         {photo && (
           <div className="flex items-center gap-3 rounded-2xl border border-stone-300 bg-white py-1 pl-1 pr-3">
@@ -283,9 +335,11 @@ export default function LiffCatalog() {
         <div className="flex items-start justify-between gap-3 pt-6">
           <div>
             <h1 className="text-xl font-bold text-stone-900">{categoryTitle(category)}</h1>
-            <p className="mt-0.5 text-xs text-stone-500">เลือกดูรายละเอียดและจำลองลายผ้าได้เลยค่ะ :)</p>
+            <p className="mt-0.5 text-xs text-stone-500"><p className="mt-0.5 text-xs text-stone-500">
+              {aiActive ? `เรียงตามความใกล้เคียงกับ "${aiQuery}"` : "เลือกดูรายละเอียดและจำลองลายผ้าได้เลยค่ะ :)"}</p>
+            </p>
           </div>
-          <span className="shrink-0 rounded-full border border-stone-200 bg-stone-100 px-3 py-1.5 text-sm text-stone-700">{products === null ? "…" : fabrics.length} รายการ</span>
+          <span className="shrink-0 rounded-full border border-stone-200 bg-stone-100 px-3 py-1.5 text-sm text-stone-700">{aiLoading ? "กำลังค้นหา…" : `${products === null ? "…" : fabrics.length} รายการ`}</span>
         </div>
 
         {showFilters && (
