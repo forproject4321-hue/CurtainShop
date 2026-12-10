@@ -1,4 +1,5 @@
 // ตัวช่วยที่ใช้ร่วมกันตอนสร้างเอกสาร FlowAccount (ใบแจ้งหนี้ / ใบกำกับภาษี / ใบเสร็จ)
+import { branchText } from "./buyer-rules";
 
 export const VAT_RATE = 0.07;
 
@@ -21,7 +22,7 @@ export function buyerSnapshot(customer: any, estimateDetails: any) {
   const d = customer.details ?? {};
   return {
     contact_group: "person", name: customer.full_name, phone: customer.phone, address: customer.address,
-    email: d.email, zip_code: d.zip_code, tax_id: d.tax_id, branch: d.branch,
+    email: customer.email, zip_code: d.zip_code, tax_id: d.tax_id, branch: d.branch, branch_name: d.branch_name,
     want_tax_invoice: Boolean(d.tax_id), // ใบประเมินเก่า: เคยกรอกเลขผู้เสียภาษี = ขอใบกำกับภาษี
   };
 }
@@ -37,7 +38,8 @@ export function contactFields(c: any) {
     contactEmail: c.email ?? "",
     contactZipCode: c.zip_code ?? "",
     contactTaxId: c.tax_id ?? "",
-    contactBranch: c.branch ?? "",
+    // เอกสารมีช่องสาขาช่องเดียว FlowAccount พิมพ์ในวงเล็บตามตัวอักษร → รวมชื่อ + รหัสเอง เช่น "บางนา 00001"
+    contactBranch: branchText(c),
     // 1 = บุคคลธรรมดา, 3 = นิติบุคคล; สำเนาเก่าที่ไม่มี contact_group เดาจากเลขผู้เสียภาษี
     contactGroup: c.contact_group ? (c.contact_group === "company" ? 3 : 1) : c.tax_id ? 3 : 1,
   };

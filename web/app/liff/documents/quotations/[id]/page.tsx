@@ -12,7 +12,7 @@ import { BuyerGrid, type Buyer } from "@/components/liff/BuyerInfo";
 import { lineArea, lineTotal } from "@/lib/pricing";
 import { OFFICIAL_DOC_UNAVAILABLE_MESSAGE } from "@/lib/confirm-rules";
 
-type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; deposit_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; room_count: number; change_request: { note: string; requested_at: string } | null; buyer: Buyer | null };
+type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; deposit_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; set_count: number; change_request: { note: string; requested_at: string } | null; buyer: Buyer | null };
 type Item = { quotation_item_id: number; name: string; price_unit: string; width: string | null; height: string | null; quantity: number; unit_price: string };
 
 export default function QuotationDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -52,7 +52,7 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
   if (!data) return <Panel className="text-center text-muted-foreground">กำลังโหลด...</Panel>;
 
   const { quotation: q, items } = data;
-  const rooms = q.room_count || 1;
+  const rooms = q.set_count || 1;
   const roomSubTotal = items.reduce((s, i) => s + lineTotal(i, i.price_unit), 0);
   const subTotal = Math.round(roomSubTotal * rooms * 100) / 100;
   const total = Number(q.total_amount);

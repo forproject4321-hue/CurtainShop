@@ -15,6 +15,8 @@ export async function GET(req: Request, { params }: Params) {
   if (!c) return unauthorized();
   const { docType, id } = await params;
   if (!isDocType(docType)) return NextResponse.json({ error: "ไม่รู้จักประเภทเอกสาร" }, { status: 404 });
+  // รหัสเอกสารต้องเป็นตัวเลขล้วน ("123" ✓ · "abc", "1.5", "" ✗) ไม่งั้นฐานข้อมูล error เป็น 500
+  if (!/^\d+$/.test(id)) return NextResponse.json({ error: "ไม่พบเอกสาร" }, { status: 404 });
 
   try {
     if (!(await ownsDocument(c.customer_id, docType, Number(id)))) {

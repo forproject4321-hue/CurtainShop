@@ -60,7 +60,7 @@ export async function customerPayment(customerId: number, paymentId: number) {
 const QUOTATION_SQL = `
   select q.quotation_id, q.flowaccount_serial as serial, q.flowaccount_record_id as record_id, q.total_amount,
          q.deposit_amount, q.created_at, q.confirmed_at, q.details->>'project_name' as project_name,
-         coalesce((q.details->>'room_count')::int, 1) as room_count,
+         q.set_count, -- จำนวนชุด (คอลัมน์ quotation.set_count)
          q.details->'change_request' as change_request,
          q.details->'customer' as buyer, -- ข้อมูลผู้ซื้อที่คัดลอกไว้ตอนออกใบเสนอราคา (lib/documents.ts buyerSnapshot)
          exists (select 1 from invoice i where i.quotation_id = q.quotation_id) as has_invoice

@@ -4,6 +4,7 @@
 import "server-only";
 import { contactFields, r2, today, VAT_RATE } from "./documents";
 import { billedQuantity, isAreaUnit, lineTotal, missingSize, usesSize } from "./pricing";
+import { MAX_QTY } from "./quantity";
 
 const DEPOSIT_RATE = 0.5; // มัดจำ 50% ของยอดรวม
 
@@ -89,16 +90,17 @@ export function priceItems(rows: SourceRow[], edits: Map<number, SizeEdit>, room
     });
   }
 
-  // ---------- ขั้น 2: ตรวจจำนวน (ต้องเป็นเลขเต็ม 1 ขึ้นไป) ----------
-  //   บอกชื่อสินค้าที่ผิดทุกตัว เช่น "จำนวนหน้าต่างต้องเป็นจำนวนเต็มตั้งแต่ 1: ผ้าม่าน A, ราง B"
-  // รายการที่จำนวนผิด (ไม่ใช่เลขเต็ม หรือน้อยกว่า 1)
-  const badQtyItems = items.filter((item) => !Number.isInteger(item.windows) || item.windows < 1);
+  // ---------- ขั้น 2: ตรวจจำนวน (ต้องเป็นเลขเต็ม 1 ถึง MAX_QTY) ----------
+  //   บอกชื่อสินค้าที่ผิดทุกตัว เช่น "จำนวนหน้าต่างต้องเป็นจำนวนเต็ม 1–99: ผ้าม่าน A, ราง B"
+  //   หน้าเว็บจำกัด 99 ไว้แล้ว ตรวจซ้ำกันคนยิง API ตรง (เช่น ส่งจำนวน 100000 มา)
+  // รายการที่จำนวนผิด (ไม่ใช่เลขเต็ม, น้อยกว่า 1 หรือเกิน MAX_QTY)
+  const badQtyItems = items.filter((item) => !Number.isInteger(item.windows) || item.windows < 1 || item.windows > MAX_QTY);
   
   // ชื่อสินค้าของรายการพวกนั้น เช่น ["ผ้าม่าน A", "ราง B"]
   const badQtyNames = badQtyItems.map((item) => item.product.name);
 
   if (badQtyNames.length > 0) {
-    return { items, error: `จำนวนหน้าต่างต้องเป็นจำนวนเต็มตั้งแต่ 1: ${badQtyNames.join(", ")}` };
+    return { items, error: `จำนวนหน้าต่างต้องเป็นจำนวนเต็ม 1–${MAX_QTY}: ${badQtyNames.join(", ")}` };
   }
 
   // ---------- ขั้น 3: ตรวจขนาด (ต้องครบตามหน่วย) ----------

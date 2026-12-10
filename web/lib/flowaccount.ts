@@ -1,6 +1,7 @@
 // เรียก FlowAccount Open API ใช้ฝั่งเซิร์ฟเวอร์เท่านั้น
 import "server-only";
 import { contactFields } from "./documents";
+import { branchCode, HEAD_OFFICE } from "./buyer-rules";
 
 const BASE_URL = process.env.FLOWACCOUNT_BASE_URL!;
 
@@ -58,17 +59,38 @@ export async function flowAccount(method: string, path: string, body?: unknown) 
 
 // ---------- ผู้ติดต่อ (สมุดรายชื่อ) ----------
 // ส่งเอกสารโดยไม่มี contactId = FlowAccount สร้างผู้ติดต่อใหม่ทุกใบ (ทดสอบใน sandbox: ส่ง 2 ใบชื่อเดียวกัน ได้ 2 รายชื่อ)
-// จึงสร้างผู้ติดต่อครั้งเดียวต่อ "ลูกค้า + ชื่อบนเอกสาร + เลขผู้เสียภาษี" แล้วจำ id ไว้ใน customer.details.fa_contacts
+// จึงสร้างผู้ติดต่อครั้งเดียวต่อ "ลูกค้า + ชื่อบนเอกสาร + เลขผู้เสียภาษี + รหัสสาขา" แล้วจำ id ไว้ใน customer.details.fa_contacts
 //   ชื่อหรือเลขภาษีต่าง = คนละรายชื่อ (เช่น ออกในนามตัวเอง / ในนามบริษัท) เหมือนหน้าเว็บ FlowAccount
+//   สาขาต่าง = คนละรายชื่อ (บริษัทเดียวกัน สาขา 00001 กับ 00002 ต้องออกใบกำกับภาษีคนละสาขา)
 //   ที่อยู่ เบอร์ อีเมล ต่างได้ ใช้รายชื่อเดิม ข้อมูลบนเอกสารเป็นสำเนาของใบนั้น (ไม่แก้รายชื่อ)
 type Db = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
 type ContactFields = Record<string, string | number>;
 
-const contactKey = (c: ContactFields) => [c.contactGroup, c.contactTaxId || "", String(c.contactName).trim()].join("|");
+// คีย์ใน customer.details.fa_contacts เช่น "3|0105555555555|บริษัท เอ จำกัด" · สาขา = ต่อท้าย "|00001"
+//   สำนักงานใหญ่ / บุคคลธรรมดา ไม่ต่อท้าย → คีย์เดิมที่บันทึกไว้ก่อนมีรหัสสาขายังใช้ได้
+function contactKey(c: ContactFields, code: string) {
+  const parts = [c.contactGroup, c.contactTaxId || "", String(c.contactName).trim()];
+  if (code) {
+    parts.push(code);
+  }
+  return parts.join("|");
+}
 
 // คืน id ผู้ติดต่อใน FlowAccount ของลูกค้าคนนี้ ไม่มีก็สร้างให้ / สร้างไม่สำเร็จ = null (ส่งเอกสารแบบเดิมได้)
-export async function faContactId(db: Db, customerId: number, c: ContactFields): Promise<number | null> {
-  const key = contactKey(c);
+//   customer = สำเนาลูกค้า (quotation.details.customer) ต้องใช้ทั้งก้อน เพราะรายชื่อแยกรหัสสาขา / ชื่อสาขาเป็น 2 ช่อง
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function faContactId(db: Db, customerId: number, customer: any): Promise<number | null> {
+  const c = contactFields(customer);
+  const code = branchCode(customer);
+  const key = contactKey(c, code);
+
+  // รายชื่อลูกค้าใน FlowAccount: รหัสสาขา (contactBranchCode) กับ ชื่อสาขา (contactBranch) แยกช่อง
+  //   สาขา → { code: "00001", name: "บางนา" } · สำนักงานใหญ่ / บุคคลธรรมดา → { code: "", name: "สำนักงานใหญ่" }
+  //   ข้อมูลเก่าที่ไม่มีชื่อสาขา → ใช้รหัสเป็นชื่อไปก่อน
+  let branchName = HEAD_OFFICE;
+  if (code) {
+    branchName = customer.branch_name || code;
+  }
   const saved = await db.query(`select details->'fa_contacts'->>$2 as id from customer where customer_id = $1`, [customerId, key]);
   if (saved.rows[0]?.id) return Number(saved.rows[0].id);
 
@@ -79,7 +101,8 @@ export async function faContactId(db: Db, customerId: number, c: ContactFields):
     contactAddress: c.contactAddress,
     contactZipCode: c.contactZipCode,
     contactTaxId: c.contactTaxId,
-    contactBranch: c.contactBranch || "สำนักงานใหญ่",
+    contactBranchCode: code,
+    contactBranch: branchName,
     contactPerson: c.contactPerson,
     contactEmail: c.contactEmail,
   });
@@ -107,23 +130,25 @@ type FaResult = { status: number; data: any }; // eslint-disable-line @typescrip
 const faOk = (r: FaResult) => r.status === 200 && Boolean(r.data?.status);
 
 // รายชื่อ id นี้ถูกลบ หรือ ประเภท / เลขภาษี / ชื่อ ไม่ตรงกับเอกสารแล้ว (อ่านรายชื่อไม่ได้ = ไม่แน่ใจ ถือว่ายังตรง)
-async function contactStale(id: number, c: ContactFields): Promise<boolean> {
+async function contactStale(id: number, c: ContactFields, code: string): Promise<boolean> {
   const { status, data } = await flowAccount("GET", `/contacts/${id}`);
   if (status === 404) return true;
   const fa = data?.data?.list?.[0] ?? data?.data;
   if (status !== 200 || !fa?.contactName) return false;
-  return contactKey({ contactGroup: fa.contactGroup, contactTaxId: fa.contactTaxId ?? "", contactName: fa.contactName }) !== contactKey(c);
+  const faKey = contactKey({ contactGroup: fa.contactGroup, contactTaxId: fa.contactTaxId ?? "", contactName: fa.contactName }, fa.contactBranchCode ?? "");
+  return faKey !== contactKey(c, code);
 }
 
 // send = ฟังก์ชันส่งเอกสาร รับสำเนาลูกค้า (quotation.details.customer) ที่จะใช้ประกอบ body
 // คืน { res: ผลจาก FlowAccount ครั้งสุดท้าย, customer: สำเนาที่ใช้ (มี fa_contact_id ใหม่ถ้าสร้างรายชื่อใหม่) }
-export async function faSendWithContact<C extends { fa_contact_id?: unknown }>(
+export async function faSendWithContact<C extends { fa_contact_id?: unknown; branch?: string | null; branch_name?: string | null }>(
   db: Db, quotationId: number, customer: C, send: (customer: C) => Promise<FaResult>,
 ): Promise<{ res: FaResult; customer: C }> {
   const first = await send(customer);
   if (faOk(first) || !customer.fa_contact_id) return { res: first, customer };
   const fields = contactFields(customer);
-  if (!(await contactStale(Number(customer.fa_contact_id), fields))) return { res: first, customer };
+  const code = branchCode(customer);
+  if (!(await contactStale(Number(customer.fa_contact_id), fields, code))) return { res: first, customer };
 
   const owner = await db.query(
     `select e.customer_id from quotation q join price_estimate e using (estimate_id) where q.quotation_id = $1`, [quotationId]);
@@ -131,10 +156,10 @@ export async function faSendWithContact<C extends { fa_contact_id?: unknown }>(
   if (!customerId) return { res: first, customer };
 
   // ลืม id เดิม แล้วสร้างรายชื่อใหม่จากสำเนาบนเอกสาร
-  await db.query(`update customer set details = details #- array['fa_contacts', $2::text] where customer_id = $1`, [customerId, contactKey(fields)]);
+  await db.query(`update customer set details = details #- array['fa_contacts', $2::text] where customer_id = $1`, [customerId, contactKey(fields, code)]);
   const rest = { ...customer };
   delete rest.fa_contact_id;
-  const id = await faContactId(db, customerId, contactFields(rest));
+  const id = await faContactId(db, customerId, rest);
   const fixed = (id ? { ...rest, fa_contact_id: id } : rest) as C;
 
   // เอกสารที่ออกต่อจากใบเสนอราคานี้ใช้ id ใหม่
