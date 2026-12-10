@@ -36,7 +36,7 @@ export type EstimateRow = {
   display_name: string;        // ชื่อใน LINE
   phone: string | null;
   item_count: number;          // จำนวนรายการสินค้าในใบประเมิน
-  room_count: number;
+  set_count: number;
   method: string;              // "ai" = AI วัดจากรูป · "manual" = ลูกค้ากรอกเอง
   total_price: number;         // ราคาประเมินเบื้องต้น (บาท)
   created_at: Date;
@@ -65,7 +65,7 @@ export async function listEstimates(tab: Tab, skip: number, take: number): Promi
     take,
     select: {
       estimate_id: true,
-      room_count: true,
+      set_count: true,
       method: true,
       total_price: true,
       created_at: true,
@@ -82,7 +82,7 @@ export async function listEstimates(tab: Tab, skip: number, take: number): Promi
     display_name: row.customer.display_name,
     phone: row.customer.phone,
     item_count: row._count.price_estimate_item,
-    room_count: row.room_count,
+    set_count: row.set_count,
     method: row.method,
     total_price: Number(row.total_price),
     created_at: row.created_at,

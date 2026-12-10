@@ -13,9 +13,10 @@ import { baht, thDate } from "@/components/admin/ui";
 import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { useCart, type CartItem } from "@/components/liff/CartProvider";
 import { Panel } from "@/components/liff/ui";
-import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerFrom, estimateBuyerMissing, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
+import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerErrors, estimateBuyerFrom, estimateBuyerProblem, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
 import { isAreaUnit, lineArea, lineTotal, missingSize } from "@/lib/pricing";
 import { r2, VAT_RATE } from "@/lib/documents";
+import { MAX_ROOMS } from "@/lib/room";
 
 // ============================================================
 // บล็อก 1: ชนิดข้อมูล
@@ -65,8 +66,6 @@ function sumUp(list: Item[], rooms: number) {
   return { rooms, roomSubTotal, subTotal, vat, total: r2(subTotal + vat) };
 }
 
-const MAX_ROOMS = 99; // กันค่าผิดปกติ (server ตรวจค่าเดียวกัน)
-
 // ปุ่มรองให้เหมือนปุ่มเอกสารอื่น (components/liff/DocButton.tsx)
 const SECONDARY = "w-full flex items-center justify-center gap-2 bg-card border-2 border-primary/60 text-primary shadow-sm rounded-xl py-2.5 text-base font-semibold active:bg-primary/10";
 
@@ -83,6 +82,8 @@ export default function LiffEstimate() {
   const [edited, setEdited] = useState<EstimateBuyer | null>(null);
   const [step, setStep] = useState<"summary" | "document">("summary");
   const [editing, setEditing] = useState(false);
+  // กด "เสร็จ" ไปแล้วแต่ข้อมูลยังไม่ครบ = แสดงข้อความว่าขาดอะไร (ก่อนกดไม่ต้องเตือน ลูกค้ายังกรอกอยู่)
+  const [triedDone, setTriedDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [sentId, setSentId] = useState<number | null>(null); // ส่งแล้ว = estimate_id
@@ -115,9 +116,34 @@ export default function LiffEstimate() {
     return next;
   });
 
-  // ช่องที่ต้องกรอก (ยังไม่ครบ = ส่งไม่ได้ บอกว่าขาดอะไร)
-  const missing = estimateBuyerMissing(billing);
+  // ข้อมูลลูกค้ายังไม่ครบ หรือรูปแบบผิด = ส่งไม่ได้ บอกว่าผิดตรงไหน (ครบและถูก = null)
+  //   เช่น "กรุณากรอก เลขผู้เสียภาษี" · "เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก"
+  const problem = estimateBuyerProblem(billing);
   const buyer = cleanEstimateBuyer(billing); // แสดงบนเอกสาร + ส่งไปบันทึก (price_estimate.details.billing)
+
+  // ปุ่ม แก้ไข / เสร็จ: กด "เสร็จ" ตอนข้อมูลยังมีปัญหา = ยังอยู่ในโหมดแก้ไข และขึ้นข้อความว่าผิดตรงไหน
+  //   เช่น ติ๊กขอใบกำกับภาษีแต่ไม่กรอกเลข → ออกจากโหมดแก้ไขไม่ได้
+  //   (server เช็กซ้ำด้วยกฎเดียวกัน: parseEstimateBuyer ใน lib/buyer.ts)
+  function changeEditing(next: boolean) {
+    if (!next && problem) {
+      setTriedDone(true);
+    } else {
+      setTriedDone(false);
+      setEditing(next);
+    }
+  }
+
+  // ตัวแดงใต้ช่องที่ผิด: ขึ้นหลังกด "เสร็จ" ครั้งแรก (ระหว่างกรอกครั้งแรกไม่เตือน ไม่น่ารำคาญ)
+  //   จากนั้นอัปเดตตามที่ลูกค้าพิมพ์ แก้ถูกเมื่อไหร่ตัวแดงของช่องนั้นหายเอง
+  //   เช่น { phone: "เบอร์มือถือต้องเป็นตัวเลข 9-10 หลัก ขึ้นต้นด้วย 0" } · ยังไม่กด "เสร็จ" = {}
+  let formErrors: Record<string, string> = {};
+  if (editing && triedDone) {
+    formErrors = estimateBuyerErrors(billing);
+  }
+
+  // ปุ่ม "เสร็จ" จางและกดไม่ได้ ระหว่างที่ยังมีช่องขึ้นแดง
+  //   กดครั้งแรกได้เสมอ (ยังไม่เคยกด = ลูกค้ายังไม่เห็นว่าผิดช่องไหน) กดแล้วผิด → จางจนกว่าจะแก้ครบ
+  const doneDisabled = triedDone && Boolean(problem);
 
   // ============================================================
   // บล็อก 4: ส่งใบประเมินราคา
@@ -130,7 +156,7 @@ export default function LiffEstimate() {
         method: "POST",
         body: JSON.stringify({
           items: selected.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity, room_name: i.room })),
-          room_count: rooms,
+          set_count: rooms,
           billing: buyer,
         }),
       });
@@ -171,9 +197,9 @@ export default function LiffEstimate() {
             <Panel className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-lg font-bold">ข้อมูลลูกค้า</p>
-                <EditToggle editing={editing} onChange={setEditing} />
+                <EditToggle editing={editing} onChange={changeEditing} doneDisabled={doneDisabled} />
               </div>
-              {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} /> : <BuyerGrid buyer={buyer} />}
+              {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} errors={formErrors} /> : <BuyerGrid buyer={buyer} />}
               <ItemTable items={items} unpicked={unpicked} onToggle={toggle} onRemove={cart.remove} />
               <Totals {...summaryTotals} roomInput={<RoomStepper value={roomText} onChange={setRoomText} error={roomError} />} roomError={roomError} />
               <Remarks />
@@ -195,7 +221,7 @@ export default function LiffEstimate() {
     <>
       <Header title="ใบประเมินราคา"
         back={<button onClick={backToSummary} aria-label="ย้อนกลับ" className="-ml-2 p-2 text-muted-foreground"><ChevronLeft size={26} /></button>}
-        action={sentId ? null : <EditToggle editing={editing} onChange={setEditing} />} />
+        action={sentId ? null : <EditToggle editing={editing} onChange={changeEditing} doneDisabled={doneDisabled} />} />
 
       <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
         {/* หัวเอกสาร */}
@@ -211,7 +237,7 @@ export default function LiffEstimate() {
         </div>
 
         <div className="p-4 space-y-4">
-          {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} /> : <BuyerGrid buyer={buyer} />}
+          {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} errors={formErrors} /> : <BuyerGrid buyer={buyer} />}
           <ItemTable items={docItems} />
           <Totals {...docTotals} />
           <Remarks />
@@ -219,10 +245,10 @@ export default function LiffEstimate() {
       </div>
 
       {msg && <Panel className="text-red-700 text-base">{msg}</Panel>}
-      {!sentId && !editing && missing && (
+      {!sentId && !editing && problem && (
         <button type="button" onClick={() => setEditing(true)}
           className="w-full text-left bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-base text-amber-900">
-          กรุณากรอก{missing} ก่อนส่ง <span className="font-semibold underline">กดเพื่อแก้ไข</span>
+          {problem} <span className="font-semibold underline">กดเพื่อแก้ไข</span>
         </button>
       )}
       {/* ส่งได้เมื่อแก้ไขเสร็จ และกรอกช่องที่ต้องกรอกครบ */}
@@ -235,7 +261,7 @@ export default function LiffEstimate() {
           </div>
         </Panel>
       ) : !editing && (
-        <button type="button" onClick={send} disabled={busy || Boolean(missing) || !selected.length}
+        <button type="button" onClick={send} disabled={busy || Boolean(problem) || !selected.length}
           className="w-full flex items-center justify-center gap-2 bg-emerald-600 text-white rounded-xl py-4 text-lg font-semibold active:bg-emerald-700 disabled:opacity-50">
           <Send size={20} /> {busy ? "กำลังส่ง..." : "ส่งใบประเมินราคา"}
         </button>
@@ -259,10 +285,11 @@ function Header({ title, back, action }: { title: string; back: React.ReactNode;
 }
 
 // ปุ่มแก้ไข / เสร็จ ของข้อมูลลูกค้า (ใช้ทั้งขั้นสรุปราคาและใบประเมินราคา)
-function EditToggle({ editing, onChange }: { editing: boolean; onChange: (editing: boolean) => void }) {
+// doneDisabled = ปุ่ม "เสร็จ" จางและกดไม่ได้ (ยังมีช่องขึ้นแดงอยู่)
+function EditToggle({ editing, onChange, doneDisabled }: { editing: boolean; onChange: (editing: boolean) => void; doneDisabled: boolean }) {
   return editing ? (
-    <button type="button" onClick={() => onChange(false)}
-      className="flex items-center gap-1.5 bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-sm font-semibold">
+    <button type="button" onClick={() => onChange(false)} disabled={doneDisabled}
+      className="flex items-center gap-1.5 bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40">
       <Check size={16} /> เสร็จ
     </button>
   ) : (

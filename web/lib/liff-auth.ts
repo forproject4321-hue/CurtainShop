@@ -10,13 +10,15 @@ import type { customer as CustomerRow } from "@/lib/generated/prisma/client";
 
 export type Customer = {
   customer_id: number; line_user_id: string; display_name: string;
-  full_name: string | null; phone: string | null; address: string | null; details: Record<string, string>;
+  full_name: string | null; phone: string | null; address: string | null;
+  email: string | null; // คอลัมน์ customer.email (varchar 100) · ยังไม่กรอก = null
+  details: Record<string, string>;
 };
 
 // แถวจาก Prisma → Customer
 // details เป็นคอลัมน์ jsonb Prisma เลยให้ type กว้างๆ (JsonValue = อะไรก็ได้)
 // แต่ในตารางเราเก็บเป็น { ชื่อช่อง: ข้อความ } เสมอ (ค่าเริ่มต้น "{}" · เขียนโดย lib/buyer.ts)
-// เช่น { email: "a@b.com" } → details.email = "a@b.com"
+// เช่น { zip_code: "10110" } → details.zip_code = "10110"
 function toCustomer(row: CustomerRow): Customer {
   return { ...row, details: row.details as Record<string, string> };
 }
