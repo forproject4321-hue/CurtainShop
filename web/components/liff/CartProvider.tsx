@@ -14,6 +14,8 @@ export type CartItem = {
   width?: number;
   height?: number;
   room?: string;      // ห้องที่ติดตั้ง (ไม่บังคับ) ไม่มี = ไม่ระบุห้อง
+  rail_id?: number;   // รางพิเศษ (product_id ของราง) ไม่มี = รางมาตรฐาน / ใช้กับผ้าม่านเท่านั้น
+  rail_qty?: number;  // จำนวนราง เฉพาะรางที่ขายเป็นชุด (ลูกค้ากรอกเอง) ไม่มี = คิดตามความกว้าง
 };
 
 type Cart = {

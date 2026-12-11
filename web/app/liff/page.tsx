@@ -31,7 +31,7 @@ export default function LiffHome() {
         <Link href="/liff/profile" className="flex items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-amber-900">
           <Mail size={22} className="shrink-0" aria-hidden="true" />
           <span className="flex-1 text-base">
-            <strong>เพิ่มอีเมล</strong> เพื่อรับใบเสร็จเมื่อชำระเงิน
+            <strong>เพิ่มอีเมล</strong> ก่อนชำระเงินด้วย QR
           </span>
           <span className="text-base font-semibold underline">เพิ่ม</span>
         </Link>
