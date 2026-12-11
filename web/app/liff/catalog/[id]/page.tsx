@@ -9,7 +9,7 @@ import { useLiffData } from "@/components/liff/LiffProvider";
 import { PageHeader} from "@/components/liff/PageHeader";
 import { useCart } from "@/components/liff/CartProvider";
 import { MAX_QTY } from "@/lib/quantity"; // จำนวนสูงสุดต่อรายการ (ใช้ค่าเดียวกับตะกร้าและ server)
-import { usesSize } from "@/lib/pricing"; // หน่วยนี้ต้องกรอกขนาดไหม
+import { isRailProduct, usesSize } from "@/lib/pricing"; // หน่วยนี้ต้องกรอกขนาดไหม / เป็นรางไหม
 import { RoomBar } from "@/components/liff/RoomPicker";
 
 
@@ -59,6 +59,9 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   if (!data) return <div className="-mx-4 -mt-4 aspect-square animate-pulse bg-stone-200" />;
 
   const p = data.product;
+  // ราง: ดูรายละเอียดได้ แต่ใส่ตะกร้าเองไม่ได้ ต้องเลือกเป็น "รางพิเศษ" ตอนกรอกขนาดผ้าม่าน
+  //   (ใส่แยกแล้วผ้าม่านยังได้รางมาตรฐานอีกชุด = ลูกค้าจ่ายค่ารางซ้ำ) docs/notes-rail-accessories.md
+  const isRail = isRailProduct(p.details.tags);
   const d = p.details;
   // รูปหลักใน details.images ถ้าไม่มีใช้ image_url / ตัดรูปที่โหลดไม่ขึ้นออก
   const images = (d.images?.length ? d.images : p.image_url ? [p.image_url] : []).filter((src) => !broken.has(src));
@@ -169,12 +172,16 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
       </section>
 
       {/* ของชิ้น/ชุดใส่ตะกร้าจากหน้านี้เลย จึงให้เลือกห้องตรงนี้ (ผ้าม่านไปเลือกที่หน้ากรอกขนาด) */}
-      {!usesSize(p.price_unit) && (
+      {!usesSize(p.price_unit) && !isRail && (
         <div className="px-4 pt-6">
           <RoomBar />
         </div>
       )}
 
+      {isRail && (
+        <p className="px-4 pt-6 text-sm text-stone-500">เลือกรางนี้ได้ตอนกรอกขนาดผ้าม่าน</p>
+      )}
+      {!isRail && (
       <div className="flex gap-3 px-4 pt-6">
         {/* TODO: ยังไม่มีหน้าจำลอง ปุ่มเลยยังไม่ทำงาน */}
         {/* หมวดอุปกรณ์ (ราง ขาจับ ฯลฯ) จำลองในห้องไม่ได้ ไม่มีปุ่มนี้ */}
@@ -220,6 +227,7 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
         )}
         
       </div>
+      )}
         
     </div>
   );
