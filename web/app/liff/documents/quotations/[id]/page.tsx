@@ -3,7 +3,7 @@
 //   ข้อมูลถูกต้อง = กดยืนยัน -> ร้านออกใบแจ้งหนี้มัดจำต่อ
 //   ข้อมูลไม่ถูกต้อง = กดแจ้งแก้ไข ร้านจึงแก้ไขใบเสนอราคาได้ (Use Case 15 Alternate Flow)
 import { use, useState } from "react";
-import { CheckCircle2, Download, PencilLine } from "lucide-react";
+import { CheckCircle2, PencilLine } from "lucide-react";
 import { baht, thDate } from "@/components/admin/ui";
 import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { DocButton } from "@/components/liff/DocButton";
@@ -130,14 +130,7 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
           <p className="text-sm">รายการและยอดเงินด้านบนตรงกับใบเสนอราคาฉบับทางการ กรุณาลองเปิด PDF อีกครั้งภายหลัง</p>
         </Panel>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        {/* บันทึกเป็นรูปภาพ ยังไม่ได้ทำ: แสดงปุ่มไว้ก่อน กดแล้วยังไม่มีผล */}
-        <button type="button"
-          className="w-full flex items-center justify-center gap-2 bg-card border-2 border-primary/60 text-primary shadow-sm rounded-xl py-2.5 text-base font-semibold active:bg-primary/10">
-          <Download size={18} /> บันทึกรูป
-        </button>
-        <DocButton docType="quotations" recordId={q.record_id} label="ดู PDF" onError={setPdfError} />
-      </div>
+      <DocButton docType="quotations" recordId={q.record_id} label="ดู PDF" onError={setPdfError} />
 
       {/* แจ้งแก้ไขแล้ว รอร้านแก้ = ยังยืนยันไม่ได้ */}
       {!q.confirmed_at && q.change_request && (
