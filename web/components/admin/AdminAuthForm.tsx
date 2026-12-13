@@ -3,7 +3,8 @@
 
 import { useState, type SubmitEvent } from "react";
 import {useRouter} from "next/navigation";
-import { ArrowRight, Eye, EyeOff, KeyRound, Scissors, UserRound } from "lucide-react";
+import Image from "next/image";
+import { Eye, EyeOff, LockKeyhole, Scissors, UserRound } from "lucide-react";
 
 export function AdminAuthForm() {
   const router = useRouter();
@@ -36,30 +37,54 @@ export function AdminAuthForm() {
   }
 
   return (
-    // กล่องฟอร์มตรงกลางจอ บนพื้นน้ำตาลเข้ม
-    <main className="fixed inset-0 z-50 flex min-h-screen items-center justify-center overflow-y-auto bg-admin-auth-background px-5 py-10">
-      <section className="w-full max-w-[420px]">
-        <div className="rounded-3xl border border-border bg-card p-7 shadow-[0_24px_70px_-30px_rgba(0,0,0,0.6)] sm:p-10">
-          <div className="mb-8 flex items-center justify-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
+    // จอใหญ่: ซ้าย = รูปผ้าม่าน + ชื่อร้าน, ขวา = ฟอร์ม
+    // จอเล็ก (มือถือ): ซ่อนรูป เหลือแค่ฟอร์มเต็มจอ
+    <main className="fixed inset-0 z-50 grid min-h-screen grid-cols-1 overflow-y-auto bg-card lg:grid-cols-[56fr_44fr]">
+
+      {/* บล็อก 1: รูปผ้าม่าน */}
+      <section className="relative hidden overflow-hidden text-white lg:block">
+        <Image src="/login-curtain.webp" alt="" fill priority sizes="56vw" className="object-cover" />
+        {/* ไล่สีเข้มด้านบนและด้านล่าง ให้ตัวหนังสือสีขาวบนรูปอ่านออก */}
+        <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(20,14,8,0.4)_0%,rgba(20,14,8,0)_28%,rgba(20,14,8,0.15)_55%,rgba(20,14,8,0.88)_100%)]" />
+
+        <div className="absolute left-12 top-11 flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary">
+            <Scissors size={22} />
+          </div>
+          <div>
+            <p className="font-serif text-xl font-bold leading-tight">พีดีดีไซน์</p>
+            <p className="text-sm text-white/80">ผ้าม่านและอุปกรณ์</p>
+          </div>
+        </div>
+
+        <div className="absolute bottom-14 left-12 right-12">
+          <div className="mb-5 h-[3px] w-11 bg-accent" />
+          <h2 className="font-serif text-5xl font-bold leading-tight">ผ้าม่านที่ใช่<br />สำหรับทุกห้อง</h2>
+          <p className="mt-4 max-w-[30em] text-lg text-white/85">จัดการใบเสนอราคา งานติดตั้ง และลูกค้าของร้าน ได้ในที่เดียว</p>
+        </div>
+      </section>
+
+      {/* บล็อก 2: ฟอร์ม login */}
+      <section className="flex items-center justify-center px-6 py-12 sm:px-12">
+        <div className="w-full max-w-[440px]">
+          {/* มือถือไม่มีรูป จึงแสดงชื่อร้านไว้บนฟอร์มแทน */}
+          <div className="mb-10 flex items-center gap-3 lg:hidden">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground">
               <Scissors size={20} />
             </div>
-            <div>
-              <p className="font-serif text-base font-bold leading-tight">ร้านผ้าม่าน</p>
-              <p className="mt-0.5 text-[10px] font-medium uppercase tracking-[0.2em] text-muted-foreground">Admin Workspace</p>
-            </div>
+            <p className="font-serif text-xl font-bold">พีดีดีไซน์</p>
           </div>
 
-          <header className="mb-7 text-center">
-            <h1 className="font-serif text-2xl font-bold">เข้าสู่ระบบแอดมิน</h1>
-            <p className="mt-2 text-sm leading-6 text-muted-foreground">กรอกชื่อผู้ใช้และรหัสผ่านเพื่อดำเนินการต่อ</p>
+          <header className="mb-9">
+            <h1 className="font-serif text-5xl font-bold leading-tight">เข้าสู่ระบบ</h1>
+            <p className="mt-3 text-lg text-muted-foreground">ระบบหลังบ้านสำหรับเจ้าของร้านและพนักงาน</p>
           </header>
 
-          <form onSubmit={handleSubmit} className="space-y-5">
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium">ชื่อผู้ใช้</span>
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <label className="block space-y-2">
+              <span className="text-base font-semibold">ชื่อผู้ใช้</span>
               <span className="relative block">
-                <UserRound size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <UserRound size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   name="username"
                   type="text"
@@ -67,36 +92,36 @@ export function AdminAuthForm() {
                   placeholder="กรอกชื่อผู้ใช้"
                   required
                   autoFocus
-                  className="h-12 w-full rounded-xl border border-border bg-card pl-11 pr-4 text-sm shadow-sm outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-14 w-full rounded-2xl border border-border bg-card pl-12 pr-4 text-lg outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
               </span>
             </label>
 
-            <label className="block space-y-1.5">
-              <span className="text-sm font-medium">รหัสผ่าน</span>
+            <label className="block space-y-2">
+              <span className="text-base font-semibold">รหัสผ่าน</span>
               <span className="relative block">
-                <KeyRound size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <LockKeyhole size={20} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input
                   name="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="กรอกรหัสผ่าน"
                   required
-                  className="h-12 w-full rounded-xl border border-border bg-card pl-11 pr-11 text-sm shadow-sm outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
+                  className="h-14 w-full rounded-2xl border border-border bg-card pl-12 pr-12 text-lg outline-none transition placeholder:text-muted-foreground/70 focus:border-primary focus:ring-4 focus:ring-primary/15"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((value) => !value)}
                   aria-label={showPassword ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:text-foreground"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-md p-1.5 text-muted-foreground hover:text-foreground"
                 >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
                 </button>
               </span>
             </label>
 
             {notice && (
-              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
+              <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-700">
                 {notice}
               </p>
             )}
@@ -104,18 +129,16 @@ export function AdminAuthForm() {
             <button
               type="submit"
               disabled={submitting}
-              className="mt-2 flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground shadow-md shadow-primary/25 transition hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus:ring-4 focus:ring-primary/30 disabled:translate-y-0 disabled:opacity-70"
+              className="h-14 w-full rounded-2xl bg-primary px-4 text-lg font-semibold text-primary-foreground shadow-lg shadow-primary/30 transition hover:opacity-90 focus:outline-none focus-visible:ring-4 focus-visible:ring-primary/30 disabled:opacity-70"
             >
               {submitting ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
-              {!submitting && <ArrowRight size={16} />}
             </button>
           </form>
-        </div>
 
-        {/* อยู่นอกกล่อง บนพื้นเข้ม → ใช้ตัวหนังสือสีขาวจาง */}
-        <p className="mt-6 text-center text-xs leading-5 text-white/60">
-          ลืมรหัสผ่านหรือยังไม่มีบัญชี กรุณาติดต่อเจ้าของร้าน
-        </p>
+          <p className="mt-8 border-t border-border pt-6 text-center text-base text-muted-foreground">
+            ลืมรหัสผ่านหรือยังไม่มีบัญชี ติดต่อเจ้าของร้าน
+          </p>
+        </div>
       </section>
     </main>
   );

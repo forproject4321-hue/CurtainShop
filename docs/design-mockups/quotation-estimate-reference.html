@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ทำใบเสนอราคา: กล่องดูใบประเมินเดิม</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Noto+Serif+Thai:wght@600;700;800&family=Playfair+Display:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#f6f2ec;--card:#fff;--fg:#1c1410;--muted:#ede8e1;--mfg:#7a6a58;--primary:#b5831f;--border:#e4dacb;--ink:#241b12}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Noto Sans Thai',sans-serif;background:var(--bg);color:var(--fg);width:1440px}
+  .frame-title{padding:30px 40px 14px;font-family:'Noto Serif Thai',serif;font-size:24px;font-weight:800;border-top:6px solid var(--ink);background:#fff}
+  .frame-title small{display:block;font-family:'Noto Sans Thai';font-size:14px;font-weight:500;color:var(--mfg);margin-top:4px}
+  .app{display:flex}
+  aside{width:248px;background:var(--ink);flex-shrink:0}
+  .brand{display:flex;gap:12px;align-items:center;padding:20px;border-bottom:1px solid #3a2e22}
+  .logo{width:38px;height:38px;background:var(--primary);border-radius:8px}
+  .brand b{font-family:'Noto Serif Thai',serif;font-size:17px;color:#fff}
+  nav{padding:14px 12px}
+  nav a{display:block;padding:10px 12px;border-radius:8px;color:#cfc2ae;font-size:14.5px;font-weight:500;margin-bottom:2px}
+  nav a.on{background:#fbf7f0;color:var(--ink);font-weight:600}
+  .main{flex:1}
+  header{height:76px;background:#fff;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px}
+  header h1{font-family:'Noto Serif Thai',serif;font-size:22px;font-weight:800}
+  header p{font-size:12.5px;color:var(--mfg)}
+  .avatar{width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600}
+  .content{padding:28px 32px 40px;display:flex;flex-direction:column;gap:22px}
+  .card{background:#fff;border:1px solid var(--border)}
+  .chead{display:flex;justify-content:space-between;align-items:center;padding:20px 26px 14px}
+  .chead h2{font-family:'Noto Serif Thai',serif;font-size:18px;font-weight:800}
+  .info{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 28px;padding:0 26px 22px}
+  .info small{display:block;font-size:12.5px;color:var(--mfg)}
+  .info p{font-size:16px;font-weight:600}
+
+  /* ===== กล่องใบประเมินเดิม ===== */
+  .ref{background:#fbf8f2;border:1.5px dashed #cdbfa9;border-radius:10px;position:relative}
+  .rhead{display:flex;align-items:center;gap:12px;padding:16px 22px}
+  .chev{width:30px;height:30px;border-radius:8px;background:#fff;border:1px solid var(--border);display:grid;place-items:center}
+  .chev svg{width:16px;height:16px;stroke:var(--fg);fill:none;stroke-width:2.2}
+  .rhead b{font-size:16.5px;font-weight:700}
+  .rhead span.s{font-size:13.5px;color:var(--mfg)}
+  .ro{margin-left:auto;font-size:12.5px;font-weight:700;background:var(--muted);color:var(--mfg);padding:4px 12px;border-radius:999px}
+  .rtotal{font-family:'DM Mono';font-size:16px;font-weight:500;margin-left:16px}
+  table{width:calc(100% - 44px);margin:0 22px;border-collapse:collapse;font-size:14.5px;background:#fff;border:1px solid var(--border)}
+  th{text-align:left;font-size:12.5px;font-weight:600;color:var(--mfg);padding:10px 16px;background:#f6f1e8;border-bottom:1px solid var(--border)}
+  td{padding:11px 16px;border-bottom:1px solid #f1ebe2}
+  td.m,th.m{text-align:right;font-family:'DM Mono'}
+  tr.sum td{border-bottom:0;font-weight:700;background:#faf7f2}
+  .rfoot{font-size:13px;color:var(--mfg);padding:12px 22px 16px}
+
+  .item{border:1px solid var(--border);margin:0 26px 14px;padding:16px 20px;display:flex;justify-content:space-between;align-items:center}
+  .item b{font-family:'Noto Serif Thai',serif;font-size:17px;font-weight:800}
+  .item b i{font-style:normal;font-family:'Playfair Display';color:var(--primary);margin-right:8px}
+  .item span{font-family:'DM Mono';font-size:18px;font-weight:500}
+  .fade{opacity:.45}
+  .callout{position:absolute;right:-14px;top:-13px;background:#b23b2a;color:#fff;font-size:12.5px;font-weight:700;width:26px;height:26px;border-radius:50%;display:grid;place-items:center}
+
+  .dev{background:#fff;padding:26px 40px 36px;border-top:6px solid var(--ink)}
+  .dev h2{font-family:'Noto Serif Thai',serif;font-size:21px;font-weight:800;margin-bottom:12px}
+  .dev li{font-size:14.5px;line-height:1.8;margin-left:22px}
+  code{font-family:'DM Mono';font-size:13px;background:var(--muted);padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+
+<div class="frame-title">ทำใบเสนอราคา · กล่อง "ดูใบประเมินเดิม"
+  <small>อยู่ระหว่างข้อมูลลูกค้ากับรายการสินค้า · อ่านอย่างเดียว · ด้านบน = ตอนพับ (ค่าเริ่มต้น) · ด้านล่าง = ตอนกดกางออก</small>
+</div>
+
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo"></div><b>พีดีดีไซน์</b></div>
+    <nav><a>ภาพรวม</a><a>ใบประเมินราคา</a><a class="on">ใบเสนอราคา</a><a>ใบสัญญาซื้อขาย</a><a>ออกบิล / ใบเสร็จ</a><a>งานและสถานะงาน</a></nav>
+  </aside>
+  <div class="main">
+    <header><div><h1>ทำใบเสนอราคา</h1><p>จากใบประเมินราคา #39 · กรอกขนาดที่วัดได้จริงจากหน้างาน</p></div><div class="avatar">อม</div></header>
+    <div class="content">
+      <div class="card">
+        <div class="chead"><h2>ข้อมูลลูกค้า</h2></div>
+        <div class="info">
+          <div><small>ชื่อ-นามสกุล</small><p>คุณนภา รุ่งเรือง</p></div><div><small>ชื่อ LINE</small><p>Napa</p></div>
+          <div><small>โทรศัพท์</small><p>081-234-5678</p></div><div><small>เลขผู้เสียภาษี</small><p>-</p></div>
+        </div>
+      </div>
+
+      <!-- ===== แบบพับ (ค่าเริ่มต้น) ===== -->
+      <div class="ref">
+        <span class="callout">1</span>
+        <div class="rhead">
+          <span class="chev"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></span>
+          <b>ดูใบประเมินเดิม #39</b><span class="s">ลูกค้าส่งมา 10 ธ.ค. 2569 · 3 รายการ</span>
+          <span class="ro">อ่านอย่างเดียว</span><span class="rtotal">฿3,959.00</span>
+        </div>
+      </div>
+
+      <!-- ===== แบบกางออก ===== -->
+      <div class="ref">
+        <span class="callout">2</span>
+        <div class="rhead">
+          <span class="chev"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></span>
+          <b>ดูใบประเมินเดิม #39</b><span class="s">ลูกค้าส่งมา 10 ธ.ค. 2569 · 3 รายการ</span>
+          <span class="ro">อ่านอย่างเดียว</span><span class="rtotal">฿3,959.00</span>
+        </div>
+        <table>
+          <tr><th>สินค้า</th><th>ขนาดที่ลูกค้ากรอก</th><th>จำนวน</th><th class="m">รวม</th></tr>
+          <tr><td>BK-101 ผ้าม่านกันแสงสีเทา</td><td>2.00 × 2.50 ม.</td><td>1 หน้าต่าง</td><td class="m">฿2,500.00</td></tr>
+          <tr><td>RL-05 รางไม้สักหัวบัว</td><td>2.00 ม.</td><td>1 บาน</td><td class="m">฿960.00</td></tr>
+          <tr><td>TB-01 สายรวบม่านพู่ทอง</td><td>-</td><td>2 ชิ้น</td><td class="m">฿240.00</td></tr>
+          <tr class="sum"><td colspan="3">รวมต่อ 1 ชุด × 1 ชุด · ก่อน VAT</td><td class="m">฿3,700.00</td></tr>
+          <tr class="sum"><td colspan="3">ราคาประเมิน (รวม VAT 7%)</td><td class="m">฿3,959.00</td></tr>
+        </table>
+        <p class="rfoot">ขนาดที่ลูกค้ากรอกเองหรือ AI วัดจากรูป · ใช้เทียบกับขนาดจริงจากหน้างาน</p>
+      </div>
+
+      <div class="card fade">
+        <div class="chead"><h2>รายการสินค้า (ใบเสนอราคา · แก้ได้)</h2></div>
+        <div class="item"><b><i>1</i>SH-201 ผ้าม่านโปร่งสีขาว</b><span>฿1,500.00</span></div>
+        <div class="item"><b><i>2</i>RL-05 รางไม้สักหัวบัว</b><span>฿1,152.00</span></div>
+        <div class="item"><b><i>3</i>TB-01 สายรวบม่านพู่ทอง</b><span>฿240.00</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="dev">
+  <h2>โน้ตสำหรับคนเขียนโค้ด</h2>
+  <ul>
+    <li><b>1 · พับไว้เป็นค่าเริ่มต้น</b> โชว์แค่เลขที่ วันที่ส่ง จำนวนรายการ และราคาประเมินรวม · กดทั้งแถบเพื่อกางออก (<code>useState</code> เปิด/ปิด)</li>
+    <li><b>2 · กางออก</b> ตารางรายการจาก <code>price_estimate_item</code> + ยอดรวม (<code>price_estimate.total_price</code>) · อ่านอย่างเดียว ไม่มีช่องกรอก</li>
+    <li>หน้าสร้างใหม่ (<code>new/page.tsx</code>) มีข้อมูลรายการใบประเมินอยู่แล้ว · หน้าแก้ไข (<code>[id]/edit</code>) เพิ่ม query ดึงด้วย <code>quotation.estimate_id</code></li>
+    <li>ทำเป็น component เดียว (เช่น <code>EstimateReference</code>) ใช้ทั้ง 2 หน้า · ราคาต่อรายการคิดด้วย <code>lineTotal()</code> ตัวเดียวกับที่อื่น</li>
+  </ul>
+</div>
+</body>
+</html>

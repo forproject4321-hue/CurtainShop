@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Noto+Serif+Thai:wght@600;700;800&family=Playfair+Display:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f2ec; --card:#fff; --fg:#1c1410; --muted:#ede8e1; --mfg:#7a6a58;
+    --primary:#b5831f; --accent:#d4a843; --border:#e4dacb; --ink:#241b12; --ink2:#2e231a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Noto Sans Thai',sans-serif;background:var(--bg);color:var(--fg);width:1440px}
+  .app{display:flex;min-height:1500px}
+  .serif{font-family:'Noto Serif Thai',serif}
+  .num{font-family:'Playfair Display','Noto Serif Thai',serif}
+  .mono{font-family:'DM Mono',monospace}
+
+  /* Sidebar */
+  aside{width:248px;background:var(--ink);color:#e9dfd0;display:flex;flex-direction:column;flex-shrink:0}
+  .brand{display:flex;gap:12px;align-items:center;padding:20px 20px 18px;border-bottom:1px solid #3a2e22}
+  .logo{width:38px;height:38px;background:var(--primary);border-radius:8px;display:grid;place-items:center}
+  .brand b{font-family:'Noto Serif Thai',serif;font-size:17px;color:#fff;display:block;line-height:1.2}
+  .brand small{font-size:11px;color:#a8977f}
+  nav{padding:14px 12px;flex:1}
+  nav a{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;color:#cfc2ae;font-size:14.5px;font-weight:500;margin-bottom:2px}
+  nav a svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7}
+  nav a.on{background:#fbf7f0;color:var(--ink);font-weight:600}
+  nav a.on svg{stroke:var(--primary)}
+  .out{border-top:1px solid #3a2e22;padding:12px}
+  .out a{display:flex;gap:12px;align-items:center;padding:10px 12px;color:#a8977f;font-size:14.5px}
+
+  /* Main */
+  .main{flex:1;display:flex;flex-direction:column}
+  header{height:76px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px}
+  header h1{font-family:'Noto Serif Thai',serif;font-size:22px;font-weight:800;line-height:1.2}
+  header p{font-size:12.5px;color:var(--mfg)}
+  .hright{display:flex;gap:10px;align-items:center}
+  .range{display:flex;background:var(--muted);border-radius:10px;padding:4px}
+  .range span{padding:7px 18px;border-radius:7px;font-size:14px;color:var(--mfg);font-weight:500}
+  .range span.on{background:#fff;color:var(--fg);box-shadow:0 1px 2px #0001;font-weight:600}
+  .avatar{width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600;margin-left:8px}
+  .content{padding:28px 32px 40px;display:flex;flex-direction:column;gap:22px}
+
+  /* KPI strip */
+  .kpis{background:var(--card);border:1px solid var(--border);border-top:3px solid var(--ink);display:grid;grid-template-columns:repeat(4,1fr)}
+  .kpi{padding:20px 24px 22px;border-left:1px solid var(--border)}
+  .kpi:first-child{border-left:0}
+  .kpi .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mfg);font-weight:500}
+  .kpi .lab svg{width:18px;height:18px;stroke:var(--primary);fill:none;stroke-width:1.7}
+  .kpi .val{font-size:34px;font-weight:800;margin:10px 0 6px;letter-spacing:-.5px}
+  .kpi .val small{font-family:'Noto Sans Thai';font-size:15px;font-weight:600;color:var(--mfg);margin-left:4px;letter-spacing:0}
+  .kpi .sub{font-size:12.5px;color:var(--mfg)}
+  .up{color:#2f7a4b}.down{color:#b23b2a}
+
+  .row{display:grid;grid-template-columns:2fr 1fr;gap:22px}
+  .card{background:var(--card);border:1px solid var(--border)}
+  .card h2{font-family:'Noto Serif Thai',serif;font-size:18px;font-weight:800}
+  .chead{display:flex;justify-content:space-between;align-items:flex-end;padding:20px 24px 4px}
+  .note{font-size:12.5px;color:var(--mfg);padding:0 24px}
+
+  /* Bar chart */
+  .chart{position:relative;height:250px;margin:22px 24px 0 72px;border-bottom:1px solid #cdbfa9;display:flex;align-items:flex-end;gap:10px}
+  .grid{position:absolute;left:0;right:0;border-top:1px solid #eee6da}
+  .grid span{position:absolute;left:-60px;top:-8px;font-size:11px;color:var(--mfg);width:52px;text-align:right}
+  .bar{flex:1;background:#e7d6b2;border-radius:3px 3px 0 0;position:relative}
+  .bar.last{background:var(--primary)}
+  .bar.last::after{content:'฿92,500';position:absolute;top:-22px;left:50%;transform:translateX(-50%);font:500 11px 'DM Mono';color:var(--fg);white-space:nowrap}
+  .xl{display:flex;gap:10px;margin:8px 24px 22px 72px}
+  .xl span{flex:1;text-align:center;font-size:11.5px;color:var(--mfg)}
+
+  /* Sales by category */
+  .split{display:flex;gap:2px;height:14px;margin:22px 24px 18px}
+  .split div{height:100%}
+  .cat{display:flex;align-items:center;gap:10px;padding:10px 24px;font-size:14px;border-top:1px solid #f1ebe2}
+  .sw{width:12px;height:12px;border-radius:2px}
+  .cat .n{flex:1}
+  .cat .pct{width:44px;text-align:right;color:var(--mfg)}
+  .foot{font-size:12.5px;color:var(--mfg);padding:14px 24px 18px;border-top:1px solid var(--border);margin-top:8px}
+
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th{text-align:left;font-size:12px;font-weight:600;color:var(--mfg);padding:12px 24px;background:#faf7f2;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+  td{padding:13px 24px;border-bottom:1px solid #f1ebe2}
+  tr:last-child td{border-bottom:0}
+
+  /* Dark status panel (เหมือนกล่อง Focus ในภาพอ้างอิง) */
+  .dark{background:var(--ink);color:#f3ebde;border:0;padding:22px 24px}
+  .dark .eyebrow{font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.5px}
+  .dark h2{color:#fff;font-size:21px;margin:4px 0 14px}
+  .st{display:flex;align-items:center;justify-content:space-between;padding:13px 0;border-top:1px solid #3d3125;font-size:14.5px}
+  .st .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:10px}
+  .st b{font-family:'Playfair Display';font-size:22px;color:var(--accent)}
+
+  /* Waiting tiles */
+  .tiles{display:grid;grid-template-rows:1fr 1fr;gap:22px}
+  .tile{background:var(--card);border:1px solid var(--border);padding:20px 24px;display:flex;flex-direction:column;justify-content:space-between}
+  .tile .lab{display:flex;justify-content:space-between;font-size:13px;color:var(--mfg);font-weight:500}
+  .tile .lab svg{width:18px;height:18px;stroke:var(--primary);fill:none;stroke-width:1.7}
+  .tile .val{font-size:34px;font-weight:800;margin-top:8px}
+  .tile .go{font-size:13px;color:var(--primary);font-weight:600;margin-top:6px}
+
+  .badge{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px}
+  .b-g{background:#e6f2ea;color:#2f7a4b}.b-a{background:#fbf0d6;color:#8a5f0e}
+  .link{color:var(--primary);font-weight:500}
+  .more{padding:14px 24px;text-align:right;border-top:1px solid var(--border);font-size:13.5px;color:var(--primary);font-weight:600}
+  .sec{display:flex;justify-content:space-between;align-items:baseline}
+</style>
+
+<style>
+  .tabs{display:flex;gap:0;border-bottom:1px solid var(--border)}
+  .tabs span{padding:12px 20px;font-size:15px;font-weight:500;color:var(--mfg);border-bottom:3px solid transparent;margin-bottom:-1px}
+  .tabs span i{font-style:normal;font-family:'DM Mono';font-size:12px;background:var(--muted);color:var(--mfg);padding:2px 8px;border-radius:999px;margin-left:6px}
+  .tabs span.on{color:var(--fg);font-weight:700;border-bottom-color:var(--primary)}
+  .tabs span.on i{background:var(--ink);color:#fff}
+  .tabs span.warn i{background:#fbe7c6;color:#8a5f0e}
+  .est{background:var(--card);border:1px solid var(--border);display:grid;grid-template-columns:1.25fr .8fr 1fr auto;gap:28px;align-items:center;padding:22px 26px 22px 0;position:relative}
+  .est .stripe{position:absolute;left:0;top:0;bottom:0;width:5px}
+  .est > div:first-of-type{padding-left:30px}
+  .eid{font-size:12.5px;color:var(--mfg);font-family:'DM Mono'}
+  .ename{font-family:'Noto Serif Thai',serif;font-size:20px;font-weight:800;margin:2px 0 4px}
+  .eline{font-size:13.5px;color:var(--mfg)} .eline b{color:var(--fg);font-weight:600}
+  .phone{display:inline-flex;gap:6px;align-items:center;color:var(--primary);font-weight:600;font-size:15px;margin-top:6px}
+  .facts{display:flex;flex-direction:column;gap:7px;font-size:14.5px}
+  .facts span{display:flex;gap:9px;align-items:center}
+  .facts svg{width:17px;height:17px;stroke:var(--mfg);fill:none;stroke-width:1.7}
+  .chip{display:inline-block;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--muted);color:var(--mfg);align-self:flex-start}
+  .chip.ai{background:#efe7fb;color:#6a3fb0}
+  .seg-l{font-size:12px;color:var(--mfg);font-weight:500;margin-bottom:6px}
+  .seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden}
+  .seg span{padding:8px 13px;font-size:13.5px;font-weight:600;color:var(--mfg);background:#fff}
+  .seg span+span{border-left:1px solid var(--border)}
+  .seg .amber{background:#d98e1a;color:#fff}.seg .blue{background:#2f5f9e;color:#fff}
+  .wait{display:flex;gap:6px;align-items:center;font-size:13.5px;font-weight:600;color:#a4660c;margin-top:8px}
+  .hint{font-size:13px;color:var(--mfg);margin-top:8px}
+  .done{display:inline-flex;gap:6px;align-items:center;background:#e6f2ea;color:#2f7a4b;font-weight:700;font-size:14px;padding:7px 14px;border-radius:999px}
+  .serial{font-size:13px;color:var(--mfg);margin-top:8px}
+  .act{display:flex;align-items:center;gap:22px}
+  .price{text-align:right}.price small{display:block;font-size:12.5px;color:var(--mfg)}
+  .price b{font-family:'Playfair Display';font-size:28px;font-weight:800}
+  .btn{display:inline-flex;gap:6px;align-items:center;padding:13px 20px;border-radius:10px;font-weight:700;font-size:15px;white-space:nowrap}
+  .btn.p{background:var(--ink);color:#fff}
+  .btn.o{border:1.5px solid var(--ink);color:var(--ink)}
+  .btn.x{background:var(--muted);color:#b5a892}
+  .pager{display:flex;justify-content:space-between;align-items:center;font-size:13.5px;color:var(--mfg);padding-top:4px}
+  .pager .pg{display:flex;gap:6px}
+  .pager .pg span{min-width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--border);background:#fff;border-radius:8px;color:var(--fg);font-family:'DM Mono'}
+  .pager .pg span.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .list{display:flex;flex-direction:column;gap:14px}
+</style>
+<style>
+  .hbtn{display:inline-flex;gap:8px;align-items:center;background:var(--ink);color:#fff;font-weight:700;font-size:14.5px;padding:11px 18px;border-radius:10px}
+  .q{grid-template-columns:1.3fr .9fr .8fr auto}
+  .proj{font-size:14px;color:var(--mfg)}
+  .bd{display:inline-flex;align-items:center;font-size:13.5px;font-weight:700;padding:6px 13px;border-radius:999px}
+  .bd.a{background:#fbf0d6;color:#8a5f0e}.bd.g{background:#e6f2ea;color:#2f7a4b}.bd.p{background:#efe7fb;color:#6a3fb0}
+  .stack{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+  .dep{font-size:12.5px;color:var(--mfg);margin-top:2px}
+  /* form */
+  .info{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 28px;padding:6px 26px 24px}
+  .info small{display:block;font-size:12.5px;color:var(--mfg);margin-bottom:2px}
+  .info p{font-size:16px;font-weight:600}
+  .item{border:1px solid var(--border);margin:0 26px 14px;background:#fff}
+  .ihead{display:flex;justify-content:space-between;align-items:baseline;padding:16px 20px 4px}
+  .ihead b{font-family:'Noto Serif Thai',serif;font-size:17px;font-weight:800}
+  .ihead b i{font-style:normal;font-family:'Playfair Display';color:var(--primary);margin-right:10px}
+  .ihead span{font-size:13.5px;color:var(--mfg)}
+  .fields{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:10px 20px 14px}
+  .fields label span{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  .inp{height:48px;border:1.5px solid #d9ccb8;border-radius:8px;display:flex;align-items:center;padding:0 14px;font-family:'DM Mono';font-size:17px;background:#fff}
+  .inp.focus{border-color:var(--primary);box-shadow:0 0 0 3px #b5831f22}
+  .calc{display:flex;justify-content:space-between;align-items:baseline;background:#f8f4ee;border-top:1px solid var(--border);padding:12px 20px}
+  .calc span{font-size:14px;color:var(--mfg)}
+  .calc b{font-family:'DM Mono';font-size:19px}
+  .legal{font-size:13px;color:var(--mfg);padding:0 26px 22px}
+  .room{display:inline-block;background:var(--ink);color:#fff;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;margin-left:10px;vertical-align:middle;font-family:'Noto Sans Thai'}
+  .form2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .doc{padding:6px 26px 26px;display:flex;flex-direction:column;gap:18px}
+  .doc small{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  .doc p{font-size:16px}
+  .txt{height:48px;border:1.5px solid #d9ccb8;border-radius:8px;display:flex;align-items:center;padding:0 14px;font-size:15px;color:#b3a590}
+  .sum{background:var(--ink);color:#efe6d8;padding:22px 26px}
+  .sum .eyebrow{font-size:12px;color:var(--accent);font-weight:600;letter-spacing:.5px}
+  .sum h2{color:#fff;font-family:'Noto Serif Thai',serif;font-size:19px;font-weight:800;margin:2px 0 14px}
+  .sr{display:flex;justify-content:space-between;padding:7px 0;font-size:14.5px}
+  .sr b{font-family:'DM Mono';font-weight:500;color:#fff}
+  .tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #4a3c2e;border-bottom:1px solid #4a3c2e;margin:10px 0;padding:14px 0}
+  .tot span{font-size:16px;font-weight:700;color:#fff}
+  .tot b{font-family:'Playfair Display';font-size:36px;color:var(--accent)}
+  .save{margin-top:18px;background:var(--primary);color:#fff;text-align:center;font-weight:700;font-size:16px;padding:16px;border-radius:10px}
+</style><style>:root{--bg:#f2f3ef;--card:#fff;--fg:#1b2420;--muted:#e6e9e2;--mfg:#66715f;--border:#dde2d8;--ink:#1f2e28;}
+.brand{border-bottom-color:#2f403a} .out{border-top-color:#2f403a}
+nav a{color:#cdd6cf} .out a,.brand small{color:#8fa095}
+.bar{background:#d3dccf} .chart{border-bottom-color:#cdd5c8} .grid{border-top-color:#e8ece4}
+th{background:#f5f7f2} td,.cat{border-color:#edf0e9} .st{border-top-color:#34463e}
+.inp,.txt{border-color:#cdd5c8} .calc{background:#f5f7f2} .tot{border-color:#34463e}
+</style></head>
+<body>
+<div class="app">
+  <aside>
+    <div class="brand">
+      <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg></div>
+      <div><b>พีดีดีไซน์</b><small>ระบบหลังบ้านร้าน</small></div>
+    </div>
+    <nav>
+      <a><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg>ภาพรวม</a>
+      <a><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 14h.01M12 14h.01M16 14h.01M8 18h.01M12 18h.01M16 18h.01"/></svg>ใบประเมินราคา</a>
+      <a class="on"><svg viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v5h5M16 13H8M16 17H8"/></svg>ใบเสนอราคา</a>
+      <a><svg viewBox="0 0 24 24"><path d="M20 19.5v.5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8l6 6"/><path d="M8 18h1M18.4 9.6a2 2 0 1 1 3 3L17 17l-4 1 1-4Z"/></svg>ใบสัญญาซื้อขาย</a>
+      <a><svg viewBox="0 0 24 24"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11"/></svg>ออกบิล / ใบเสร็จ</a>
+      <a><svg viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg>งานและสถานะงาน</a>
+      <a><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></svg>ประวัติการสั่งซื้อ</a>
+      <a><svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>ช่างและตารางงาน</a>
+      <a><svg viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>Catalog</a>
+      <a><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/></svg>คำถาม-คำตอบ</a>
+    </nav>
+    <div class="out"><a><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>ออกจากระบบ</a></div>
+  </aside>
+
+  <div class="main">
+    <header>
+      <div>
+        <h1>ทำใบเสนอราคา</h1>
+        <p>จากใบประเมินราคา #37 · กรอกขนาดที่วัดได้จริงจากหน้างาน</p>
+      </div>
+      <div class="hright">
+        
+        <div class="avatar">อม</div>
+      </div>
+    </header>
+
+    <div class="content"><div class="card"><div class="chead" style="padding-bottom:14px"><h2>ข้อมูลลูกค้า</h2></div>
+  <div class="info"><div><small>ชื่อ-นามสกุล</small><p>คุณนภา รุ่งเรือง</p></div><div><small>ชื่อ LINE</small><p>Napa</p></div>
+  <div><small>โทรศัพท์</small><p>-</p></div><div><small>เลขผู้เสียภาษี</small><p>-</p></div>
+  <div style="grid-column:span 4"><small>ที่อยู่</small><p>99/12 หมู่บ้านร่มเย็น ถ.ศรีนครินทร์ แขวงหนองบอน เขตประเวศ กรุงเทพฯ 10250</p></div></div></div>
+<div class="card"><div class="chead" style="padding-bottom:16px"><h2>รายการสินค้าต่อ 1 ห้อง <span class="room">ลูกค้ามี 2 ห้อง แบบเดียวกัน</span></h2></div>
+  <div class="item"><div class="ihead"><b><i>1</i>ผ้าม่านจีบ รุ่น Linen Sand</b><span>ราคา ฿450.00 / ตร.ม.</span></div>
+      <div class="fields"><label><span>กว้าง (เมตร)</span><div class="inp focus">2.40</div></label>
+          <label><span>สูง (เมตร)</span><div class="inp">2.60</div></label>
+          <label><span>จำนวนหน้าต่าง</span><div class="inp">1</div></label></div><div class="calc"><span>2.4 × 2.6 ม. × 1 หน้าต่าง = 6.24 ตร.ม. × ฿450.00</span><b>฿2,808.00</b></div></div><div class="item"><div class="ihead"><b><i>2</i>ม่านปรับแสง Dim Out สีเทา</b><span>ราคา ฿690.00 / ตร.ม.</span></div>
+      <div class="fields"><label><span>กว้าง (เมตร)</span><div class="inp">1.20</div></label>
+          <label><span>สูง (เมตร)</span><div class="inp">1.50</div></label>
+          <label><span>จำนวนหน้าต่าง</span><div class="inp">2</div></label></div><div class="calc"><span>1.2 × 1.5 ม. × 2 หน้าต่าง = 3.60 ตร.ม. × ฿690.00</span><b>฿2,484.00</b></div></div><div class="item"><div class="ihead"><b><i>3</i>รางม่านอลูมิเนียม พร้อมติดตั้ง</b><span>ราคา ฿350.00 / ชุด</span></div>
+      <div class="fields"><label><span>จำนวน (ชุด)</span><div class="inp">1</div></label></div><div class="calc"><span>1 ชุด × ฿350.00</span><b>฿350.00</b></div></div><p class="legal">ราคาต่อหน่วยและจำนวนห้องมาจากใบประเมินราคาและข้อมูลสินค้า แก้ไขได้เฉพาะขนาดและจำนวน</p></div>
+<div class="form2">
+  <div class="card"><div class="chead" style="padding-bottom:14px"><h2>ข้อมูลเอกสาร</h2></div>
+    <div class="doc"><div><small>ผู้จัดทำ</small><p>อัมพร มณีรัตน์</p></div>
+    <div><small>ชื่อโปรเจค / สถานที่ติดตั้ง (ไม่บังคับ)</small><div class="txt">เช่น บ้านคุณสมชาย ห้องนอน</div></div></div></div>
+  <div class="sum"><p class="eyebrow">ตรวจก่อนบันทึก</p><h2>สรุปยอดเงิน</h2>
+    <div class="sr"><span>รวมต่อ 1 ห้อง</span><b>฿5,642.00</b></div>
+    <div class="sr"><span>จำนวนห้อง</span><b>× 2</b></div>
+    <div class="sr"><span>ยอดรวมสินค้า</span><b>฿11,284.00</b></div>
+    <div class="sr"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><b>฿789.88</b></div>
+    <div class="tot"><span>รวมทั้งสิ้น</span><b>฿12,073.88</b></div>
+    <div class="sr"><span>มัดจำ 50% (ชำระก่อน)</span><b>฿6,036.94</b></div>
+    <div class="sr"><span>คงเหลือ (ชำระหลังติดตั้ง)</span><b>฿6,036.94</b></div>
+    <div class="save">บันทึกและสร้างใบเสนอราคา</div></div>
+</div></div></div></div></body></html>
