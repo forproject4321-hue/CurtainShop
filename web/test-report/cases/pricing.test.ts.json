@@ -1,0 +1,215 @@
+[
+  {
+    "no": "01",
+    "category": "Pricing",
+    "scenario": "ผ้าหลา ขนาดปกติ 1 บาน",
+    "prerequisites": "ผ้าราคา ฿500/หลา",
+    "data": "กว้าง 2, สูง 2.5, 1 บาน",
+    "steps": [
+      "billedQuantity()",
+      "lineTotal()"
+    ],
+    "expected": "4.6 ม. = 5.03 หลา × ฿500 = ฿2,515",
+    "id": "TC-PRICE-01",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Pricing",
+    "scenario": "ผ้าหลา 3 บาน",
+    "prerequisites": "ผ้าราคา ฿500/หลา",
+    "data": "กว้าง 2, สูง 2.5, 3 บาน",
+    "steps": [
+      "billedQuantity()",
+      "lineTotal()"
+    ],
+    "expected": "13.8 ม. = 15.09 หลา × ฿500 = ฿7,545",
+    "id": "TC-PRICE-02",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Pricing",
+    "scenario": "โถงบันได สูงเกิน 3.5 ม. → ผ้า × 2",
+    "prerequisites": "ผ้าราคา ฿500/หลา",
+    "data": "กว้าง 2, สูง 4, 1 บาน",
+    "steps": [
+      "billedQuantity()",
+      "lineTotal()"
+    ],
+    "expected": "9.2 ม. = 10.06 หลา × ฿500 = ฿5,030",
+    "id": "TC-PRICE-03",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Pricing",
+    "scenario": "สูงพอดี 3.5 ม. → ไม่ถือว่าเกิน ไม่คูณ 2",
+    "prerequisites": "ผ้าราคา ฿500/หลา",
+    "data": "กว้าง 2, สูง 3.5, 1 บาน",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "฿2,515 (เท่ากับสูงปกติ)",
+    "id": "TC-PRICE-04",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Pricing",
+    "scenario": "ผ้าหลา กว้าง 3 ม.",
+    "prerequisites": "ผ้าราคา ฿500/หลา",
+    "data": "กว้าง 3, สูง 2.5, 1 บาน",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "(1.5 + 0.15) × 4 = 6.6 ม. = 7.22 หลา × ฿500 = ฿3,610",
+    "id": "TC-PRICE-05",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Validation",
+    "scenario": "หน่วยที่พิมพ์เว้นวรรคเกินมา ก็คิดเหมือนกัน",
+    "prerequisites": "ผ้าราคา ฿500/หลา",
+    "data": "หน่วย \" หลา \", กว้าง 2, สูง 2.5, 1 บาน",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "฿2,515",
+    "id": "TC-PRICE-06",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Pricing",
+    "scenario": "ผ้าหน่วย ตร.ม.",
+    "prerequisites": "ผ้าราคา ฿500/ตร.ม.",
+    "data": "กว้าง 2, สูง 1.5, 1 บาน",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "2 × 1.5 = 3 ตร.ม. × ฿500 = ฿1,500",
+    "id": "TC-PRICE-07",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "08",
+    "category": "Pricing",
+    "scenario": "รางหน่วยเมตร",
+    "prerequisites": "รางราคา ฿250/เมตร",
+    "data": "กว้าง 2, 3 บาน",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "2 ม. × 3 บาน = 6 ม. × ฿250 = ฿1,500",
+    "id": "TC-PRICE-08",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "09",
+    "category": "Pricing",
+    "scenario": "สินค้าหน่วยชุด (ไม่ใช้ขนาด)",
+    "prerequisites": "สินค้าราคา ฿100/ชุด",
+    "data": "5 ชุด",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "5 ชุด × ฿100 = ฿500",
+    "id": "TC-PRICE-09",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "10",
+    "category": "Pricing",
+    "scenario": "ค่าจากฐานข้อมูลเป็นข้อความ ก็คิดได้",
+    "prerequisites": "ผ้าราคา \"500.00\"/ตร.ม.",
+    "data": "กว้าง \"2.00\", สูง \"1.50\", 1 บาน",
+    "steps": [
+      "lineTotal()"
+    ],
+    "expected": "฿1,500",
+    "id": "TC-PRICE-10",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "11",
+    "category": "Validation",
+    "scenario": "ผ้าหลา ไม่กรอกสูง → ไม่ครบ (ต้องใช้สูงเช็กโถงบันได)",
+    "prerequisites": "-",
+    "data": "หน่วยหลา, กว้าง 2, สูง null",
+    "steps": [
+      "missingSize()"
+    ],
+    "expected": "true (ไม่ครบ)",
+    "id": "TC-PRICE-11",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "12",
+    "category": "Validation",
+    "scenario": "ผ้าหลา กรอกกว้างและสูง → ครบ",
+    "prerequisites": "-",
+    "data": "หน่วยหลา, กว้าง 2, สูง 2.5",
+    "steps": [
+      "missingSize()"
+    ],
+    "expected": "false (ครบ)",
+    "id": "TC-PRICE-12",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "13",
+    "category": "Validation",
+    "scenario": "ราง กรอกแค่กว้าง → ครบ",
+    "prerequisites": "-",
+    "data": "หน่วยเมตร, กว้าง 2, สูง null",
+    "steps": [
+      "missingSize()"
+    ],
+    "expected": "false (ครบ)",
+    "id": "TC-PRICE-13",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  },
+  {
+    "no": "14",
+    "category": "Validation",
+    "scenario": "สินค้าหน่วยชุด ไม่ต้องกรอกขนาด → ครบเสมอ",
+    "prerequisites": "-",
+    "data": "หน่วยชุด, กว้าง null, สูง null",
+    "steps": [
+      "missingSize()"
+    ],
+    "expected": "false (ครบ)",
+    "id": "TC-PRICE-14",
+    "ref": "UC ?",
+    "verified": false,
+    "file": "tests/pricing.test.ts"
+  }
+]

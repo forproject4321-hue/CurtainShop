@@ -52,6 +52,7 @@ model customer {
   phone          String?          @db.VarChar(10)
   address        String?
   details        Json             @default("{}")
+  email          String?          @db.VarChar(100)
   price_estimate price_estimate[]
 }
 
@@ -111,7 +112,7 @@ model price_estimate {
   method              String                @db.VarChar(20)
   total_price         Decimal               @db.Decimal(10, 2)
   created_at          DateTime              @default(now()) @db.Timestamptz(6)
-  room_count          Int
+  set_count           Int
   is_contacted        Boolean               @default(false)
   details             Json                  @default("{}")
   customer            customer              @relation(fields: [customer_id], references: [customer_id], onDelete: NoAction, onUpdate: NoAction)
@@ -166,7 +167,7 @@ model quotation {
   details               Json             @default("{}")
   flowaccount_record_id BigInt?
   flowaccount_serial    String?          @db.VarChar(50)
-  room_count            Int              @default(1)
+  set_count             Int              @default(1)
   contract              contract?
   invoice               invoice[]
   job                   job?

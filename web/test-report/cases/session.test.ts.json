@@ -1,0 +1,152 @@
+[
+  {
+    "no": "01",
+    "category": "Authentication",
+    "scenario": "สร้าง token แล้วอ่านกลับได้ admin_id เดิม",
+    "prerequisites": "ตั้ง SESSION_SECRET สำหรับเทส",
+    "data": "admin_id 3",
+    "steps": [
+      "encrypt({ admin_id: 3 })",
+      "decrypt(token)",
+      "ตรวจ admin_id"
+    ],
+    "expected": "admin_id = 3",
+    "id": "TC-ADD-SES-01",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Security",
+    "scenario": "token หมดอายุใน 8 ชม.",
+    "prerequisites": "ตั้ง SESSION_SECRET สำหรับเทส",
+    "data": "admin_id 3",
+    "steps": [
+      "encrypt()",
+      "decrypt()",
+      "คิด exp - iat"
+    ],
+    "expected": "28,800 วินาที (8 ชม.)",
+    "id": "TC-ADD-SES-02",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Security",
+    "scenario": "token ถูกแก้ → อ่านไม่ได้",
+    "prerequisites": "token ถูกต้องของ admin_id 3",
+    "data": "เปลี่ยนตัวอักษรท้ายของ token",
+    "steps": [
+      "encrypt()",
+      "แก้ตัวอักษรท้าย",
+      "decrypt(token ที่แก้)"
+    ],
+    "expected": "undefined",
+    "id": "TC-ADD-SES-03",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Security",
+    "scenario": "แอบแก้ payload เป็นแอดมินอื่นแต่ใช้ลายเซ็นเดิม → อ่านไม่ได้",
+    "prerequisites": "token ถูกต้องของ admin_id 3",
+    "data": "payload ปลอม { admin_id: 1 } + ลายเซ็นเดิม",
+    "steps": [
+      "encrypt()",
+      "เปลี่ยน payload",
+      "decrypt(token ปลอม)"
+    ],
+    "expected": "undefined",
+    "id": "TC-ADD-SES-04",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Error Handling",
+    "scenario": "ไม่มี cookie / ข้อความมั่ว → อ่านไม่ได้ ไม่ทำให้ server พัง",
+    "prerequisites": "-",
+    "data": "undefined, \"\", \"not-a-token\"",
+    "steps": [
+      "decrypt() ทีละค่า",
+      "ตรวจค่าที่ได้"
+    ],
+    "expected": "undefined ทุกค่า",
+    "id": "TC-ADD-SES-05",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Authentication",
+    "scenario": "ตั้ง cookie session ที่ข้างในเป็น token ของแอดมินคนนั้น",
+    "prerequisites": "-",
+    "data": "admin_id 5",
+    "steps": [
+      "createSession(5)",
+      "ตรวจชื่อ cookie",
+      "decrypt ค่าใน cookie"
+    ],
+    "expected": "ตั้ง cookie admin_session 1 ครั้ง ข้างในเป็น admin_id 5",
+    "id": "TC-ADD-SES-06",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Security",
+    "scenario": "cookie ตั้งค่าความปลอดภัยครบ",
+    "prerequisites": "-",
+    "data": "admin_id 5",
+    "steps": [
+      "createSession(5)",
+      "ตรวจตัวเลือกของ cookie"
+    ],
+    "expected": "httpOnly: true, sameSite: \"lax\", path: \"/\"",
+    "id": "TC-ADD-SES-07",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "08",
+    "category": "Security",
+    "scenario": "cookie หมดอายุประมาณ 8 ชม. จากตอนนี้",
+    "prerequisites": "-",
+    "data": "admin_id 5",
+    "steps": [
+      "จดเวลาตอนนี้",
+      "createSession(5)",
+      "เทียบเวลาหมดอายุของ cookie"
+    ],
+    "expected": "8 ชม. ± 1 วินาที",
+    "id": "TC-ADD-SES-08",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  },
+  {
+    "no": "09",
+    "category": "Authentication",
+    "scenario": "ลบ session → ลบ cookie",
+    "prerequisites": "-",
+    "data": "-",
+    "steps": [
+      "deleteSession()",
+      "ตรวจการลบ cookie"
+    ],
+    "expected": "ลบ cookie ชื่อ admin_session",
+    "id": "TC-ADD-SES-09",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/session.test.ts"
+  }
+]

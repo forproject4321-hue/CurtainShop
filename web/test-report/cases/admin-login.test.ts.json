@@ -1,0 +1,200 @@
+[
+  {
+    "no": "01",
+    "category": "Authentication",
+    "scenario": "username + รหัสถูก → login สำเร็จ",
+    "prerequisites": "ตาราง admin มี username \"admin\" (admin_id 2)",
+    "data": "username=admin, password=correct-pass-123",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status และ body",
+      "ตรวจว่าสร้าง session"
+    ],
+    "expected": "200 { ok: true } และสร้าง session ด้วย admin_id 2 หนึ่งครั้ง",
+    "id": "TC-UC11-01",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Validation",
+    "scenario": "username มีช่องว่างหัวท้าย → ตัดช่องว่างแล้ว login ได้",
+    "prerequisites": "ตาราง admin มี username \"admin\"",
+    "data": "username=\" admin \", password=correct-pass-123",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status",
+      "ตรวจ username ที่ใช้ค้นฐานข้อมูล"
+    ],
+    "expected": "200 และค้นฐานข้อมูลด้วย username \"admin\"",
+    "id": "TC-UC11-02",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Validation",
+    "scenario": "ไม่กรอกรหัสผ่าน → 400",
+    "prerequisites": "-",
+    "data": "username=admin (ไม่มี password)",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status และข้อความ"
+    ],
+    "expected": "400 \"กรุณากรอกชื่อผู้ใช้และรหัสผ่าน\"",
+    "id": "TC-UC11-03",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Validation",
+    "scenario": "ไม่กรอก username → 400",
+    "prerequisites": "-",
+    "data": "password=correct-pass-123 (ไม่มี username)",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status"
+    ],
+    "expected": "400",
+    "id": "TC-UC11-04",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Validation",
+    "scenario": "username เป็นช่องว่างล้วน → ถือว่าไม่กรอก → 400",
+    "prerequisites": "-",
+    "data": "username=\"   \", password=correct-pass-123",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status"
+    ],
+    "expected": "400",
+    "id": "TC-UC11-05",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Error Handling",
+    "scenario": "body ไม่ใช่ JSON (คนยิงมั่วด้วย Postman) → 400 ไม่ใช่ 500",
+    "prerequisites": "-",
+    "data": "body = \"abc\"",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status"
+    ],
+    "expected": "400 (server ไม่พัง)",
+    "id": "TC-UC11-06",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Validation",
+    "scenario": "ข้อมูลไม่ครบ → ไม่ค้นฐานข้อมูล และไม่สร้าง session",
+    "prerequisites": "-",
+    "data": "username=admin (ไม่มี password)",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจว่าไม่ค้นตาราง admin",
+      "ตรวจว่าไม่สร้าง session"
+    ],
+    "expected": "ไม่ค้นฐานข้อมูล และไม่สร้าง session",
+    "id": "TC-UC11-07",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "08",
+    "category": "Authentication",
+    "scenario": "รหัสผิด → 401",
+    "prerequisites": "ตาราง admin มี username \"admin\"",
+    "data": "username=admin, password=wrong-pass",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status และข้อความ",
+      "ตรวจว่าไม่สร้าง session"
+    ],
+    "expected": "401 \"ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง\" และไม่สร้าง session",
+    "id": "TC-UC11-08",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "09",
+    "category": "Authentication",
+    "scenario": "ไม่มี username นี้ในระบบ → 401",
+    "prerequisites": "ตาราง admin ไม่มี username \"nobody\"",
+    "data": "username=nobody, password=correct-pass-123",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status",
+      "ตรวจว่าไม่สร้าง session"
+    ],
+    "expected": "401 และไม่สร้าง session",
+    "id": "TC-UC11-09",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "10",
+    "category": "Security",
+    "scenario": "username ผิด กับ รหัสผิด ได้ข้อความเหมือนกัน (กันคนเดาว่า username ไหนมีจริง)",
+    "prerequisites": "ตาราง admin มี username \"admin\"",
+    "data": "ครั้งที่ 1: username=nobody · ครั้งที่ 2: username=admin, password=wrong-pass",
+    "steps": [
+      "POST login ด้วย username ผิด",
+      "POST login ด้วยรหัสผิด",
+      "เทียบ body ทั้งสองครั้ง"
+    ],
+    "expected": "body ของทั้งสองครั้งเหมือนกันทุกตัวอักษร",
+    "id": "TC-UC11-10",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "11",
+    "category": "Authentication",
+    "scenario": "รหัสถูกแต่ตัวพิมพ์ต่าง → 401 (รหัสแยกตัวพิมพ์เล็ก-ใหญ่)",
+    "prerequisites": "ตาราง admin มี username \"admin\"",
+    "data": "username=admin, password=CORRECT-PASS-123",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status"
+    ],
+    "expected": "401",
+    "id": "TC-UC11-11",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  },
+  {
+    "no": "12",
+    "category": "Authentication",
+    "scenario": "รหัสมีช่องว่างเกินมา → 401 (รหัสไม่ตัดช่องว่าง)",
+    "prerequisites": "ตาราง admin มี username \"admin\"",
+    "data": "username=admin, password=\" correct-pass-123\"",
+    "steps": [
+      "POST /api/admin/login",
+      "ตรวจ status"
+    ],
+    "expected": "401",
+    "id": "TC-UC11-12",
+    "ref": "UC 11",
+    "verified": true,
+    "file": "tests/admin-login.test.ts"
+  }
+]

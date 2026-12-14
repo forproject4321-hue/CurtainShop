@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>LIFF สรุปราคา: ใส่ค่าติดตั้งตรงไหน</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Noto+Serif+Thai:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#fafaf9;--card:#fff;--fg:#1c1410;--muted:#ede8e1;--mfg:#7a6a58;--primary:#b5831f;--border:#e7dfd3;--new:#2f7a4b;--newbg:#eaf5ee}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Noto Sans Thai',sans-serif;background:#efe9e0;color:var(--fg);width:1080px;padding:34px 40px 40px}
+  h1.t{font-family:'Noto Serif Thai',serif;font-size:26px;font-weight:800}
+  p.sub{font-size:14.5px;color:var(--mfg);margin:4px 0 26px}
+  .row{display:flex;gap:44px;align-items:flex-start}
+  .col{width:470px}
+  .cap{font-family:'Noto Serif Thai',serif;font-size:18px;font-weight:800;margin-bottom:4px}
+  .cap span{display:inline-block;background:var(--fg);color:#fff;font-family:'Noto Sans Thai';font-size:12.5px;font-weight:700;padding:2px 10px;border-radius:999px;margin-right:8px;vertical-align:middle}
+  .capsub{font-size:13.5px;color:var(--mfg);margin-bottom:14px;min-height:40px}
+
+  /* โทรศัพท์ */
+  .phone{width:390px;background:var(--bg);border:10px solid #1c1410;border-radius:42px;padding:18px 14px 22px;box-shadow:0 18px 40px #0003;margin:0 auto}
+  .hdr{display:flex;align-items:center;gap:8px;margin:4px 2px 14px}
+  .hdr svg{width:26px;height:26px;stroke:var(--mfg);fill:none;stroke-width:2}
+  .hdr b{font-size:24px;font-weight:700}
+  .panel{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px;margin-bottom:14px}
+  .ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .ph b{font-size:18px}
+  .edit{border:2px solid #b5831f99;color:var(--primary);border-radius:8px;font-size:13px;font-weight:600;padding:4px 10px}
+  .buyer{font-size:13.5px;color:var(--mfg);line-height:1.6;margin-bottom:14px}
+  .buyer b{color:var(--fg);font-weight:600}
+
+  .th{display:flex;justify-content:space-between;font-size:13px;color:var(--mfg);padding:8px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border)}
+  .it{display:flex;gap:8px;padding:11px 0;border-bottom:1px solid var(--border)}
+  .it.sub{padding-left:24px}
+  .cb{width:16px;height:16px;border-radius:4px;background:var(--primary);margin-top:5px;flex-shrink:0;position:relative}
+  .cb::after{content:'';position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
+  .bd{flex:1;min-width:0}
+  .l1{display:flex;justify-content:space-between;gap:10px;font-size:15.5px}
+  .l1 .n{font-weight:500}
+  .l1 .m{font-family:'DM Mono';font-weight:600;white-space:nowrap}
+  .l2{font-size:13px;color:var(--mfg);display:block}
+  .trash{width:18px;height:18px;stroke:#b8ada0;fill:none;stroke-width:2;margin-top:3px;flex-shrink:0}
+  .it.new{background:var(--newbg);margin:0 -16px;padding-right:16px;padding-left:40px;border-left:4px solid var(--new)}
+  .it.new .l1 .n{color:var(--new);font-weight:700}
+  .tag{font-size:11px;font-weight:700;background:var(--new);color:#fff;border-radius:999px;padding:1px 8px;margin-left:6px;vertical-align:middle}
+
+  .tot{margin-top:12px;font-size:15px}
+  .tr{display:flex;justify-content:space-between;color:var(--mfg);padding:4px 0}
+  .tr .m{font-family:'DM Mono'}
+  .tr.new{background:var(--newbg);color:var(--new);font-weight:700;margin:2px -16px;padding:7px 16px 7px 12px;border-left:4px solid var(--new)}
+  .sep{border-bottom:1px solid var(--border);padding-bottom:6px;margin-bottom:4px}
+  .stp{display:flex;align-items:center;gap:8px}
+  .stepper{display:flex;align-items:center;border:1px solid var(--border);border-radius:12px;background:#fff;color:var(--fg)}
+  .stepper span{padding:3px 11px;font-size:17px}
+  .stepper b{width:26px;text-align:center;font-weight:600}
+  .grand{display:flex;justify-content:space-between;align-items:baseline;border-top:2px solid #1c1410cc;padding-top:8px;margin-top:4px}
+  .grand span{font-size:17px;font-weight:700}
+  .grand b{font-family:'DM Mono';font-size:23px;color:var(--primary)}
+  .rem{font-size:12.5px;color:var(--mfg);margin:12px 0 0 18px;line-height:1.6}
+  .rem li.new{color:var(--new);font-weight:700}
+  .btn{background:var(--primary);color:#fff;text-align:center;font-size:17px;font-weight:600;padding:15px;border-radius:12px}
+
+  .note{background:#fff;border:1px solid var(--border);border-radius:12px;padding:14px 18px;font-size:14px;line-height:1.75;margin-top:18px}
+  .note b{font-weight:700}
+  .note code{font-family:'DM Mono';font-size:12.5px;background:var(--muted);padding:1px 6px;border-radius:4px}
+  .legend{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;color:var(--mfg);background:#fff;border:1px solid var(--border);border-radius:999px;padding:5px 14px;margin-bottom:20px}
+  .legend i{width:14px;height:14px;background:var(--newbg);border-left:4px solid var(--new);display:inline-block}
+</style>
+</head>
+<body>
+<h1 class="t">LIFF ใบสรุปราคา: ใส่ค่าติดตั้งตรงไหน</h1>
+<p class="sub">หน้า /liff/estimate ขั้น "สรุปราคา" · เลือกแบบตามที่ร้านคิดค่าติดตั้งจริง (รอร้านตอบ)</p>
+<div class="legend"><i></i> แถบเขียว = ส่วนที่เพิ่มใหม่ ของเดิมหน้าตาเหมือนเดิมทุกอย่าง</div>
+
+<div class="row">
+  <!-- ================= แบบ A ================= -->
+  <div class="col">
+    <p class="cap"><span>แบบ A</span>ร้านคิดต่อเมตร / ต่อจุด</p>
+    <p class="capsub">ค่าติดตั้งเป็นบรรทัดย่อยใต้ผ้าม่าน แบบเดียวกับราง · ไม่มีช่องติ๊ก ไม่มีปุ่มลบ ลบผ้าม่านแล้วหายไปด้วย</p>
+    <div class="phone">
+      <div class="hdr"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><b>สรุปราคา</b></div>
+      <div class="panel">
+        <div class="ph"><b>ข้อมูลลูกค้า</b><span class="edit">✎ แก้ไข</span></div>
+        <p class="buyer"><b>คุณนภา รุ่งเรือง</b> · 081-234-5678<br>99/12 ถ.ศรีนครินทร์ ประเวศ กรุงเทพฯ</p>
+
+        <div class="th"><span>รายการ</span><span>รวม (฿)</span></div>
+        <div class="it">
+          <span class="cb"></span>
+          <div class="bd"><div class="l1"><span class="n">BK-102 ผ้าม่านกันแสงสีขาว</span><span class="m">฿3,120.00</span></div>
+            <span class="l2">กว้าง 2.4 × สูง 2.6 ม. × 1 หน้าต่าง = 6.24 ตร.ม.</span>
+            <span class="l2">6.24 ตร.ม. × ฿500.00 / ตร.ม.</span></div>
+          <svg class="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        </div>
+        <div class="it sub">
+          <div class="bd"><div class="l1"><span class="n">รางมาตรฐาน</span><span class="m">฿600.00</span></div>
+            <span class="l2">กว้าง 2.4 ม. × 1 หน้าต่าง = 2.40 เมตร</span>
+            <span class="l2">2.40 เมตร × ฿250.00 / เมตร</span></div>
+        </div>
+        <div class="it sub new">
+          <div class="bd"><div class="l1"><span class="n">ค่าติดตั้ง<span class="tag">ใหม่</span></span><span class="m">฿360.00</span></div>
+            <span class="l2">กว้าง 2.4 ม. × 1 หน้าต่าง = 2.40 เมตร</span>
+            <span class="l2">2.40 เมตร × ฿150.00 / เมตร</span></div>
+        </div>
+        <div class="it">
+          <span class="cb"></span>
+          <div class="bd"><div class="l1"><span class="n">TB-01 สายรวบม่านพู่ทอง</span><span class="m">฿240.00</span></div>
+            <span class="l2">2 ชิ้น × ฿120.00 / ชิ้น</span></div>
+          <svg class="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        </div>
+
+        <div class="tot">
+          <div class="sep">
+            <div class="tr"><span>ราคาต่อชุด</span><span class="m">฿4,320.00</span></div>
+            <div class="tr"><span>ติดเหมือนกัน</span><span class="stp"><span class="stepper"><span>−</span><b>1</b><span>+</span></span> ชุด</span></div>
+          </div>
+          <div class="tr"><span>ยอดรวมสินค้า</span><span class="m">฿4,320.00</span></div>
+          <div class="tr"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><span class="m">฿302.40</span></div>
+          <div class="grand"><span>รวมทั้งสิ้น / Total</span><b>฿4,622.40</b></div>
+        </div>
+        <ul class="rem">
+          <li>เป็นราคาประเมิน ร้านจะวัดขนาดหน้างานจริงก่อนออกใบเสนอราคา</li>
+          <li>ชำระมัดจำ 50% ก่อนติดตั้ง ส่วนที่เหลือชำระหลังติดตั้งเสร็จ</li>
+        </ul>
+      </div>
+      <div class="btn">จัดทำใบประเมินราคา</div>
+    </div>
+    <div class="note">
+      <b>ต้องแก้:</b> <code>joinCart()</code> สร้างแถวค่าติดตั้งต่อจากแถวราง (แบบเดียวกับราง) · เปลี่ยนชื่อ <code>railOf</code> → <code>parentId</code> · server (<code>api/liff/estimates</code>) สร้างแถวเดียวกัน<br>
+      <b>ข้อดี:</b> ลูกค้าเห็นว่าค่าติดตั้งของแต่ละหน้าต่างเท่าไหร่ · ติดหลายชุด ค่าติดตั้งคูณตามอัตโนมัติ
+    </div>
+  </div>
+
+  <!-- ================= แบบ B ================= -->
+  <div class="col">
+    <p class="cap"><span>แบบ B</span>ร้านคิดเหมาทั้งงาน</p>
+    <p class="capsub">ค่าติดตั้ง 1 บรรทัดในส่วนสรุปยอด · ไม่คูณจำนวนชุด · รายการสินค้าเหมือนเดิมทุกอย่าง</p>
+    <div class="phone">
+      <div class="hdr"><svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg><b>สรุปราคา</b></div>
+      <div class="panel">
+        <div class="ph"><b>ข้อมูลลูกค้า</b><span class="edit">✎ แก้ไข</span></div>
+        <p class="buyer"><b>คุณนภา รุ่งเรือง</b> · 081-234-5678<br>99/12 ถ.ศรีนครินทร์ ประเวศ กรุงเทพฯ</p>
+
+        <div class="th"><span>รายการ</span><span>รวม (฿)</span></div>
+        <div class="it">
+          <span class="cb"></span>
+          <div class="bd"><div class="l1"><span class="n">BK-102 ผ้าม่านกันแสงสีขาว</span><span class="m">฿3,120.00</span></div>
+            <span class="l2">กว้าง 2.4 × สูง 2.6 ม. × 1 หน้าต่าง = 6.24 ตร.ม.</span>
+            <span class="l2">6.24 ตร.ม. × ฿500.00 / ตร.ม.</span></div>
+          <svg class="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        </div>
+        <div class="it sub">
+          <div class="bd"><div class="l1"><span class="n">รางมาตรฐาน</span><span class="m">฿600.00</span></div>
+            <span class="l2">กว้าง 2.4 ม. × 1 หน้าต่าง = 2.40 เมตร</span>
+            <span class="l2">2.40 เมตร × ฿250.00 / เมตร</span></div>
+        </div>
+        <div class="it">
+          <span class="cb"></span>
+          <div class="bd"><div class="l1"><span class="n">TB-01 สายรวบม่านพู่ทอง</span><span class="m">฿240.00</span></div>
+            <span class="l2">2 ชิ้น × ฿120.00 / ชิ้น</span></div>
+          <svg class="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+        </div>
+
+        <div class="tot">
+          <div class="sep">
+            <div class="tr"><span>ราคาต่อชุด</span><span class="m">฿3,960.00</span></div>
+            <div class="tr"><span>ติดเหมือนกัน</span><span class="stp"><span class="stepper"><span>−</span><b>1</b><span>+</span></span> ชุด</span></div>
+          </div>
+          <div class="tr"><span>ยอดรวมสินค้า</span><span class="m">฿3,960.00</span></div>
+          <div class="tr new"><span>ค่าติดตั้ง (เหมาทั้งงาน)</span><span class="m">฿500.00</span></div>
+          <div class="tr"><span>ยอดก่อน VAT</span><span class="m">฿4,460.00</span></div>
+          <div class="tr"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><span class="m">฿312.20</span></div>
+          <div class="grand"><span>รวมทั้งสิ้น / Total</span><b>฿4,772.20</b></div>
+        </div>
+        <ul class="rem">
+          <li>เป็นราคาประเมิน ร้านจะวัดขนาดหน้างานจริงก่อนออกใบเสนอราคา</li>
+          <li>ชำระมัดจำ 50% ก่อนติดตั้ง ส่วนที่เหลือชำระหลังติดตั้งเสร็จ</li>
+          <li class="new">ค่าติดตั้งนอกเขตกรุงเทพฯ ร้านจะแจ้งเพิ่มหลังวัดหน้างาน</li>
+        </ul>
+      </div>
+      <div class="btn">จัดทำใบประเมินราคา</div>
+    </div>
+    <div class="note">
+      <b>ต้องแก้:</b> <code>Totals</code> เพิ่ม 1 บรรทัด + ค่าคงที่ <code>INSTALL_FEE</code> ใน lib/pricing.ts · <code>priceItems</code> บวกค่าติดตั้งหลังคูณจำนวนชุด<br>
+      <b>ข้อดี:</b> แก้น้อยกว่า ไม่ต้องสร้างแถวใหม่ · <b>ถ้าร้านรวมค่าติดตั้งในราคาผ้าแล้ว:</b> ไม่ต้องทำอะไร แค่เพิ่มหมายเหตุ "ราคารวมค่าติดตั้งแล้ว"
+    </div>
+  </div>
+</div>
+</body>
+</html>

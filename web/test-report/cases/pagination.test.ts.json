@@ -1,0 +1,216 @@
+[
+  {
+    "no": "01",
+    "category": "Pagination",
+    "scenario": "อ่านเลขหน้าจาก ?page=3",
+    "prerequisites": "-",
+    "data": "\"3\"",
+    "steps": [
+      "parsePage(\"3\")"
+    ],
+    "expected": "3",
+    "id": "TC-ADD-PAGE-01",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Validation",
+    "scenario": "ค่าที่ไม่ใช่จำนวนเต็มบวก → หน้า 1",
+    "prerequisites": "-",
+    "data": "undefined, \"0\", \"-2\", \"abc\", \"1.5\", \"\"",
+    "steps": [
+      "parsePage() ทีละค่า"
+    ],
+    "expected": "1 ทุกค่า",
+    "id": "TC-ADD-PAGE-02",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Pagination",
+    "scenario": "45 แถว หน้า 2 → แสดงแถว 21–40",
+    "prerequisites": "หน้าละ 20 แถว",
+    "data": "45 แถว, หน้า 2",
+    "steps": [
+      "pageRange(45, 2)"
+    ],
+    "expected": "{ page: 2, totalPages: 3, skip: 20, take: 20, from: 21, to: 40 }",
+    "id": "TC-ADD-PAGE-03",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Pagination",
+    "scenario": "หน้าสุดท้ายไม่เต็ม → แสดงเท่าที่มี",
+    "prerequisites": "หน้าละ 20 แถว",
+    "data": "45 แถว, หน้า 3",
+    "steps": [
+      "pageRange(45, 3)",
+      "ตรวจ from / to"
+    ],
+    "expected": "แถว 41–45",
+    "id": "TC-ADD-PAGE-04",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Validation",
+    "scenario": "ขอหน้าเกินจำนวนหน้า → กลับไปหน้าสุดท้าย",
+    "prerequisites": "หน้าละ 20 แถว",
+    "data": "45 แถว (3 หน้า), ขอหน้า 9",
+    "steps": [
+      "pageRange(45, 9)",
+      "ตรวจ page / skip"
+    ],
+    "expected": "page 3, skip 40",
+    "id": "TC-ADD-PAGE-05",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Pagination",
+    "scenario": "ไม่มีข้อมูล → หน้า 1 จาก 1",
+    "prerequisites": "หน้าละ 20 แถว",
+    "data": "0 แถว, หน้า 1",
+    "steps": [
+      "pageRange(0, 1)"
+    ],
+    "expected": "{ page: 1, totalPages: 1, skip: 0, take: 20, from: 0, to: 0 }",
+    "id": "TC-ADD-PAGE-06",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Pagination",
+    "scenario": "จำนวนแถวพอดีหน้า → ไม่มีหน้าว่างต่อท้าย",
+    "prerequisites": "หน้าละ 20 แถว",
+    "data": "40 แถว",
+    "steps": [
+      "pageRange(40, 1)",
+      "ตรวจ totalPages"
+    ],
+    "expected": "2 หน้า",
+    "id": "TC-ADD-PAGE-07",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "08",
+    "category": "Performance",
+    "scenario": "ข้อมูลล้านแถว → ดึงจากฐานข้อมูลแค่ 20 แถว",
+    "prerequisites": "หน้าละ 20 แถว",
+    "data": "1,000,000 แถว, หน้า 50,000",
+    "steps": [
+      "pageRange(1000000, 50000)",
+      "ตรวจ take / skip / totalPages"
+    ],
+    "expected": "take 20, skip 999,980, 50,000 หน้า",
+    "id": "TC-ADD-PAGE-08",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "09",
+    "category": "Pagination",
+    "scenario": "มีหน้าเดียว → ปุ่มเดียว",
+    "prerequisites": "-",
+    "data": "หน้า 1 จาก 1",
+    "steps": [
+      "pageNumbers(1, 1)"
+    ],
+    "expected": "[1]",
+    "id": "TC-ADD-PAGE-09",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "10",
+    "category": "Pagination",
+    "scenario": "หน้าน้อย ไม่ต้องย่อ",
+    "prerequisites": "-",
+    "data": "หน้า 1 จาก 3",
+    "steps": [
+      "pageNumbers(1, 3)"
+    ],
+    "expected": "[1, 2, 3]",
+    "id": "TC-ADD-PAGE-10",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "11",
+    "category": "Pagination",
+    "scenario": "อยู่ตรงกลาง → ย่อทั้งสองข้าง",
+    "prerequisites": "-",
+    "data": "หน้า 6 จาก 12",
+    "steps": [
+      "pageNumbers(6, 12)"
+    ],
+    "expected": "[1, …, 5, 6, 7, …, 12]",
+    "id": "TC-ADD-PAGE-11",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "12",
+    "category": "Pagination",
+    "scenario": "ใกล้หน้าแรก → ย่อแค่ข้างหลัง",
+    "prerequisites": "-",
+    "data": "หน้า 2 จาก 12",
+    "steps": [
+      "pageNumbers(2, 12)"
+    ],
+    "expected": "[1, 2, 3, …, 12]",
+    "id": "TC-ADD-PAGE-12",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "13",
+    "category": "Pagination",
+    "scenario": "ข้ามแค่หน้าเดียว → ใส่เลขเลย ไม่ย่อเป็น …",
+    "prerequisites": "-",
+    "data": "หน้า 4 จาก 12",
+    "steps": [
+      "pageNumbers(4, 12)"
+    ],
+    "expected": "[1, 2, 3, 4, 5, …, 12]",
+    "id": "TC-ADD-PAGE-13",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  },
+  {
+    "no": "14",
+    "category": "Pagination",
+    "scenario": "หน้าสุดท้าย → ย่อแค่ข้างหน้า",
+    "prerequisites": "-",
+    "data": "หน้า 12 จาก 12",
+    "steps": [
+      "pageNumbers(12, 12)"
+    ],
+    "expected": "[1, …, 11, 12]",
+    "id": "TC-ADD-PAGE-14",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/pagination.test.ts"
+  }
+]

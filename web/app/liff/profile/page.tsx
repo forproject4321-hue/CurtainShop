@@ -5,19 +5,26 @@ import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { PageTitle, Panel } from "@/components/liff/ui";
-import { ProfileForm, profileFrom, profileMissing, type Me, type Profile } from "@/components/liff/BuyerInfo";
+import { profileErrors, ProfileForm, profileFrom, type Me, type Profile } from "@/components/liff/BuyerInfo";
 
 export default function LiffProfile() {
   const api = useApi();
   const { data, error } = useLiffData<Me>("/api/liff/me");
   const [edited, setEdited] = useState<Profile | null>(null);
   const [editing, setEditing] = useState(false);
+  // กด "บันทึกข้อมูล" ไปแล้วแต่ยังมีช่องผิด = แสดงตัวแดงใต้ช่อง (ก่อนกดไม่ต้องเตือน ลูกค้ายังกรอกอยู่)
+  const [triedSave, setTriedSave] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const saved = data ? profileFrom(data) : null;
   const form = edited ?? saved;
-  const missing = form && profileMissing(form);
+  // error แยกตามช่อง เช่น { phone: "กรุณากรอกเบอร์มือถือ" } · ครบและถูก = {}
+  let errors: Record<string, string> = {};
+  if (form) {
+    errors = profileErrors(form);
+  }
+  const hasError = Object.keys(errors).length > 0;
   const changed = Boolean(form && saved && Object.keys(form).some((key) =>
     form[key as keyof Profile] !== saved[key as keyof Profile]
   ));
@@ -25,11 +32,17 @@ export default function LiffProfile() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!form || !changed) return;
+    // ยังมีช่องผิด = ไม่ส่ง แสดงตัวแดงใต้ช่องแทน (server ก็เช็กซ้ำด้วยกฎเดียวกัน)
+    if (hasError) {
+      setTriedSave(true);
+      return;
+    }
     setBusy(true); setMsg(null);
     try {
       await api("/api/liff/me", { method: "PUT", body: JSON.stringify(form) });
       setMsg({ ok: true, text: "บันทึกข้อมูลเรียบร้อย" });
       setEditing(false);
+      setTriedSave(false);
     } catch (err) { setMsg({ ok: false, text: (err as Error).message }); }
     setBusy(false);
   }
@@ -50,7 +63,7 @@ export default function LiffProfile() {
           {editing ? (
             <form onSubmit={save} className="space-y-4">
               <Panel>
-                <ProfileForm value={form} onChange={(b) => { setEdited(b); setMsg(null); }} />
+                <ProfileForm value={form} onChange={(b) => { setEdited(b); setMsg(null); }} errors={triedSave ? errors : {}} />
               </Panel>
 
               {msg && (
@@ -58,14 +71,14 @@ export default function LiffProfile() {
                   {msg.ok && <CheckCircle2 size={20} />} {msg.text}
                 </Panel>
               )}
-              {missing && <p className="text-base text-amber-800">กรุณากรอก{missing}</p>}
 
               <div className="grid grid-cols-2 gap-3">
-                <button type="button" disabled={busy} onClick={() => { setEditing(false); setEdited(null); setMsg(null); }}
+                <button type="button" disabled={busy} onClick={() => { setEditing(false); setEdited(null); setMsg(null); setTriedSave(false); }}
                   className="w-full border-2 border-border bg-transparent text-foreground rounded-xl py-4 text-lg font-semibold disabled:opacity-50">
                   ยกเลิก
                 </button>
-                <button type="submit" disabled={busy || Boolean(missing) || !changed}
+                {/* กดครั้งแรกได้เสมอ (ลูกค้ายังไม่เห็นว่าผิดช่องไหน) กดแล้วผิด → จางจนกว่าจะแก้ครบ */}
+                <button type="submit" disabled={busy || (triedSave && hasError) || !changed}
                   className="w-full bg-primary text-primary-foreground rounded-xl py-4 text-lg font-semibold disabled:opacity-50">
                   {busy ? "กำลังบันทึก..." : "บันทึกข้อมูล"}
                 </button>

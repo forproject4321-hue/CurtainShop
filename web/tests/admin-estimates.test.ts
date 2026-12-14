@@ -5,6 +5,7 @@ import { PATCH } from "@/app/api/admin/estimates/[id]/contacted/route";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { stageOf } from "@/lib/estimates";
+import { testCase, testCaseEach } from "./test-case";
 
 jest.mock("@/lib/admin-auth", () => ({ getSession: jest.fn() }));
 jest.mock("@/lib/prisma", () => ({
@@ -34,18 +35,38 @@ beforeEach(() => {
   updateMany.mockResolvedValue({ count: 1 });         // ค่าเริ่มต้น: พบใบประเมินและแก้สำเร็จ
 });
 
+// เทสในไฟล์นี้ = แอดมินจัดการใบประเมินราคา
+//   TODO: ยังไม่ได้เทียบเลข UC กับเล่ม → เปิดเล่มหา UC "ดู/จัดการใบประเมินราคา" แล้วแก้ code + ref + verified: true
+const ESTIMATE_UC = { code: "EST", ref: "UC ?", verified: false };
+
 // ============================================================
 // บล็อก 2: สำเร็จ
 // ============================================================
 describe("เปลี่ยนสถานะการติดต่อ", () => {
-  test("TC-E01 ใบประเมิน 39 → ติดต่อแล้ว → 200 และบันทึก is_contacted = true", async () => {
+  testCase(ESTIMATE_UC, {
+    no: "01",
+    category: "Estimate Management",
+    scenario: "กดติดต่อแล้ว → บันทึก is_contacted = true",
+    prerequisites: "login อยู่ (admin_id 2) · มีใบประเมิน 39",
+    data: "id=39, { is_contacted: true }",
+    steps: ["PATCH /api/admin/estimates/39/contacted", "ตรวจ status และ body", "ตรวจคำสั่งบันทึก"],
+    expected: "200 { estimate: { estimate_id: 39, is_contacted: true } } และบันทึกลงใบ 39",
+  }, async () => {
     const { status, data } = await callPatch("39", JSON.stringify({ is_contacted: true }));
     expect(status).toBe(200);
     expect(data).toEqual({ estimate: { estimate_id: 39, is_contacted: true } });
     expect(updateMany).toHaveBeenCalledWith({ where: { estimate_id: 39 }, data: { is_contacted: true } });
   });
 
-  test("TC-E02 เปลี่ยนกลับเป็นยังไม่ได้ติดต่อ (false) ได้", async () => {
+  testCase(ESTIMATE_UC, {
+    no: "02",
+    category: "Estimate Management",
+    scenario: "เปลี่ยนกลับเป็นยังไม่ได้ติดต่อได้",
+    prerequisites: "login อยู่ · มีใบประเมิน 39",
+    data: "id=39, { is_contacted: false }",
+    steps: ["PATCH /api/admin/estimates/39/contacted", "ตรวจ status", "ตรวจคำสั่งบันทึก"],
+    expected: "200 และบันทึก is_contacted = false",
+  }, async () => {
     const { status } = await callPatch("39", JSON.stringify({ is_contacted: false }));
     expect(status).toBe(200);
     expect(updateMany).toHaveBeenCalledWith({ where: { estimate_id: 39 }, data: { is_contacted: false } });
@@ -56,32 +77,72 @@ describe("เปลี่ยนสถานะการติดต่อ", () =
 // บล็อก 3: ไม่ผ่าน
 // ============================================================
 describe("ไม่ผ่าน", () => {
-  test("TC-E03 ไม่ได้ login → 401 และไม่แก้ฐานข้อมูล", async () => {
+  testCase(ESTIMATE_UC, {
+    no: "03",
+    category: "Authorization",
+    scenario: "ไม่ได้ login → 401 และไม่แก้ฐานข้อมูล",
+    prerequisites: "ไม่ได้ login",
+    data: "id=39, { is_contacted: true }",
+    steps: ["PATCH /api/admin/estimates/39/contacted", "ตรวจ status", "ตรวจว่าไม่บันทึก"],
+    expected: "401 และไม่แก้ฐานข้อมูล",
+  }, async () => {
     getSessionMock.mockResolvedValue(null);
     const { status } = await callPatch("39", JSON.stringify({ is_contacted: true }));
     expect(status).toBe(401);
     expect(updateMany).not.toHaveBeenCalled();
   });
 
-  test.each(["abc", "0", "-1", "1.5"])("TC-E04 รหัสใบประเมิน \"%s\" ไม่ถูกต้อง → 400", async (id) => {
+  testCaseEach(ESTIMATE_UC, ["abc", "0", "-1", "1.5"], {
+    no: "04",
+    category: "Validation",
+    scenario: "รหัสใบประเมินไม่ถูกต้อง → 400",
+    prerequisites: "login อยู่",
+    data: "id = \"abc\", \"0\", \"-1\", \"1.5\"",
+    steps: ["PATCH ด้วย id แต่ละค่า", "ตรวจ status และข้อความ", "ตรวจว่าไม่บันทึก"],
+    expected: "400 \"รหัสใบประเมินไม่ถูกต้อง\" ทุกค่า และไม่แก้ฐานข้อมูล",
+  }, async (id) => {
     const { status, data } = await callPatch(id, JSON.stringify({ is_contacted: true }));
     expect(status).toBe(400);
     expect(data.error).toBe("รหัสใบประเมินไม่ถูกต้อง");
     expect(updateMany).not.toHaveBeenCalled();
   });
 
-  test("TC-E05 is_contacted ไม่ใช่ true/false (เช่น \"yes\") → 400", async () => {
+  testCase(ESTIMATE_UC, {
+    no: "05",
+    category: "Validation",
+    scenario: "is_contacted ไม่ใช่ true/false → 400",
+    prerequisites: "login อยู่",
+    data: "id=39, { is_contacted: \"yes\" }",
+    steps: ["PATCH /api/admin/estimates/39/contacted", "ตรวจ status และข้อความ"],
+    expected: "400 \"ต้องระบุสถานะการติดต่อ\"",
+  }, async () => {
     const { status, data } = await callPatch("39", JSON.stringify({ is_contacted: "yes" }));
     expect(status).toBe(400);
     expect(data.error).toBe("ต้องระบุสถานะการติดต่อ");
   });
 
-  test("TC-E06 body ไม่ใช่ JSON → 400 ไม่ใช่ 500", async () => {
+  testCase(ESTIMATE_UC, {
+    no: "06",
+    category: "Error Handling",
+    scenario: "body ไม่ใช่ JSON → 400 ไม่ใช่ 500",
+    prerequisites: "login อยู่",
+    data: "body = \"abc\"",
+    steps: ["PATCH /api/admin/estimates/39/contacted", "ตรวจ status"],
+    expected: "400 (server ไม่พัง)",
+  }, async () => {
     const { status } = await callPatch("39", "abc");
     expect(status).toBe(400);
   });
 
-  test("TC-E07 ไม่พบใบประเมินนี้ → 404", async () => {
+  testCase(ESTIMATE_UC, {
+    no: "07",
+    category: "Error Handling",
+    scenario: "ไม่พบใบประเมินนี้ → 404",
+    prerequisites: "login อยู่ · ไม่มีใบประเมิน 999999",
+    data: "id=999999, { is_contacted: true }",
+    steps: ["PATCH /api/admin/estimates/999999/contacted", "ตรวจ status และข้อความ"],
+    expected: "404 \"ไม่พบใบประเมินราคา\"",
+  }, async () => {
     updateMany.mockResolvedValue({ count: 0 });
     const { status, data } = await callPatch("999999", JSON.stringify({ is_contacted: true }));
     expect(status).toBe(404);
@@ -93,15 +154,39 @@ describe("ไม่ผ่าน", () => {
 // บล็อก 4: ขั้นตอนของใบประเมิน (ตาม Activity Diagram)
 // ============================================================
 describe("stageOf", () => {
-  test("TC-E08 ยังไม่ติดต่อ + ยังไม่มีใบเสนอราคา → new", () => {
+  testCase(ESTIMATE_UC, {
+    no: "08",
+    category: "Business Logic",
+    scenario: "ยังไม่ติดต่อ + ยังไม่มีใบเสนอราคา → ใบใหม่",
+    prerequisites: "-",
+    data: "{ quotation_id: null, is_contacted: false }",
+    steps: ["เรียก stageOf()", "ตรวจขั้นตอนที่ได้"],
+    expected: "\"new\"",
+  }, () => {
     expect(stageOf({ quotation_id: null, is_contacted: false })).toBe("new");
   });
 
-  test("TC-E09 ติดต่อแล้ว + ยังไม่มีใบเสนอราคา → contacted", () => {
+  testCase(ESTIMATE_UC, {
+    no: "09",
+    category: "Business Logic",
+    scenario: "ติดต่อแล้ว + ยังไม่มีใบเสนอราคา → ติดต่อแล้ว",
+    prerequisites: "-",
+    data: "{ quotation_id: null, is_contacted: true }",
+    steps: ["เรียก stageOf()", "ตรวจขั้นตอนที่ได้"],
+    expected: "\"contacted\"",
+  }, () => {
     expect(stageOf({ quotation_id: null, is_contacted: true })).toBe("contacted");
   });
 
-  test("TC-E10 มีใบเสนอราคาแล้ว → quoted ไม่ว่าสถานะติดต่อเป็นอะไร", () => {
+  testCase(ESTIMATE_UC, {
+    no: "10",
+    category: "Business Logic",
+    scenario: "มีใบเสนอราคาแล้ว → ทำใบเสนอราคาแล้ว ไม่ว่าสถานะติดต่อเป็นอะไร",
+    prerequisites: "-",
+    data: "{ quotation_id: 5, is_contacted: false } และ { quotation_id: 5, is_contacted: true }",
+    steps: ["เรียก stageOf() ทั้ง 2 แบบ", "ตรวจขั้นตอนที่ได้"],
+    expected: "\"quoted\" ทั้ง 2 แบบ",
+  }, () => {
     expect(stageOf({ quotation_id: 5, is_contacted: false })).toBe("quoted");
     expect(stageOf({ quotation_id: 5, is_contacted: true })).toBe("quoted");
   });

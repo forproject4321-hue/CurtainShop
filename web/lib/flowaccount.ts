@@ -1,22 +1,35 @@
-// เรียก FlowAccount Open API ใช้ฝั่งเซิร์ฟเวอร์เท่านั้น
+// เรียก FlowAccount Open API 
+//คู่มือ: https://developers.flowaccount.com/tutorial/connect/client-credentials-flow
 import "server-only";
+import { prisma } from "./prisma";
 import { contactFields } from "./documents";
+import { branchCode, HEAD_OFFICE } from "./buyer-rules";
 
-const BASE_URL = process.env.FLOWACCOUNT_BASE_URL!;
-
-// เอกสารที่ใช้ในโปรเจค (ใบแจ้งหนี้ = billing-notes)
+// บล็อก 1: ค่าตั้งต้น + ชนิดเอกสาร
+const BASE_URL = process.env.FLOWACCOUNT_BASE_URL; 
 export const DOC_TYPES = ["quotations", "billing-notes", "tax-invoices", "receipts"] as const;
-export type DocType = (typeof DOC_TYPES)[number];
 
+export type DocType = (typeof DOC_TYPES)[number];
+// ชื่อเอกสารจาก URL ใช้ได้ไหม เช่น "quotations" → true / "abc" → false
 export function isDocType(value: string): value is DocType {
-  return (DOC_TYPES as readonly string[]).includes(value);
+  const allowed: readonly string[] = DOC_TYPES;
+  return allowed.includes(value);
 }
 
-// เก็บ token ไว้ใช้ซ้ำจนกว่าจะหมดอายุ
+
+// บล็อก 2: ขอ token (Client Credentials)
+// token ใช้ได้ 1 วัน (expires_in = 86400 วิ) → เก็บไว้ใช้ซ้ำ ไม่ต้องขอใหม่ทุก request (คู่มือแนะนำ)
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
+// เผื่อเวลาก่อนหมดอายุจริง กัน token หมดกลางทางระหว่างส่งเอกสาร
+const TOKEN_SAFETY_SECONDS = 60;
+
+// คืน access_token ที่ยังใช้ได้ เช่น → "eyJhbGciOi..." / ขอไม่สำเร็จ = throw
 async function getToken(): Promise<string> {
-  if (cachedToken && Date.now() < cachedToken.expiresAt) return cachedToken.value;
+  // มี token ที่ยังไม่หมดอายุ → ใช้ตัวเดิม
+  if (cachedToken !== null && Date.now() < cachedToken.expiresAt) {
+    return cachedToken.value;
+  }
 
   const res = await fetch(`${BASE_URL}/token`, {
     method: "POST",
@@ -29,19 +42,28 @@ async function getToken(): Promise<string> {
     }),
   });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) {
-    throw new Error(`ขอ token ไม่สำเร็จ (${res.status}): ${data.error ?? JSON.stringify(data)}`);
+  // FA มักตอบ 200 แม้ผิด แต่ใน body มี { error: "invalid_client" } → ต้องเช็กว่ามี access_token จริง
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.access_token) {
+    throw new Error(`ขอ token FlowAccount ไม่สำเร็จ (${res.status}): ${data?.error ?? "อ่านคำตอบไม่ได้"}`);
   }
 
-  // ลบ 60 วิ กันหมดอายุระหว่างใช้งาน
-  cachedToken = { value: data.access_token, expiresAt: Date.now() + (data.expires_in - 60) * 1000 };
+  // expires_in เป็นวินาที → แปลงเป็นเวลา (มิลลิวินาที) ที่ต้องขอใหม่
+  const lifeSeconds = Number(data.expires_in) - TOKEN_SAFETY_SECONDS;
+  cachedToken = { value: data.access_token, expiresAt: Date.now() + lifeSeconds * 1000 };
   return cachedToken.value;
 }
 
-// ยิง request ไป FlowAccount แล้วคืน status + body ตามที่ได้มา
+
+// บล็อก 3: ยิง API
+//   ("POST", "/quotations", {...}) → { status: 200, data: { status: true, data: { recordId: 123, documentSerial: "QT..." } } }
 export async function flowAccount(method: string, path: string, body?: unknown) {
   const token = await getToken();
+
+  let json: string | undefined = undefined; // GET ไม่มี body
+  if (body !== undefined) {
+    json = JSON.stringify(body);
+  }
 
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
@@ -49,116 +71,60 @@ export async function flowAccount(method: string, path: string, body?: unknown) 
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: json,
   });
 
   const data = await res.json().catch(() => null);
   return { status: res.status, data };
 }
 
-// ---------- ผู้ติดต่อ (สมุดรายชื่อ) ----------
-// ส่งเอกสารโดยไม่มี contactId = FlowAccount สร้างผู้ติดต่อใหม่ทุกใบ (ทดสอบใน sandbox: ส่ง 2 ใบชื่อเดียวกัน ได้ 2 รายชื่อ)
-// จึงสร้างผู้ติดต่อครั้งเดียวต่อ "ลูกค้า + ชื่อบนเอกสาร + เลขผู้เสียภาษี" แล้วจำ id ไว้ใน customer.details.fa_contacts
-//   ชื่อหรือเลขภาษีต่าง = คนละรายชื่อ (เช่น ออกในนามตัวเอง / ในนามบริษัท) เหมือนหน้าเว็บ FlowAccount
-//   ที่อยู่ เบอร์ อีเมล ต่างได้ ใช้รายชื่อเดิม ข้อมูลบนเอกสารเป็นสำเนาของใบนั้น (ไม่แก้รายชื่อ)
-type Db = { query: (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
-type ContactFields = Record<string, string | number>;
-
-const contactKey = (c: ContactFields) => [c.contactGroup, c.contactTaxId || "", String(c.contactName).trim()].join("|");
-
-// คืน id ผู้ติดต่อใน FlowAccount ของลูกค้าคนนี้ ไม่มีก็สร้างให้ / สร้างไม่สำเร็จ = null (ส่งเอกสารแบบเดิมได้)
-export async function faContactId(db: Db, customerId: number, c: ContactFields): Promise<number | null> {
-  const key = contactKey(c);
-  const saved = await db.query(`select details->'fa_contacts'->>$2 as id from customer where customer_id = $1`, [customerId, key]);
-  if (saved.rows[0]?.id) return Number(saved.rows[0].id);
-
-  const { status, data } = await flowAccount("POST", "/contacts", {
-    contactType: 3, // ลูกค้า
-    contactGroup: c.contactGroup, // required
-    contactName: c.contactName, // required
-    contactAddress: c.contactAddress,
-    contactZipCode: c.contactZipCode,
-    contactTaxId: c.contactTaxId,
-    contactBranch: c.contactBranch || "สำนักงานใหญ่",
-    contactPerson: c.contactPerson,
-    contactEmail: c.contactEmail,
-  });
-  // POST /contacts ตอบเป็นรายการ: id อยู่ที่ data.list[0].id
-  const id = status === 200 && data?.status ? Number(data.data?.list?.[0]?.id) || null : null;
-  if (!id) return null;
-
-  await db.query(
-    `update customer
-        set details = jsonb_set(coalesce(details, '{}'::jsonb), '{fa_contacts}',
-                                coalesce(details->'fa_contacts', '{}'::jsonb) || jsonb_build_object($2::text, $3::bigint))
-      where customer_id = $1`,
-    [customerId, key, id],
-  );
-  return id;
-}
-
-// ---------- ส่งเอกสารพร้อมรายชื่อ (กันรายชื่อถูกแก้ในหน้าเว็บ FlowAccount) ----------
-// ถ้าแอดมินแก้ / ลบรายชื่อในหน้าเว็บ FlowAccount (เช่น เปลี่ยนเป็นนิติบุคคล) ชื่อบนเอกสารจะไม่ตรงกับรายชื่อของ contactId
-// แล้ว FlowAccount ปฏิเสธเอกสาร (ทดสอบใน sandbox: "One or more validation errors occurred.")
-//   ส่งไม่ผ่าน + รายชื่อใน FlowAccount ไม่ตรงกับสำเนาแล้วจริง → ลืม id เดิม สร้างรายชื่อใหม่ บันทึกลงใบเสนอราคา ส่งซ้ำ 1 ครั้ง
-//   ส่งไม่ผ่านด้วยเหตุอื่น (รายชื่อยังตรง) → คืนผลเดิม ไม่สร้างรายชื่อขยะ
-//   ใช้ db ตัวเดียวกับ route (อยู่ใน transaction) ส่งซ้ำแล้วยังไม่ผ่าน route จะ rollback ทุกอย่างกลับ
-type FaResult = { status: number; data: any }; // eslint-disable-line @typescript-eslint/no-explicit-any
-const faOk = (r: FaResult) => r.status === 200 && Boolean(r.data?.status);
-
-// รายชื่อ id นี้ถูกลบ หรือ ประเภท / เลขภาษี / ชื่อ ไม่ตรงกับเอกสารแล้ว (อ่านรายชื่อไม่ได้ = ไม่แน่ใจ ถือว่ายังตรง)
-async function contactStale(id: number, c: ContactFields): Promise<boolean> {
-  const { status, data } = await flowAccount("GET", `/contacts/${id}`);
-  if (status === 404) return true;
-  const fa = data?.data?.list?.[0] ?? data?.data;
-  if (status !== 200 || !fa?.contactName) return false;
-  return contactKey({ contactGroup: fa.contactGroup, contactTaxId: fa.contactTaxId ?? "", contactName: fa.contactName }) !== contactKey(c);
-}
-
-// send = ฟังก์ชันส่งเอกสาร รับสำเนาลูกค้า (quotation.details.customer) ที่จะใช้ประกอบ body
-// คืน { res: ผลจาก FlowAccount ครั้งสุดท้าย, customer: สำเนาที่ใช้ (มี fa_contact_id ใหม่ถ้าสร้างรายชื่อใหม่) }
-export async function faSendWithContact<C extends { fa_contact_id?: unknown }>(
-  db: Db, quotationId: number, customer: C, send: (customer: C) => Promise<FaResult>,
-): Promise<{ res: FaResult; customer: C }> {
-  const first = await send(customer);
-  if (faOk(first) || !customer.fa_contact_id) return { res: first, customer };
-  const fields = contactFields(customer);
-  if (!(await contactStale(Number(customer.fa_contact_id), fields))) return { res: first, customer };
-
-  const owner = await db.query(
-    `select e.customer_id from quotation q join price_estimate e using (estimate_id) where q.quotation_id = $1`, [quotationId]);
-  const customerId = Number(owner.rows[0]?.customer_id);
-  if (!customerId) return { res: first, customer };
-
-  // ลืม id เดิม แล้วสร้างรายชื่อใหม่จากสำเนาบนเอกสาร
-  await db.query(`update customer set details = details #- array['fa_contacts', $2::text] where customer_id = $1`, [customerId, contactKey(fields)]);
-  const rest = { ...customer };
-  delete rest.fa_contact_id;
-  const id = await faContactId(db, customerId, contactFields(rest));
-  const fixed = (id ? { ...rest, fa_contact_id: id } : rest) as C;
-
-  // เอกสารที่ออกต่อจากใบเสนอราคานี้ใช้ id ใหม่
-  await db.query(`update quotation set details = jsonb_set(details, '{customer}', $2::jsonb) where quotation_id = $1`,
-    [quotationId, JSON.stringify(fixed)]);
-  return { res: await send(fixed), customer: fixed };
-}
-
-// ลิงก์หน้าเอกสารที่ลูกค้าเปิดดู/ดาวน์โหลดได้โดยไม่ต้องล็อกอิน (POST /{docType}/sharedocument)
+// บล็อก 4: ลิงก์แชร์เอกสาร
 export async function shareLink(docType: DocType, recordId: number): Promise<string | null> {
   const { status, data } = await flowAccount("POST", `/${docType}/sharedocument`, { documentId: recordId, culture: "th" });
-  return status === 200 && data?.status ? data.data?.link ?? null : null;
+  if (status !== 200 || !data?.status) {
+    return null;
+  }
+  return data.data?.link ?? null;
 }
 
-// ไฟล์ PDF ต้นฉบับ (POST /{docType}/{id}/export-pdf/base64) ไม่สำเร็จ = null
-export async function exportPdf(docType: DocType, recordId: number): Promise<Buffer | null> {
-  const { status, data } = await flowAccount("POST", `/${docType}/${recordId}/export-pdf/base64`, {
-    culture: "th",
-    document: { original: true, copy: false },
+// บล็อก 5: รายชื่อลูกค้าใน FlowAccount
+//   ไม่บอก id = FA อาจสร้างรายชื่อซ้ำทุกใบ → สร้างครั้งเดียว แล้วเก็บ id ไว้ใน customer.details.fa_contacts
+//   ลูกค้า 1 คนมีได้หลายรายชื่อ (ตัวเอง / บริษัท / สาขา) → คีย์ = ประเภท|เลขภาษี|ชื่อ|รหัสสาขา
+//   เช่น { "1||สมชาย ใจดี": 123, "3|0105555555555|บริษัท เอ จำกัด|00001": 456 }
+// คืน id · สร้างไม่สำเร็จ = null (ใบเสนอราคายังส่งได้ แค่ไม่ผูกรายชื่อ)
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function faContactId(customerId: number, buyer: any): Promise<number | null> {
+  const fields = contactFields(buyer);
+  const code = branchCode(buyer); // สำนักงานใหญ่ / บุคคลธรรมดา = ""
+  const parts = [fields.contactGroup, fields.contactTaxId, String(fields.contactName).trim()];
+  if (code !== "") parts.push(code);
+  const key = parts.join("|"); // เช่น "1||สมชาย ใจดี"
+
+  // เคยเก็บ id ไว้แล้ว → ใช้เลย
+  const customer = await prisma.customer.findUnique({ where: { customer_id: customerId } });
+  const details = (customer?.details ?? {}) as { fa_contacts?: Record<string, number> };
+  const saved = details.fa_contacts ?? {};
+  if (saved[key]) return saved[key];
+
+  // ยังไม่มี → สร้างใน FA (ตอบกลับ id อยู่ที่ data.list[0].id)
+  let id: number | null = null;
+  try {
+    const { data } = await flowAccount("POST", "/contacts", {
+      ...fields,
+      contactType: 3, // 3 = ลูกค้า
+      contactBranchCode: code,
+      contactBranch: buyer.branch_name || HEAD_OFFICE,
+    });
+    id = Number(data?.data?.list?.[0]?.id) || null;
+  } catch {
+    id = null; // ขอ token ไม่ได้ / เน็ตหลุด
+  }
+  if (id === null) return null;
+
+  // เก็บไว้ ใบต่อไปไม่ต้องสร้างซ้ำ (ข้อมูลอื่นใน details คงเดิม)
+  await prisma.customer.update({
+    where: { customer_id: customerId },
+    data: { details: { ...details, fa_contacts: { ...saved, [key]: id } } },
   });
-  return status === 200 && data?.status && typeof data.data === "string" ? Buffer.from(data.data, "base64") : null;
-}
-
-// เอกสารฉบับทางการพร้อมให้ลูกค้ายืนยันไหม (lib/confirm-rules.ts) = export PDF ได้จริง ไม่นับลิงก์หน้าแชร์
-export async function officialPdfAvailable(docType: DocType, recordId: number): Promise<boolean> {
-  return (await exportPdf(docType, recordId)) !== null;
+  return id;
 }

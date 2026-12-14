@@ -164,7 +164,28 @@ export function lineArea(line: Line, priceUnit: Unit): number | null {
 // ตัวอย่าง หน้าต่างกว้าง 2 ม. 1 บาน
 //   ราง    2 ม. × ฿250 = ฿500
 //   ค่าแรง  2 ม. × ฿150 = ฿300
-const RAIL_PRICE = 250;   // บาท/เมตร (รางธรรมดา)
+// รางมาตรฐาน: ไม่ใช่สินค้าในแคตตาล็อก คิดจากสูตรอย่างเดียว (ชื่อ + ราคาต่อเมตร)
+//   ผ้าม่านทุกรายการมีราง: ไม่เลือกรางพิเศษ = ได้รางมาตรฐาน
+//   คิดแบบสินค้าหน่วย "เมตร": กว้าง × จำนวนบาน × RAIL_PRICE   กว้าง 2 ม. × 1 บาน → ฿500
+//   TODO ถามร้าน: คิดรางต่อบานแบบนี้ถูกไหม
+//   TODO ถามร้าน: รางมาตรฐานราคาเท่าไหร่ คิดต่อเมตรใช่ไหม (฿250 เป็นตัวเลขสมมติ)
+const RAIL_PRICE = 250;   // บาท/เมตร (รางมาตรฐาน)
+
+// รางมาตรฐาน ทำหน้าตาเหมือนสินค้า 1 ตัว จะได้คิดราคาด้วย lineTotal เหมือนรางพิเศษ
+export const STANDARD_RAIL = {
+  product_id: 0,           // 0 = ไม่มีในตาราง product (ไม่ใช่สินค้าจริง)
+  name: "รางมาตรฐาน",
+  base_price: RAIL_PRICE,
+  price_unit: "เมตร",      // หน่วยเมตร = กว้าง × จำนวนบาน
+};
+
+// รางพิเศษ = สินค้าในแคตตาล็อกที่ติด tag "ราง" (ไม่ค้นจากชื่อ เพราะชื่อแก้ได้)
+//   ["ราง", "ไม้"] → true / ["ผ้า"] → false / null → false
+//   TODO ถามร้าน: มีรางพิเศษรุ่นไหนบ้าง ให้แอดมินติด tag "ราง" ให้ครบ
+const RAIL_TAG = "ราง";
+export function isRailProduct(tags: unknown): boolean {
+  return Array.isArray(tags) && tags.includes(RAIL_TAG);
+}
 const LABOR_PRICE = 150;  // บาท/เมตร
 export function railCost(width: number): number {
   return r2(width * RAIL_PRICE);

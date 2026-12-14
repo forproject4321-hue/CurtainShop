@@ -1,0 +1,115 @@
+[
+  {
+    "no": "01",
+    "category": "Authentication",
+    "scenario": "logout → 200",
+    "prerequisites": "-",
+    "data": "-",
+    "steps": [
+      "POST /api/admin/logout",
+      "ตรวจ status และ body"
+    ],
+    "expected": "200 { ok: true }",
+    "id": "TC-ADD-OUT-01",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Authentication",
+    "scenario": "logout → ลบ cookie session",
+    "prerequisites": "-",
+    "data": "-",
+    "steps": [
+      "POST /api/admin/logout",
+      "ตรวจการลบ cookie"
+    ],
+    "expected": "ลบ cookie ชื่อ admin_session 1 ครั้ง",
+    "id": "TC-ADD-OUT-02",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Authentication",
+    "scenario": "logout ไม่ตั้ง cookie ใหม่ (ไม่สร้าง session ทับ)",
+    "prerequisites": "-",
+    "data": "-",
+    "steps": [
+      "POST /api/admin/logout",
+      "ตรวจการตั้ง cookie"
+    ],
+    "expected": "ไม่มีการตั้ง cookie",
+    "id": "TC-ADD-OUT-03",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Error Handling",
+    "scenario": "ยังไม่ได้ login แล้วกด logout → ยังได้ 200",
+    "prerequisites": "ไม่ได้ login (ไม่มี cookie)",
+    "data": "-",
+    "steps": [
+      "POST /api/admin/logout",
+      "ตรวจ status"
+    ],
+    "expected": "200 (ผลเหมือนกัน คือไม่มี session)",
+    "id": "TC-ADD-OUT-04",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Error Handling",
+    "scenario": "กด logout 2 ครั้งติดกัน → ไม่ error",
+    "prerequisites": "-",
+    "data": "-",
+    "steps": [
+      "POST /api/admin/logout ครั้งที่ 1",
+      "POST ครั้งที่ 2",
+      "ตรวจ status ทั้งสองครั้ง"
+    ],
+    "expected": "200 ทั้งสองครั้ง",
+    "id": "TC-ADD-OUT-05",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Authentication",
+    "scenario": "login กับ logout ใช้ cookie ชื่อเดียวกัน",
+    "prerequisites": "login แล้ว (createSession(2))",
+    "data": "admin_id 2",
+    "steps": [
+      "createSession(2)",
+      "POST /api/admin/logout",
+      "เทียบชื่อ cookie ที่ตั้งกับที่ลบ"
+    ],
+    "expected": "ชื่อ cookie ตรงกัน (ถ้าสะกดต่างกัน logout จะลบไม่โดน)",
+    "id": "TC-ADD-OUT-06",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Security",
+    "scenario": "logout รับแค่ POST ไม่มี GET",
+    "prerequisites": "-",
+    "data": "-",
+    "steps": [
+      "ตรวจ method ที่ route ส่งออก"
+    ],
+    "expected": "มี POST ไม่มี GET (กันเว็บอื่นฝังลิงก์ / รูป ให้แอดมินหลุดออกจากระบบ)",
+    "id": "TC-ADD-OUT-07",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-logout.test.ts"
+  }
+]

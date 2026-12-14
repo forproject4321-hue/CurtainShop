@@ -6,8 +6,8 @@ import { BookOpen, ChevronRight, CircleHelp, ClipboardList, FileText, Mail, Wall
 import { useLiffData } from "@/components/liff/LiffProvider";
 import { Panel } from "@/components/liff/ui";
 
-// details.email = "" ถ้ายังไม่เคยกรอก (GET /api/liff/me ส่งค่าว่างมาให้เสมอ ไม่ส่ง null)
-type Me = { customer: { display_name: string; full_name: string | null; details: { email: string } } };
+// email = "" ถ้ายังไม่เคยกรอก (GET /api/liff/me ส่งค่าว่างมาให้เสมอ ไม่ส่ง null)
+type Me = { customer: { display_name: string; full_name: string | null; email: string } };
 type Invoices = { to_pay: { amount: string }[] };
 
 export default function LiffHome() {
@@ -16,7 +16,7 @@ export default function LiffHome() {
   const toPay = inv.data?.to_pay ?? [];
   // แสดงแบนเนอร์เฉพาะเมื่อโหลดข้อมูลเสร็จแล้วและยังไม่มีอีเมล
   //   (ระหว่างโหลด me.data = null → ไม่แสดง กันแบนเนอร์โผล่แวบแล้วหายสำหรับคนที่มีอีเมลแล้ว)
-  const needEmail = me.data !== null && me.data.customer.details.email === "";
+  const needEmail = me.data !== null && me.data.customer.email === "";
 
   return (
     <>
@@ -31,7 +31,7 @@ export default function LiffHome() {
         <Link href="/liff/profile" className="flex items-center gap-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-amber-900">
           <Mail size={22} className="shrink-0" aria-hidden="true" />
           <span className="flex-1 text-base">
-            <strong>เพิ่มอีเมล</strong> เพื่อรับใบเสร็จเมื่อชำระเงิน
+            <strong>เพิ่มอีเมล</strong> ก่อนชำระเงินด้วย QR
           </span>
           <span className="text-base font-semibold underline">เพิ่ม</span>
         </Link>

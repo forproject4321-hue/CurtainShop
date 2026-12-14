@@ -6,11 +6,13 @@ import { NextResponse } from "next/server";
 import { currentCustomer, unauthorized, type Customer } from "@/lib/liff-auth";
 import { parseProfile, saveProfile } from "@/lib/buyer";
 
-const DETAIL_KEYS = ["email", "zip_code"] as const;
+const DETAIL_KEYS = ["zip_code"] as const;
 
+// email = "" ถ้ายังไม่เคยกรอก (ไม่ส่ง null หน้าเว็บเช็ก === "" ได้เลย)
 const view = (c: Customer) => ({
   customer: {
     display_name: c.display_name, full_name: c.full_name, phone: c.phone, address: c.address,
+    email: c.email ?? "",
     details: Object.fromEntries(DETAIL_KEYS.map((k) => [k, c.details?.[k] ?? ""])),
   },
 });

@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ทำใบเสนอราคา v2: เพิ่ม/ลบ/เปลี่ยนสินค้า + ราง + ใส่ราคาเอง</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&family=Noto+Serif+Thai:wght@600;700;800&family=Playfair+Display:wght@700;800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f2ec; --card:#fff; --fg:#1c1410; --muted:#ede8e1; --mfg:#7a6a58;
+    --primary:#b5831f; --accent:#d4a843; --border:#e4dacb; --ink:#241b12;
+    --red:#b23b2a; --redbg:#fbeae6; --blue:#2f5f9e; --bluebg:#e8eef8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:'Noto Sans Thai',sans-serif;background:var(--bg);color:var(--fg);width:1440px}
+  .serif{font-family:'Noto Serif Thai',serif}
+  .mono{font-family:'DM Mono',monospace}
+
+  /* ---------- โครงหน้า (เหมือน v1) ---------- */
+  .app{display:flex}
+  aside{width:248px;background:var(--ink);color:#e9dfd0;flex-shrink:0;min-height:100%}
+  .brand{display:flex;gap:12px;align-items:center;padding:20px 20px 18px;border-bottom:1px solid #3a2e22}
+  .logo{width:38px;height:38px;background:var(--primary);border-radius:8px}
+  .brand b{font-family:'Noto Serif Thai',serif;font-size:17px;color:#fff;display:block;line-height:1.2}
+  .brand small{font-size:11px;color:#a8977f}
+  nav{padding:14px 12px}
+  nav a{display:block;padding:10px 12px;border-radius:8px;color:#cfc2ae;font-size:14.5px;font-weight:500;margin-bottom:2px}
+  nav a.on{background:#fbf7f0;color:var(--ink);font-weight:600}
+  .main{flex:1;display:flex;flex-direction:column}
+  header{height:76px;background:var(--card);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;padding:0 32px}
+  header h1{font-family:'Noto Serif Thai',serif;font-size:22px;font-weight:800;line-height:1.2}
+  header p{font-size:12.5px;color:var(--mfg)}
+  .avatar{width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:600}
+  .content{padding:28px 32px 40px;display:flex;flex-direction:column;gap:22px}
+  .card{background:var(--card);border:1px solid var(--border)}
+  .chead{display:flex;justify-content:space-between;align-items:center;padding:20px 26px 14px}
+  .chead h2{font-family:'Noto Serif Thai',serif;font-size:18px;font-weight:800}
+  .setchip{display:inline-block;background:var(--ink);color:#fff;font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:999px;margin-left:10px;vertical-align:middle;font-family:'Noto Sans Thai'}
+  .info{display:grid;grid-template-columns:repeat(4,1fr);gap:18px 28px;padding:0 26px 24px}
+  .info small{display:block;font-size:12.5px;color:var(--mfg);margin-bottom:2px}
+  .info p{font-size:16px;font-weight:600}
+
+  /* ---------- การ์ดรายการสินค้า ---------- */
+  .item{border:1px solid var(--border);margin:0 26px 14px;background:#fff;position:relative}
+  .item.manual{border-color:var(--blue)}
+  .ihead{display:flex;gap:14px;align-items:center;padding:16px 20px 6px}
+  .thumb{width:54px;height:54px;border-radius:8px;flex-shrink:0;border:1px solid var(--border)}
+  .thumb.none{background:var(--muted);display:grid;place-items:center;font-size:11px;color:var(--mfg)}
+  .iname{flex:1;min-width:0}
+  .iname b{font-family:'Noto Serif Thai',serif;font-size:17px;font-weight:800}
+  .iname b i{font-style:normal;font-family:'Playfair Display';color:var(--primary);margin-right:8px}
+  .iname p{font-size:13.5px;color:var(--mfg)}
+  .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;margin-left:8px;vertical-align:middle;font-family:'Noto Sans Thai'}
+  .tag.new{background:#e6f2ea;color:#2f7a4b}
+  .tag.chg{background:#fbf0d6;color:#8a5f0e}
+  .iact{display:flex;gap:8px}
+  .ibtn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-weight:600;background:#fff;color:var(--fg)}
+  .ibtn.del{color:var(--red);border-color:#ecc9c2}
+  .ibtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}
+
+  .fields{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;padding:10px 20px 14px}
+  .fields label span{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  .inp{height:48px;border:1.5px solid #d9ccb8;border-radius:8px;display:flex;align-items:center;padding:0 14px;font-family:'DM Mono';font-size:17px;background:#fff}
+  .inp.focus{border-color:var(--primary);box-shadow:0 0 0 3px #b5831f22}
+  .inp.blue{border-color:var(--blue);box-shadow:0 0 0 3px #2f5f9e22}
+
+  /* บรรทัดราง (อยู่ใต้ผ้าม่านเสมอ ลบแยกไม่ได้) */
+  .rail{position:relative;margin:4px 20px 10px;border:1px dashed #cdbfa9;border-radius:8px;padding:12px 16px;background:#fcfaf6}
+  .rail .rl{font-size:13px;font-weight:700;color:var(--mfg);margin-bottom:8px}
+  .rrow{display:flex;align-items:center;gap:22px;flex-wrap:wrap}
+  .radio{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;font-weight:500}
+  .radio i{width:18px;height:18px;border-radius:50%;border:2px solid #b8a88f;display:inline-block;position:relative}
+  .radio.on i{border-color:var(--primary)}
+  .radio.on i::after{content:'';position:absolute;inset:3px;border-radius:50%;background:var(--primary)}
+  .rpick{display:inline-flex;align-items:center;gap:10px;background:#fff;border:1.5px solid var(--border);border-radius:8px;padding:6px 8px 6px 12px;font-size:14px}
+  .rpick .ibtn{height:32px;padding:0 10px;font-size:13px}
+  .rcalc{margin-left:auto;font-size:13.5px;color:var(--mfg)}
+  .rcalc b{font-family:'DM Mono';color:var(--fg);font-size:15px;margin-left:8px}
+
+  /* เลือกวิธีคิดราคา */
+  .method{position:relative;display:flex;align-items:center;gap:14px;padding:0 20px 14px}
+  .method .ml{font-size:13.5px;font-weight:600}
+  .seg{display:inline-flex;border:1.5px solid var(--border);border-radius:8px;overflow:hidden}
+  .seg span{padding:8px 16px;font-size:14px;font-weight:600;color:var(--mfg);background:#fff}
+  .seg span+span{border-left:1.5px solid var(--border)}
+  .seg .on{background:var(--ink);color:#fff}
+  .seg .on.b{background:var(--blue)}
+  .manualbox{position:relative;display:grid;grid-template-columns:1fr 1.4fr;gap:14px;align-items:end;padding:0 20px 14px}
+  .manualbox label span{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px;color:var(--blue)}
+  .mnote{font-size:13.5px;color:var(--mfg);line-height:1.6;padding-bottom:4px}
+  .mnote s{color:#a89a85}
+
+  .calc{display:flex;justify-content:space-between;align-items:baseline;background:#f8f4ee;border-top:1px solid var(--border);padding:12px 20px}
+  .calc span{font-size:14px;color:var(--mfg)}
+  .calc b{font-family:'DM Mono';font-size:19px}
+  .calc.blue{background:var(--bluebg)}
+  .calc.blue span{color:var(--blue);font-weight:600}
+
+  .addrow{margin:4px 26px 8px;border:2px dashed #cdbfa9;border-radius:10px;height:60px;display:flex;align-items:center;justify-content:center;gap:10px;font-size:16px;font-weight:700;color:var(--primary);background:#fdfbf7}
+  .legal{font-size:13px;color:var(--mfg);padding:6px 26px 22px}
+
+  /* สรุปยอด (เหมือน v1) */
+  .form2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .doc{padding:0 26px 26px;display:flex;flex-direction:column;gap:18px}
+  .doc small{display:block;font-size:13.5px;font-weight:600;margin-bottom:6px}
+  .doc p{font-size:16px}
+  .txt{height:48px;border:1.5px solid #d9ccb8;border-radius:8px;display:flex;align-items:center;padding:0 14px;font-size:15px;color:#b3a590}
+  .sum{background:var(--ink);color:#efe6d8;padding:22px 26px}
+  .sum .eyebrow{font-size:12px;color:var(--accent);font-weight:600}
+  .sum h2{color:#fff;font-family:'Noto Serif Thai',serif;font-size:19px;font-weight:800;margin:2px 0 14px}
+  .sr{display:flex;justify-content:space-between;padding:7px 0;font-size:14.5px}
+  .sr b{font-family:'DM Mono';font-weight:500;color:#fff}
+  .tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid #4a3c2e;border-bottom:1px solid #4a3c2e;margin:10px 0;padding:14px 0}
+  .tot span{font-size:16px;font-weight:700;color:#fff}
+  .tot b{font-family:'Playfair Display';font-size:36px;color:var(--accent)}
+  .warnm{font-size:13px;color:#9fc0ee;margin-top:6px}
+  .save{margin-top:18px;background:var(--primary);color:#fff;text-align:center;font-weight:700;font-size:16px;padding:16px;border-radius:10px}
+
+  /* ---------- กรอบอธิบาย ---------- */
+  .frame-title{width:1440px;padding:36px 40px 14px;font-family:'Noto Serif Thai',serif;font-size:24px;font-weight:800;border-top:6px solid var(--ink);background:#fff}
+  .frame-title small{display:block;font-family:'Noto Sans Thai';font-size:14px;font-weight:500;color:var(--mfg);margin-top:4px}
+  .callout{position:absolute;right:-14px;top:-12px;background:var(--red);color:#fff;font-size:12.5px;font-weight:700;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;box-shadow:0 2px 6px #0003}
+
+  /* ---------- หน้าต่างค้นสินค้า ---------- */
+  .dim{background:#1c141099;padding:60px 0 80px;display:flex;justify-content:center}
+  .modal{width:760px;background:#fff;border-radius:14px;box-shadow:0 20px 60px #0005}
+  .mhead{display:flex;justify-content:space-between;align-items:center;padding:20px 24px 6px}
+  .mhead h3{font-family:'Noto Serif Thai',serif;font-size:19px;font-weight:800}
+  .mhead p{font-size:13px;color:var(--mfg)}
+  .x{width:36px;height:36px;border-radius:8px;display:grid;place-items:center;background:var(--muted);font-size:18px;color:var(--mfg)}
+  .search{margin:14px 24px 10px;height:52px;border:2px solid var(--primary);border-radius:10px;display:flex;align-items:center;gap:10px;padding:0 16px;font-size:17px;box-shadow:0 0 0 3px #b5831f22}
+  .search svg{width:20px;height:20px;stroke:var(--mfg);fill:none;stroke-width:2}
+  .filters{display:flex;gap:8px;padding:0 24px 12px}
+  .fchip{font-size:13.5px;font-weight:600;padding:6px 14px;border-radius:999px;background:var(--muted);color:var(--mfg)}
+  .fchip.on{background:var(--ink);color:#fff}
+  .results{border-top:1px solid var(--border);max-height:none}
+  .res{display:flex;align-items:center;gap:14px;padding:12px 24px;border-bottom:1px solid #f1ebe2}
+  .res.cur{background:#fbf7f0}
+  .res .thumb{width:48px;height:48px}
+  .res .n{flex:1}
+  .res .n b{font-size:15.5px;font-weight:700}
+  .res .n b mark{background:#fbe7a8;color:inherit;padding:0 1px}
+  .res .n p{font-size:13px;color:var(--mfg)}
+  .res .pr{font-family:'DM Mono';font-size:15px;text-align:right;width:130px}
+  .res .pr small{display:block;font-family:'Noto Sans Thai';font-size:12px;color:var(--mfg)}
+  .pickbtn{height:40px;padding:0 18px;border-radius:8px;background:var(--ink);color:#fff;font-weight:700;font-size:14px;display:grid;place-items:center}
+  .pickbtn.dis{background:var(--muted);color:#b5a892}
+  .mfoot{padding:12px 24px 16px;font-size:13px;color:var(--mfg)}
+
+  /* ---------- โน้ตสำหรับคนเขียนโค้ด ---------- */
+  .dev{width:1440px;background:#fff;padding:30px 40px 50px;border-top:6px solid var(--ink)}
+  .dev h2{font-family:'Noto Serif Thai',serif;font-size:22px;font-weight:800;margin-bottom:16px}
+  .dgrid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+  .dbox{border:1px solid var(--border);border-radius:10px;padding:18px 22px}
+  .dbox h3{font-size:16px;font-weight:700;margin-bottom:10px;display:flex;gap:10px;align-items:center}
+  .dbox h3 .n{background:var(--red);color:#fff;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12.5px}
+  .dbox li{font-size:14px;line-height:1.75;margin-left:20px}
+  pre{background:#241b12;color:#efe6d8;font-family:'DM Mono';font-size:13px;line-height:1.6;padding:14px 18px;border-radius:8px;margin-top:8px;white-space:pre}
+  code{font-family:'DM Mono';font-size:13px;background:var(--muted);padding:1px 6px;border-radius:4px}
+</style>
+</head>
+<body>
+
+<div class="frame-title">ภาพที่ 1 · หน้าทำใบเสนอราคา
+  <small>ต่อจาก quotation-new.html: รายการเรียงลงมาแบบปกติ (ผ้าม่าน / ราง / อุปกรณ์ เป็นรายการของตัวเอง) · เปลี่ยน/ลบ/เพิ่มสินค้า · ใส่ราคาเองได้เฉพาะผ้าม่าน · เลขในวงกลมแดงตรงกับโน้ตท้ายหน้า</small>
+</div>
+
+<div class="app">
+  <aside>
+    <div class="brand"><div class="logo"></div><div><b>พีดีดีไซน์</b><small>ระบบหลังบ้านร้าน</small></div></div>
+    <nav>
+      <a>ภาพรวม</a><a>ใบประเมินราคา</a><a class="on">ใบเสนอราคา</a><a>ใบสัญญาซื้อขาย</a>
+      <a>ออกบิล / ใบเสร็จ</a><a>งานและสถานะงาน</a><a>ประวัติการสั่งซื้อ</a><a>ช่างและตารางงาน</a><a>Catalog</a><a>คำถาม-คำตอบ</a>
+    </nav>
+  </aside>
+
+  <div class="main">
+    <header>
+      <div><h1>ทำใบเสนอราคา</h1><p>จากใบประเมินราคา #39 · กรอกขนาดที่วัดได้จริงจากหน้างาน</p></div>
+      <div class="avatar">อม</div>
+    </header>
+
+    <div class="content">
+      <div class="card">
+        <div class="chead"><h2>ข้อมูลลูกค้า</h2></div>
+        <div class="info">
+          <div><small>ชื่อ-นามสกุล</small><p>คุณนภา รุ่งเรือง</p></div><div><small>ชื่อ LINE</small><p>Napa</p></div>
+          <div><small>โทรศัพท์</small><p>081-234-5678</p></div><div><small>เลขผู้เสียภาษี</small><p>-</p></div>
+          <div style="grid-column:span 4"><small>ที่อยู่</small><p>99/12 หมู่บ้านร่มเย็น ถ.ศรีนครินทร์ แขวงหนองบอน เขตประเวศ กรุงเทพฯ 10250</p></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chead"><h2>รายการสินค้าต่อ 1 ชุด <span class="setchip">ลูกค้ามี 2 ชุด แบบเดียวกัน</span></h2></div>
+
+        <!-- ===== รายการ 1: ผ้าม่าน · ระบบคำนวณ ===== -->
+        <div class="item">
+          <span class="callout">1</span>
+          <div class="ihead">
+            <div class="thumb" style="background:linear-gradient(135deg,#f4f1ea,#dcd6c8)"></div>
+            <div class="iname"><b><i>1</i>BK-102 ผ้าม่านกันแสงสีขาว</b><p>ผ้าม่าน · ฿500.00 / ตร.ม.</p></div>
+            <div class="iact">
+              <span class="ibtn"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>เปลี่ยนสินค้า</span>
+              <span class="ibtn del"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>ลบ</span>
+            </div>
+          </div>
+          <div class="fields">
+            <label><span>กว้าง (เมตร)</span><div class="inp focus">2.40</div></label>
+            <label><span>สูง (เมตร)</span><div class="inp">2.60</div></label>
+            <label><span>จำนวนหน้าต่าง</span><div class="inp">1</div></label>
+          </div>
+          <div class="method">
+            <span class="callout" style="right:-34px;top:2px">3</span>
+            <span class="ml">วิธีคิดราคา</span>
+            <span class="seg"><span class="on">ระบบคำนวณ</span><span>ใส่ราคาเอง</span></span>
+          </div>
+          <div class="calc"><span>2.4 × 2.6 ม. × 1 หน้าต่าง = 6.24 ตร.ม. × ฿500.00</span><b>฿3,120.00</b></div>
+        </div>
+
+        <!-- ===== รายการ 2: ราง · รางมาตรฐาน ===== -->
+        <div class="item">
+          <span class="callout">2</span>
+          <div class="ihead">
+            <div class="thumb none">ราง</div>
+            <div class="iname"><b><i>2</i>รางมาตรฐาน</b><p>ราง · ฿250.00 / เมตร</p></div>
+            <div class="iact">
+              <span class="ibtn del"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>ลบ</span>
+            </div>
+          </div>
+          <div class="rail">
+            <div class="rrow">
+              <span class="radio on"><i></i>รางมาตรฐาน · ฿250 / เมตร</span>
+              <span class="radio"><i></i>รางพิเศษ</span>
+            </div>
+          </div>
+          <div class="fields">
+            <label><span>กว้าง (เมตร)</span><div class="inp">2.40</div></label>
+            <label><span>จำนวนบาน</span><div class="inp">1</div></label>
+          </div>
+          <div class="calc"><span>2.4 ม. × 1 บาน × ฿250.00</span><b>฿600.00</b></div>
+        </div>
+
+        <!-- ===== รายการ 3: ผ้าม่าน (เปลี่ยนจากใบประเมิน) · ใส่ราคาเอง ===== -->
+        <div class="item manual">
+          <div class="ihead">
+            <div class="thumb" style="background:linear-gradient(135deg,#fbfbf8,#e9e6dc);"></div>
+            <div class="iname"><b><i>3</i>SH-201 ผ้าม่านโปร่งสีขาว<span class="tag chg">เปลี่ยนจาก BK-101</span></b><p>ผ้าม่าน · ฿350.00 / ตร.ม.</p></div>
+            <div class="iact">
+              <span class="ibtn"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>เปลี่ยนสินค้า</span>
+              <span class="ibtn del"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>ลบ</span>
+            </div>
+          </div>
+          <div class="fields">
+            <label><span>กว้าง (เมตร)</span><div class="inp">1.20</div></label>
+            <label><span>สูง (เมตร)</span><div class="inp">1.50</div></label>
+            <label><span>จำนวนหน้าต่าง</span><div class="inp">2</div></label>
+          </div>
+          <div class="method">
+            <span class="ml">วิธีคิดราคา</span>
+            <span class="seg"><span>ระบบคำนวณ</span><span class="on b">ใส่ราคาเอง</span></span>
+          </div>
+          <div class="manualbox">
+            <span class="callout" style="right:-34px;top:20px">4</span>
+            <label><span>ราคารวมของรายการนี้ (บาท)</span><div class="inp blue">1,500.00</div></label>
+            <p class="mnote">ระบบคิดได้ <s>฿1,260.00</s> (3.60 ตร.ม. × ฿350) · ใช้ราคาที่แอดมินใส่แทน<br>ราคาต่อหน่วยของสินค้าไม่เปลี่ยน</p>
+          </div>
+          <div class="calc blue"><span>ใส่ราคาเอง</span><b>฿1,500.00</b></div>
+        </div>
+
+        <!-- ===== รายการ 4: ราง · รางพิเศษ ===== -->
+        <div class="item">
+          <div class="ihead">
+            <div class="thumb" style="background:linear-gradient(135deg,#a67c52,#6e4a2c)"></div>
+            <div class="iname"><b><i>4</i>RL-05 รางไม้สักหัวบัว</b><p>ราง · ฿480.00 / เมตร</p></div>
+            <div class="iact">
+              <span class="ibtn del"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>ลบ</span>
+            </div>
+          </div>
+          <div class="rail">
+            <div class="rrow">
+              <span class="radio"><i></i>รางมาตรฐาน · ฿250 / เมตร</span>
+              <span class="radio on"><i></i>รางพิเศษ</span>
+              <span class="rpick">RL-05 รางไม้สักหัวบัว · ฿480 / เมตร <span class="ibtn">เปลี่ยนราง</span></span>
+            </div>
+          </div>
+          <div class="fields">
+            <label><span>กว้าง (เมตร)</span><div class="inp">1.20</div></label>
+            <label><span>จำนวนบาน</span><div class="inp">2</div></label>
+          </div>
+          <div class="calc"><span>1.2 ม. × 2 บาน × ฿480.00</span><b>฿1,152.00</b></div>
+        </div>
+
+        <!-- ===== รายการ 5: อุปกรณ์ (เพิ่มใหม่) · ระบบคิดอย่างเดียว ===== -->
+        <div class="item">
+          <span class="callout">5</span>
+          <div class="ihead">
+            <div class="thumb none">ไม่มีรูป</div>
+            <div class="iname"><b><i>5</i>TB-01 สายรวบม่านพู่ทอง<span class="tag new">เพิ่มใหม่</span></b><p>อุปกรณ์ · ฿120.00 / ชิ้น</p></div>
+            <div class="iact">
+              <span class="ibtn"><svg viewBox="0 0 24 24"><path d="M17 1l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 23l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3"/></svg>เปลี่ยนสินค้า</span>
+              <span class="ibtn del"><svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>ลบ</span>
+            </div>
+          </div>
+          <div class="fields"><label><span>จำนวน (ชิ้น)</span><div class="inp">2</div></label></div>
+          <div class="calc"><span>2 ชิ้น × ฿120.00</span><b>฿240.00</b></div>
+        </div>
+
+        <div class="addrow" style="position:relative"><span class="callout">6</span>＋ เพิ่มสินค้า</div>
+        <p class="legal">ราคาต่อหน่วยมาจากข้อมูลสินค้า · ใส่ราคาเองได้เฉพาะผ้าม่าน</p>
+      </div>
+
+      <div class="form2">
+        <div class="card"><div class="chead"><h2>ข้อมูลเอกสาร</h2></div>
+          <div class="doc"><div><small>ผู้จัดทำ</small><p>อัมพร มณีรัตน์</p></div>
+          <div><small>ชื่อโปรเจค / สถานที่ติดตั้ง (ไม่บังคับ)</small><div class="txt">เช่น บ้านคุณสมชาย ห้องนอน</div></div></div></div>
+        <div class="sum"><p class="eyebrow">ตรวจก่อนบันทึก</p><h2>สรุปยอดเงิน</h2>
+          <div class="sr"><span>รวมต่อ 1 ชุด</span><b>฿6,612.00</b></div>
+          <div class="sr"><span>จำนวนชุด</span><b>× 2</b></div>
+          <div class="sr"><span>ยอดรวมสินค้า</span><b>฿13,224.00</b></div>
+          <div class="sr"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><b>฿925.68</b></div>
+          <div class="tot"><span>รวมทั้งสิ้น</span><b>฿14,149.68</b></div>
+          <div class="sr"><span>มัดจำ 50% (ชำระก่อน)</span><b>฿7,074.84</b></div>
+          <div class="sr"><span>คงเหลือ (ชำระหลังติดตั้ง)</span><b>฿7,074.84</b></div>
+          <p class="warnm">มี 1 รายการที่ใส่ราคาเอง (รายการที่ 3)</p>
+          <div class="save">บันทึกและสร้างใบเสนอราคา</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ================= ภาพที่ 2: หน้าต่างค้นสินค้า ================= -->
+<div class="frame-title">ภาพที่ 2 · กด "เปลี่ยนสินค้า" หรือ "＋ เพิ่มสินค้า"
+  <small>หน้าต่างเดียวใช้ทั้งเพิ่มและเปลี่ยน · ค้นจากชื่อ (รหัสอยู่ในชื่อแล้ว) · กรองในหน้าเว็บ ไม่ต้องมี API ค้นหา</small>
+</div>
+<div class="dim">
+  <div class="modal" style="position:relative">
+    <span class="callout" style="right:-12px;top:-12px">7</span>
+    <div class="mhead">
+      <div><h3>เปลี่ยนสินค้า รายการที่ 3</h3><p>ตอนนี้: BK-101 ผ้าม่านกันแสงสีเทา · ขนาดที่กรอกไว้จะอยู่เหมือนเดิม</p></div>
+      <span class="x">✕</span>
+    </div>
+    <div class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>sh-2</span></div>
+    <div class="filters">
+      <span class="fchip on">ทั้งหมด</span><span class="fchip">ผ้าม่าน</span><span class="fchip">ราง</span><span class="fchip">อุปกรณ์</span>
+    </div>
+    <div class="results">
+      <div class="res">
+        <div class="thumb" style="background:linear-gradient(135deg,#fbfbf8,#e9e6dc)"></div>
+        <div class="n"><b><mark>SH-2</mark>01 ผ้าม่านโปร่งสีขาว</b><p>Sheer Collection</p></div>
+        <div class="pr">฿350.00<small>/ ตร.ม.</small></div>
+        <span class="pickbtn">เลือก</span>
+      </div>
+      <div class="res">
+        <div class="thumb" style="background:linear-gradient(135deg,#efe7d6,#d8c7a4)"></div>
+        <div class="n"><b><mark>SH-2</mark>02 ผ้าม่านโปร่งสีครีม</b><p>Sheer Collection</p></div>
+        <div class="pr">฿350.00<small>/ ตร.ม.</small></div>
+        <span class="pickbtn">เลือก</span>
+      </div>
+      <div class="res">
+        <div class="thumb none">ไม่มีรูป</div>
+        <div class="n"><b><mark>SH-2</mark>05 ผ้าม่านโปร่งลายใบไม้</b><p>Sheer Collection</p></div>
+        <div class="pr">฿420.00<small>/ ตร.ม.</small></div>
+        <span class="pickbtn">เลือก</span>
+      </div>
+    </div>
+    <p class="mfoot">พบ 3 รายการ</p>
+  </div>
+</div>
+
+<!-- ================= โน้ตสำหรับคนเขียนโค้ด ================= -->
+<div class="dev">
+  <h2>โน้ตสำหรับคนเขียนโค้ด</h2>
+  <div class="dgrid">
+    <div class="dbox"><h3><span class="n">1</span>การ์ดรายการ</h3><ul>
+      <li>รูปเล็ก (<code>product.image_url</code>) ไม่มีรูป = กล่องเทา "ไม่มีรูป"</li>
+      <li>ชื่อสินค้า (มีรหัสอยู่ในชื่อแล้ว) + ประเภท + ราคา / หน่วย</li>
+      <li>ป้าย "เปลี่ยนจาก ..." / "เพิ่มใหม่" ให้แอดมินเห็นว่าต่างจากใบประเมินตรงไหน (ไม่บังคับ ทำทีหลังได้)</li>
+      <li>เปลี่ยนสินค้า = เปิดหน้าต่างค้น (ภาพที่ 2) แล้วแทนที่สินค้า ขนาด/จำนวนเดิมยังอยู่</li>
+      <li>ทุกรายการเป็นการ์ดของตัวเอง เรียงลงมา (ผ้าม่าน ราง อุปกรณ์ เท่ากันหมด) ตรงกับแถวใน <code>quotation_item</code></li>
+    </ul></div>
+
+    <div class="dbox"><h3><span class="n">2</span>รายการราง</h3><ul>
+      <li>เป็นรายการปกติ แต่การ์ดมีตัวเลือก รางมาตรฐาน / รางพิเศษ</li>
+      <li>รางมาตรฐาน = <code>STANDARD_RAIL</code> / <code>RAIL_PRICE</code> ใน lib/pricing.ts · รางพิเศษ = สินค้าที่ติด tag "ราง" (<code>isRailProduct</code>)</li>
+      <li>ช่องกรอก: กว้าง (เมตร) + จำนวนบาน · ราคา = กว้าง × บาน × ราคาต่อเมตร</li>
+      <li>เลือก "รางพิเศษ" แต่ยังไม่เลือกรุ่น = กดบันทึกไม่ได้</li>
+      <li>⚠️ รางมาตรฐานไม่มีในตาราง product (<code>product_id = 0</code>) จึงบันทึกเป็นแถวใน quotation_item ไม่ได้ ต้องตัดสินใจก่อนเขียน API</li>
+    </ul></div>
+
+    <div class="dbox"><h3><span class="n">3</span>วิธีคิดราคา (ทีละรายการ)</h3><ul>
+      <li>ปุ่มสลับ "ระบบคำนวณ / ใส่ราคาเอง" ค่าเริ่มต้น = ระบบคำนวณ</li>
+      <li><b>มีเฉพาะผ้าม่าน</b> (<code>isAreaUnit</code>) · ราง และอุปกรณ์ ระบบคิดเองเสมอ ไม่มีปุ่มนี้</li>
+    </ul></div>
+
+    <div class="dbox"><h3><span class="n">4</span>ใส่ราคาเอง</h3><ul>
+      <li>แอดมินใส่ <b>ราคารวมของรายการ</b> ไม่ใช่ราคาต่อหน่วย</li>
+      <li>โชว์ราคาที่ระบบคิดได้ (ขีดฆ่า) ไว้เทียบ · การ์ดเปลี่ยนเป็นขอบสีน้ำเงิน</li>
+      <li>ต้องมากกว่า 0 · server ตรวจซ้ำ · เก็บใน <code>quotation.details.manual_totals</code> (ดู notes-admin-quotation.md ข้อ 6)</li>
+    </ul></div>
+
+    <div class="dbox"><h3><span class="n">5</span>อุปกรณ์</h3><ul>
+      <li>สายรวบ มอเตอร์ ฯลฯ เพิ่ม/ลบได้อิสระ · กรอกแค่จำนวน · ไม่มีปุ่มใส่ราคาเอง</li>
+    </ul></div>
+
+    <div class="dbox"><h3><span class="n">6–7</span>เพิ่ม / ค้นสินค้า</h3><ul>
+      <li>page.tsx ดึงสินค้าทั้งหมด (100 ตัว) ส่งเข้าฟอร์มครั้งเดียว ฟอร์มกรองเองตอนพิมพ์</li>
+      <li>ค้นจาก <code>name</code> ไม่สนตัวพิมพ์เล็ก-ใหญ่ ("sh-2" เจอ "SH-201")</li>
+      <li>ปุ่มกรอง ทั้งหมด / ผ้าม่าน / ราง / อุปกรณ์</li>
+    </ul></div>
+  </div>
+
+  <div class="dbox" style="margin-top:22px"><h3>หน้าตา state ในฟอร์ม (แนะนำ)</h3>
+<pre>type Line = {
+  key: number;                 // id ชั่วคราวไว้ใช้เป็น React key (รายการใหม่ = เลขติดลบ)
+  product: Product;            // สินค้าที่เลือก (product_id, name, base_price, price_unit, image_url) · รางมาตรฐาน = STANDARD_RAIL
+  width: number | null;        // กว้าง (ม.)
+  height: number | null;       // สูง (ม.) เฉพาะผ้าม่าน
+  quantity: number;            // จำนวนหน้าต่าง / จำนวนบาน (ราง) / จำนวนชิ้น
+  manualTotal: number | null;  // เฉพาะผ้าม่าน: null = ระบบคำนวณ · มีค่า = ราคารวมที่แอดมินใส่เอง
+};</pre>
+  </div>
+</div>
+
+</body>
+</html>

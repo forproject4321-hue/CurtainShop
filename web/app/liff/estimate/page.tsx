@@ -3,19 +3,19 @@
 //   ขั้น 1 สรุปราคา: รายการจากตะกร้า ติ๊กเลือก -> "จัดทำใบประเมินราคา"
 //   ขั้น 2 ใบประเมินราคา: ดูแบบเอกสาร -> "ส่งใบประเมินราคา" ให้แอดมิน / กด "แก้ไข" แก้ข้อมูลผู้ซื้อบนเอกสาร
 //   ส่ง = POST /api/liff/estimates บันทึกลง price_estimate + price_estimate_item ข้อมูลลูกค้าที่แก้เก็บใน price_estimate.details.billing (ไม่แก้ข้อมูลของฉัน)
-//   ส่งสำเร็จ = ลบรายการที่ส่งออกจากตะกร้า (รายการที่ไม่ได้ติ๊กยังอยู่)
-// ยังไม่เสร็จ:
-//   - ปุ่มบันทึกรูป / Export PDF ยังไม่ทำงาน
+//   ส่งสำเร็จ = ลบรายการที่ส่งออกจากตะกร้า (รายการที่ไม่ได้ติ๊กยังอยู่) แล้วแสดงหน้าส่งสำเร็จ (SentScreen)
+// ไม่มีปุ่มบันทึกรูป / Export PDF เพราะใบประเมินราคาไม่ใช่เอกสารทางการ (ส่งออกเอกสารเป็นงานแอดมิน UC16)
 import { useState } from "react";
 import Link from "next/link";
-import { Check, CheckCircle2, ChevronLeft, Download, FileText, PencilLine, Send, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, ChevronLeft, PencilLine, Send, Trash2 } from "lucide-react";
 import { baht, thDate } from "@/components/admin/ui";
 import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { useCart, type CartItem } from "@/components/liff/CartProvider";
 import { Panel } from "@/components/liff/ui";
-import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerFrom, estimateBuyerMissing, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
-import { isAreaUnit, lineArea, lineTotal, missingSize } from "@/lib/pricing";
-import { r2, VAT_RATE } from "@/lib/documents";
+import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerErrors, estimateBuyerFrom, estimateBuyerProblem, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
+import { isAreaUnit, lineArea, lineTotal, missingSize, STANDARD_RAIL } from "@/lib/pricing";
+import { r2, splitVat } from "@/lib/documents";
+import { MAX_ROOMS } from "@/lib/room";
 
 // ============================================================
 // บล็อก 1: ชนิดข้อมูล
@@ -26,24 +26,56 @@ type Product = { product_id: number; name: string; base_price: number; price_uni
 // 1 บรรทัดในใบสรุปราคา = ของในตะกร้า + ชื่อ/ราคา/หน่วยจากแคตตาล็อก
 //   id = key ของรายการในตะกร้า (ใช้ติ๊กเลือก และลบออกจากตะกร้าหลังส่ง)
 //   room = ห้องที่ติดตั้ง (null = ไม่ระบุห้อง)
-type Item = { id: string; product_id: number; name: string; price_unit: string; width: number | null; height: number | null; quantity: number; unit_price: number; room: string | null };
+//   rail_id = รางพิเศษของผ้าม่านแถวนี้ (null = รางมาตรฐาน) ไว้ส่งให้ server
+//   rail_qty = จำนวนรางที่ลูกค้ากรอก (เฉพาะรางชุด) ไว้ส่งให้ server / null = คิดตามความกว้าง
+//   railOf = แถวนี้เป็นรางของผ้าม่านแถวไหน (id ของผ้าม่าน) / null = ไม่ใช่แถวราง
+type Item = {
+  id: string; product_id: number; name: string; price_unit: string; width: number | null; height: number | null; quantity: number; unit_price: number; room: string | null;
+  rail_id: number | null;
+  rail_qty: number | null;
+  railOf: string | null;
+};
 
 // ============================================================
 // บล็อก 2: รวมตะกร้ากับแคตตาล็อก + คิดยอด
 // ============================================================
 // ตะกร้าเก็บแค่ product_id กับขนาด/จำนวน (ไม่เก็บราคา) → เติมชื่อ ราคา หน่วย จากแคตตาล็อกล่าสุด
 // สินค้าที่ไม่มีในแคตตาล็อกแล้ว (ร้านปิดหรือลบ) ข้ามไป
+// ผ้าม่านที่มีขนาดครบ = เพิ่มแถวรางต่อท้าย 1 แถว (ขนาด/จำนวน/ห้องเดียวกับผ้าม่าน)
+//   ผ้าม่าน 2×1.5 ม. 1 บาน → [ผ้าม่าน, รางมาตรฐาน 2 ม. × 1 บาน]
+//   รางพิเศษที่ร้านปิดไปแล้ว → ใช้รางมาตรฐานแทน
 function joinCart(cart: CartItem[], products: Product[]): Item[] {
   const byId = new Map(products.map((p) => [p.product_id, p]));
-  return cart.flatMap((c) => {
+  const items: Item[] = [];
+  for (const c of cart) {
     const p = byId.get(c.product_id);
-    if (!p) return [];
-    return [{
+    if (!p) continue;
+    const curtain: Item = {
       id: c.key, product_id: c.product_id, name: p.name, price_unit: p.price_unit,
       width: c.width ?? null, height: c.height ?? null, quantity: c.quantity, unit_price: p.base_price,
-      room: c.room ?? null,
-    }];
-  });
+      room: c.room ?? null, rail_id: null, rail_qty: null, railOf: null,
+    };
+    items.push(curtain);
+
+    if (!isAreaUnit(p.price_unit) || missingSize(curtain, p.price_unit)) continue;
+    let rail: Product = STANDARD_RAIL;
+    const special = c.rail_id === undefined ? undefined : byId.get(c.rail_id);
+    if (special) {
+      rail = special;
+      curtain.rail_id = special.product_id;
+      curtain.rail_qty = c.rail_qty ?? null;
+    }
+    // จำนวนของแถวราง: รางชุดที่ลูกค้ากรอกจำนวนมา = ใช้จำนวนนั้น / อื่นๆ = จำนวนบานเดียวกับผ้าม่าน
+    let railQuantity = c.quantity;
+    if (curtain.rail_qty !== null) {
+      railQuantity = curtain.rail_qty;
+    }
+    items.push({
+      ...curtain, id: `${c.key}-rail`, product_id: rail.product_id, name: rail.name, price_unit: rail.price_unit,
+      height: null, quantity: railQuantity, unit_price: rail.base_price, rail_id: null, rail_qty: null, railOf: c.key,
+    });
+  }
+  return items;
 }
 
 // จัดกลุ่มรายการตามห้อง เรียงตามห้องที่ใส่ก่อน / "ไม่ระบุห้อง" ไว้ท้ายสุด
@@ -57,18 +89,13 @@ function groupByRoom(list: Item[]): { room: string | null; items: Item[] }[] {
 }
 
 // ยอดรวม: คิดเหมือน server (priceItems ใน lib/quotation.ts) ตัวเลขจะได้ตรงกัน
-//   ทุกห้องใช้รายการเดียวกัน → ยอดต่อ 1 ห้อง × จำนวนห้อง แล้วค่อยบวก VAT
+//   ทุกห้องใช้รายการเดียวกัน → ยอดต่อ 1 ห้อง × จำนวนห้อง (ราคาร้านรวม VAT แล้ว ไม่บวกเพิ่ม แค่แยกออกมาโชว์)
 function sumUp(list: Item[], rooms: number) {
   const roomSubTotal = r2(list.reduce((s, i) => s + lineTotal(i, i.price_unit), 0));
-  const subTotal = r2(roomSubTotal * rooms);
-  const vat = r2(subTotal * VAT_RATE);
-  return { rooms, roomSubTotal, subTotal, vat, total: r2(subTotal + vat) };
+  const total = r2(roomSubTotal * rooms);
+  const { beforeVat, vat } = splitVat(total);
+  return { rooms, roomSubTotal, beforeVat, vat, total };
 }
-
-const MAX_ROOMS = 99; // กันค่าผิดปกติ (server ตรวจค่าเดียวกัน)
-
-// ปุ่มรองให้เหมือนปุ่มเอกสารอื่น (components/liff/DocButton.tsx)
-const SECONDARY = "w-full flex items-center justify-center gap-2 bg-card border-2 border-primary/60 text-primary shadow-sm rounded-xl py-2.5 text-base font-semibold active:bg-primary/10";
 
 export default function LiffEstimate() {
   // ============================================================
@@ -83,10 +110,11 @@ export default function LiffEstimate() {
   const [edited, setEdited] = useState<EstimateBuyer | null>(null);
   const [step, setStep] = useState<"summary" | "document">("summary");
   const [editing, setEditing] = useState(false);
+  // กด "เสร็จ" ไปแล้วแต่ข้อมูลยังไม่ครบ = แสดงข้อความว่าขาดอะไร (ก่อนกดไม่ต้องเตือน ลูกค้ายังกรอกอยู่)
+  const [triedDone, setTriedDone] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-  const [sentId, setSentId] = useState<number | null>(null); // ส่งแล้ว = estimate_id
-  const [sentItems, setSentItems] = useState<Item[] | null>(null); // รายการที่ส่งไป (ตะกร้าถูกลบแล้ว แต่ใบที่ส่งยังต้องโชว์)
+  const [sentId, setSentId] = useState<number | null>(null); // ส่งแล้ว = estimate_id (มีค่า = แสดงหน้าส่งสำเร็จ)
   // จำนวนห้อง เก็บเป็นข้อความ เพราะระหว่างพิมพ์ช่องอาจว่าง
   const [roomText, setRoomText] = useState("1");
 
@@ -98,16 +126,18 @@ export default function LiffEstimate() {
   if (!cart.loaded || !catalog.data || !billing) return <Panel className="text-center text-muted-foreground">กำลังโหลด...</Panel>;
 
   const items = joinCart(cart.items, catalog.data.products);
-  const hiddenCount = cart.items.length - items.length; // ของในตะกร้าที่ไม่มีในแคตตาล็อกแล้ว
+  const curtainRows = items.filter((i) => i.railOf === null); // แถวที่มาจากตะกร้า (ไม่นับแถวราง)
+  const hiddenCount = cart.items.length - curtainRows.length; // ของในตะกร้าที่ไม่มีในแคตตาล็อกแล้ว
   // รายการที่ไม่มีขนาด (เช่น ใส่ตะกร้าไว้ก่อนหน่วยเมตรต้องกรอกกว้าง) ไม่นับรวม ต้องกรอกขนาดใหม่ก่อน
-  const selected = items.filter((i) => !unpicked.has(i.id) && !missingSize(i, i.price_unit));
-  const docItems = sentItems ?? selected; // ขั้น 2: ส่งแล้วโชว์ของที่ส่ง / ยังไม่ส่งโชว์ของที่ติ๊ก
+  //   แถวราง ติ๊ก/ไม่ติ๊กตามผ้าม่านของมัน (i.railOf)
+  const selected = items.filter((i) => !unpicked.has(i.railOf ?? i.id) && !missingSize(i, i.price_unit));
+  const selectedCurtains = selected.filter((i) => i.railOf === null); // ส่งแค่แถวผ้า server สร้างแถวรางเอง
   // จำนวนห้อง: ค่าไม่ถูกต้อง = คิดยอดเป็น 1 ห้องไว้ก่อน แต่กดต่อไม่ได้จนกว่าจะแก้
   const rooms = Number(roomText);
   const roomError = Number.isInteger(rooms) && rooms >= 1 && rooms <= MAX_ROOMS ? "" : `จำนวนห้องต้องเป็นเลข 1–${MAX_ROOMS}`;
   const roomsForPrice = roomError ? 1 : rooms;
   const summaryTotals = sumUp(selected, roomsForPrice);
-  const docTotals = sumUp(docItems, roomsForPrice);
+  const docTotals = sumUp(selected, roomsForPrice);
 
   const toggle = (id: string) => setUnpicked((s) => {
     const next = new Set(s);
@@ -115,9 +145,34 @@ export default function LiffEstimate() {
     return next;
   });
 
-  // ช่องที่ต้องกรอก (ยังไม่ครบ = ส่งไม่ได้ บอกว่าขาดอะไร)
-  const missing = estimateBuyerMissing(billing);
+  // ข้อมูลลูกค้ายังไม่ครบ หรือรูปแบบผิด = ส่งไม่ได้ บอกว่าผิดตรงไหน (ครบและถูก = null)
+  //   เช่น "กรุณากรอก เลขผู้เสียภาษี" · "เลขผู้เสียภาษีต้องเป็นตัวเลข 13 หลัก"
+  const problem = estimateBuyerProblem(billing);
   const buyer = cleanEstimateBuyer(billing); // แสดงบนเอกสาร + ส่งไปบันทึก (price_estimate.details.billing)
+
+  // ปุ่ม แก้ไข / เสร็จ: กด "เสร็จ" ตอนข้อมูลยังมีปัญหา = ยังอยู่ในโหมดแก้ไข และขึ้นข้อความว่าผิดตรงไหน
+  //   เช่น ติ๊กขอใบกำกับภาษีแต่ไม่กรอกเลข → ออกจากโหมดแก้ไขไม่ได้
+  //   (server เช็กซ้ำด้วยกฎเดียวกัน: parseEstimateBuyer ใน lib/buyer.ts)
+  function changeEditing(next: boolean) {
+    if (!next && problem) {
+      setTriedDone(true);
+    } else {
+      setTriedDone(false);
+      setEditing(next);
+    }
+  }
+
+  // ตัวแดงใต้ช่องที่ผิด: ขึ้นหลังกด "เสร็จ" ครั้งแรก (ระหว่างกรอกครั้งแรกไม่เตือน ไม่น่ารำคาญ)
+  //   จากนั้นอัปเดตตามที่ลูกค้าพิมพ์ แก้ถูกเมื่อไหร่ตัวแดงของช่องนั้นหายเอง
+  //   เช่น { phone: "เบอร์มือถือต้องเป็นตัวเลข 9-10 หลัก ขึ้นต้นด้วย 0" } · ยังไม่กด "เสร็จ" = {}
+  let formErrors: Record<string, string> = {};
+  if (editing && triedDone) {
+    formErrors = estimateBuyerErrors(billing);
+  }
+
+  // ปุ่ม "เสร็จ" จางและกดไม่ได้ ระหว่างที่ยังมีช่องขึ้นแดง
+  //   กดครั้งแรกได้เสมอ (ยังไม่เคยกด = ลูกค้ายังไม่เห็นว่าผิดช่องไหน) กดแล้วผิด → จางจนกว่าจะแก้ครบ
+  const doneDisabled = triedDone && Boolean(problem);
 
   // ============================================================
   // บล็อก 4: ส่งใบประเมินราคา
@@ -129,22 +184,20 @@ export default function LiffEstimate() {
       const res = await api<{ estimate: { estimate_id: number } }>("/api/liff/estimates", {
         method: "POST",
         body: JSON.stringify({
-          items: selected.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity, room_name: i.room })),
-          room_count: rooms,
+          items: selectedCurtains.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity, room_name: i.room, rail_id: i.rail_id, rail_qty: i.rail_qty })),
+          set_count: rooms,
           billing: buyer,
         }),
       });
-      setSentItems(selected);                       // เก็บไว้โชว์บนใบที่ส่งแล้ว
-      cart.removeMany(selected.map((i) => i.id));   // เอาออกจากตะกร้า
+      cart.removeMany(selectedCurtains.map((i) => i.id));   // เอาออกจากตะกร้า
       setSentId(res.estimate.estimate_id);
     } catch (e) { setMsg((e as Error).message); }
     setBusy(false);
   }
 
-  // ย้อนกลับจากใบที่ส่งแล้ว = เริ่มใบใหม่จากของที่เหลือในตะกร้า
-  function backToSummary() {
-    setStep("summary");
-    if (sentId) { setSentId(null); setSentItems(null); }
+  // ส่งสำเร็จ = แทนทั้งหน้าด้วยหน้ายืนยัน ให้ลูกค้าเลือกเองว่าจะไปไหนต่อ (ไม่เด้งไปหน้าอื่นเอง)
+  if (sentId) {
+    return <SentScreen estimateId={sentId} />;
   }
 
   // ============================================================
@@ -171,9 +224,9 @@ export default function LiffEstimate() {
             <Panel className="space-y-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-lg font-bold">ข้อมูลลูกค้า</p>
-                <EditToggle editing={editing} onChange={setEditing} />
+                <EditToggle editing={editing} onChange={changeEditing} doneDisabled={doneDisabled} />
               </div>
-              {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} /> : <BuyerGrid buyer={buyer} />}
+              {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} errors={formErrors} /> : <BuyerGrid buyer={buyer} />}
               <ItemTable items={items} unpicked={unpicked} onToggle={toggle} onRemove={cart.remove} />
               <Totals {...summaryTotals} roomInput={<RoomStepper value={roomText} onChange={setRoomText} error={roomError} />} roomError={roomError} />
               <Remarks />
@@ -194,8 +247,8 @@ export default function LiffEstimate() {
   return (
     <>
       <Header title="ใบประเมินราคา"
-        back={<button onClick={backToSummary} aria-label="ย้อนกลับ" className="-ml-2 p-2 text-muted-foreground"><ChevronLeft size={26} /></button>}
-        action={sentId ? null : <EditToggle editing={editing} onChange={setEditing} />} />
+        back={<button onClick={() => setStep("summary")} aria-label="ย้อนกลับ" className="-ml-2 p-2 text-muted-foreground"><ChevronLeft size={26} /></button>}
+        action={<EditToggle editing={editing} onChange={changeEditing} doneDisabled={doneDisabled} />} />
 
       <div className="bg-card border border-border rounded-2xl overflow-hidden shadow-sm">
         {/* หัวเอกสาร */}
@@ -205,46 +258,63 @@ export default function LiffEstimate() {
             <p className="text-xl font-bold font-serif mt-1">ร้านผ้าม่าน</p>
           </div>
           <div className="text-right text-xs text-amber-100/90 space-y-0.5">
-            <p className="font-mono text-sm text-white">{sentId ? `#${sentId}` : "ยังไม่ส่ง"}</p>
+            <p className="font-mono text-sm text-white">ยังไม่ส่ง</p>
             <p>วันที่ {thDate(new Date().toISOString())}</p>
           </div>
         </div>
 
         <div className="p-4 space-y-4">
-          {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} /> : <BuyerGrid buyer={buyer} />}
-          <ItemTable items={docItems} />
+          {editing ? <EstimateBuyerForm value={billing} onChange={setEdited} errors={formErrors} /> : <BuyerGrid buyer={buyer} />}
+          <ItemTable items={selected} />
           <Totals {...docTotals} />
           <Remarks />
         </div>
       </div>
 
       {msg && <Panel className="text-red-700 text-base">{msg}</Panel>}
-      {!sentId && !editing && missing && (
+      {!editing && problem && (
         <button type="button" onClick={() => setEditing(true)}
           className="w-full text-left bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 text-base text-amber-900">
-          กรุณากรอก{missing} ก่อนส่ง <span className="font-semibold underline">กดเพื่อแก้ไข</span>
+          {problem} <span className="font-semibold underline">กดเพื่อแก้ไข</span>
         </button>
       )}
       {/* ส่งได้เมื่อแก้ไขเสร็จ และกรอกช่องที่ต้องกรอกครบ */}
-      {sentId ? (
-        <Panel className="flex items-center gap-3 border-2 border-emerald-200 bg-emerald-50">
-          <CheckCircle2 size={32} className="text-emerald-600 shrink-0" />
-          <div>
-            <p className="text-lg font-semibold text-emerald-800">ส่งใบประเมินราคาแล้ว</p>
-            <p className="text-sm text-emerald-900">ร้านจะติดต่อกลับเพื่อนัดวัดหน้างาน แล้วส่งใบเสนอราคาทาง LINE</p>
-          </div>
-        </Panel>
-      ) : !editing && (
-        <button type="button" onClick={send} disabled={busy || Boolean(missing) || !selected.length}
+      {!editing && (
+        <button type="button" onClick={send} disabled={busy || Boolean(problem) || !selected.length}
           className="w-full flex items-center justify-center gap-2 bg-emerald-600 text-white rounded-xl py-4 text-lg font-semibold active:bg-emerald-700 disabled:opacity-50">
           <Send size={20} /> {busy ? "กำลังส่ง..." : "ส่งใบประเมินราคา"}
         </button>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        <button type="button" className={SECONDARY}><Download size={18} /> บันทึกรูป</button>
-        <button type="button" className={SECONDARY}><FileText size={18} /> Export PDF</button>
-      </div>
     </>
+  );
+}
+
+// หน้าส่งสำเร็จ: บอกว่าส่งแล้ว + เลขที่ไว้อ้างอิงตอนทักร้าน + บอกว่าต้องรออะไรต่อ + ปุ่มไปต่อ
+//   เช่น estimateId = 123 → "เลขที่ #123"
+function SentScreen({ estimateId }: { estimateId: number }) {
+  return (
+    <Panel className="space-y-6 py-8 text-center">
+      <div className="space-y-2">
+        <CheckCircle2 size={64} className="mx-auto text-emerald-600" aria-hidden="true" />
+        <h1 className="text-2xl font-bold">ส่งใบประเมินราคาแล้ว</h1>
+        <p className="text-base text-muted-foreground">เลขที่ #{estimateId}</p>
+      </div>
+
+      {/* ตัดบรรทัดเอง (block) เพราะภาษาไทยไม่มีเว้นวรรค เบราว์เซอร์อาจตัดกลางคำ */}
+      <p className="text-base text-muted-foreground">
+        <span className="block">ร้านจะติดต่อกลับทาง LINE</span>
+        <span className="block">เพื่อนัดวันเข้าไปที่สถานที่จริง</span>
+      </p>
+
+      <div className="space-y-3">
+        <Link href="/liff/catalog" className="block w-full rounded-xl bg-primary py-4 text-lg font-semibold text-primary-foreground">
+          เลือกสินค้าต่อ
+        </Link>
+        <Link href="/liff" className="block w-full rounded-xl border-2 border-primary/60 py-3 text-base font-semibold text-primary">
+          กลับหน้าหลัก
+        </Link>
+      </div>
+    </Panel>
   );
 }
 
@@ -259,10 +329,11 @@ function Header({ title, back, action }: { title: string; back: React.ReactNode;
 }
 
 // ปุ่มแก้ไข / เสร็จ ของข้อมูลลูกค้า (ใช้ทั้งขั้นสรุปราคาและใบประเมินราคา)
-function EditToggle({ editing, onChange }: { editing: boolean; onChange: (editing: boolean) => void }) {
+// doneDisabled = ปุ่ม "เสร็จ" จางและกดไม่ได้ (ยังมีช่องขึ้นแดงอยู่)
+function EditToggle({ editing, onChange, doneDisabled }: { editing: boolean; onChange: (editing: boolean) => void; doneDisabled: boolean }) {
   return editing ? (
-    <button type="button" onClick={() => onChange(false)}
-      className="flex items-center gap-1.5 bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-sm font-semibold">
+    <button type="button" onClick={() => onChange(false)} disabled={doneDisabled}
+      className="flex items-center gap-1.5 bg-primary text-primary-foreground rounded-lg px-3 py-1.5 text-sm font-semibold disabled:opacity-40">
       <Check size={16} /> เสร็จ
     </button>
   ) : (
@@ -305,12 +376,13 @@ function ItemRow({ i, unpicked, onToggle, onRemove }: {
 }) {
   const size = lineArea(i, i.price_unit); // ตร.ม.รวม / เมตรรวม / null = นับชิ้น
   const noSize = missingSize(i, i.price_unit); // ไม่มีขนาด = ไม่นับรวม ติ๊กไม่ได้ ต้องไปกรอกขนาดใหม่
-  const off = noSize || (unpicked?.has(i.id) ?? false);
+  const isRail = i.railOf !== null; // แถวราง: ไม่มีช่องติ๊ก/ปุ่มลบของตัวเอง ติ๊กตามผ้าม่าน
+  const off = noSize || (unpicked?.has(i.railOf ?? i.id) ?? false);
   // จำนวนที่คิดเงิน + หน่วย แบบคอลัมน์ "จำนวน / หน่วย / ราคาต่อหน่วย" ของ FlowAccount
   const qty = `${size === null ? i.quantity : size.toFixed(2)} ${i.price_unit}`;
   return (
-    <label className={`flex items-start gap-2 py-3 border-b border-border ${off ? "opacity-50" : ""}`}>
-      {onToggle && (
+    <label className={`flex items-start gap-2 py-3 border-b border-border ${off ? "opacity-50" : ""} ${isRail && onToggle ? "pl-6" : ""}`}>
+      {onToggle && !isRail && (
         <input type="checkbox" checked={!off} disabled={noSize} onChange={() => onToggle(i.id)} className="mt-1.5 w-4 h-4 accent-[var(--primary)] shrink-0" />
       )}
       <span className="flex-1 min-w-0 space-y-0.5">
@@ -338,7 +410,7 @@ function ItemRow({ i, unpicked, onToggle, onRemove }: {
         </span>
       </span>
       {/* ปุ่มลบ: เอาออกจากตะกร้าเลย / preventDefault กันกดแล้วไปติ๊กช่องเลือกของแถวนี้ (ปุ่มอยู่ใน label) */}
-      {onRemove && (
+      {onRemove && !isRail && (
         <button type="button" aria-label={`ลบ ${i.name}`}
           onClick={(e) => { e.preventDefault(); if (confirm(`ลบ "${i.name}" ออกจากใบสรุปราคา?`)) onRemove(i.id); }}
           className="-mr-1 shrink-0 rounded-lg p-1.5 text-stone-400 active:text-red-600">
@@ -366,10 +438,10 @@ function RoomStepper({ value, onChange, error }: { value: string; onChange: (v: 
   );
 }
 
-// ยอดรวม: ราคาต่อห้อง → ติดเหมือนกันกี่ห้อง → ยอดรวมสินค้า / VAT / รวมทั้งสิ้น
+// ยอดรวม: ราคาต่อห้อง → ติดเหมือนกันกี่ห้อง → มูลค่าก่อน VAT / VAT / รวมทั้งสิ้น
 //   ส่ง roomInput = แก้จำนวนห้องได้ (ขั้นสรุปราคา) / ไม่ส่ง = แสดงอย่างเดียว (ใบประเมินราคา โชว์เฉพาะเมื่อมากกว่า 1 ห้อง)
-function Totals({ rooms, roomSubTotal, subTotal, vat, total, roomInput, roomError }: {
-  rooms: number; roomSubTotal: number; subTotal: number; vat: number; total: number;
+function Totals({ rooms, roomSubTotal, beforeVat, vat, total, roomInput, roomError }: {
+  rooms: number; roomSubTotal: number; beforeVat: number; vat: number; total: number;
   roomInput?: React.ReactNode; roomError?: string;
 }) {
   const showRooms = Boolean(roomInput) || rooms > 1;
@@ -389,10 +461,10 @@ function Totals({ rooms, roomSubTotal, subTotal, vat, total, roomInput, roomErro
           {roomError && <p className="text-sm text-red-600" role="alert">{roomError}</p>}
         </div>
       )}
-      <div className="flex justify-between text-muted-foreground"><span>ยอดรวมสินค้า</span><span className="font-mono">{baht(subTotal)}</span></div>
+      <div className="flex justify-between text-muted-foreground"><span>มูลค่าสินค้า (ก่อน VAT 7%)</span><span className="font-mono">{baht(beforeVat)}</span></div>
       <div className="flex justify-between text-muted-foreground"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><span className="font-mono">{baht(vat)}</span></div>
       <div className="flex justify-between items-baseline border-t-2 border-foreground/80 pt-2">
-        <span className="text-lg font-bold">รวมทั้งสิ้น / Total</span>
+        <span className="text-lg font-bold">รวมทั้งสิ้น (รวม VAT)</span>
         <span className="text-2xl font-bold font-mono text-primary">{baht(total)}</span>
       </div>
     </div>
