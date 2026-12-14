@@ -1,0 +1,1636 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>รายงานผลการทดสอบระบบ</title>
+  <style>
+    :root { --ink: #1f2937; --muted: #6b7280; --line: #e5e7eb; --navy: #1e293b; --blue: #2563eb; --green: #15803d; --red: #b91c1c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Sarabun", "Noto Sans Thai", "Segoe UI", Tahoma, sans-serif; color: var(--ink); background: #f8fafc; font-size: 14px; line-height: 1.55; }
+    header { background: linear-gradient(135deg, #1e293b, #334155); color: #fff; padding: 28px 40px 56px; }
+    header h1 { margin: 0; font-size: 28px; }
+    header p { margin: 4px 0 0; color: #cbd5e1; font-size: 13px; }
+    main { max-width: 1400px; margin: -36px auto 40px; padding: 0 24px; }
+    .cards { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 14px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+    .card .value { font-size: 26px; font-weight: 700; }
+    .card .label { color: var(--muted); font-size: 12px; }
+    .card .value.green { color: var(--green); }
+    .card .value.red { color: var(--red); }
+    h2 { font-size: 18px; margin: 32px 0 10px; }
+    h2.section { border-left: 4px solid var(--blue); padding-left: 10px; }
+    .box { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 20px; }
+    .box ul { margin: 6px 0; padding-left: 20px; }
+    .note { background: #eff6ff; border-left: 4px solid var(--blue); padding: 10px 14px; border-radius: 6px; margin: 10px 0; }
+    .note.warn { background: #fefce8; border-left-color: #ca8a04; }
+    code { background: #f1f5f9; padding: 1px 6px; border-radius: 4px; font-size: 12px; }
+    .table-wrap { overflow-x: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+    table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+    th { background: #e8eef7; text-align: left; padding: 8px; white-space: nowrap; position: sticky; top: 0; }
+    td { border-top: 1px solid var(--line); padding: 8px; vertical-align: top; }
+    td.num, td.center { text-align: center; }
+    .tc-id { background: #e0e7ff; color: #3730a3; padding: 2px 6px; border-radius: 4px; font-family: Consolas, monospace; white-space: nowrap; }
+    .file { color: var(--muted); font-size: 11px; margin-top: 4px; }
+    .ref-warn { background: #fef9c3; padding: 2px 6px; border-radius: 4px; display: inline-block; }
+    .badge { padding: 3px 10px; border-radius: 999px; font-weight: 600; white-space: nowrap; }
+    .badge.pass { background: #dcfce7; color: var(--green); }
+    .badge.fail { background: #fee2e2; color: var(--red); }
+    .actual-fail { color: var(--red); font-family: Consolas, monospace; font-size: 11.5px; }
+    .summary div { margin: 4px 0; }
+    @media print { header { -webkit-print-color-adjust: exact; print-color-adjust: exact; } .table-wrap { overflow: visible; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>การทดสอบระบบ</h1>
+    <p>รายงานผลการทดสอบระบบ CurtainShop · รันเมื่อ 15 ธันวาคม 2569 เวลา 00:29</p>
+  </header>
+  <main>
+    <div class="cards">
+      <div class="card"><div class="value">115</div><div class="label">Automated Test Cases ทั้งหมด</div></div>
+      <div class="card"><div class="value green">114</div><div class="label">ผ่าน (Passed)</div></div>
+      <div class="card"><div class="value red">1</div><div class="label">ไม่ผ่าน (Failed / Error)</div></div>
+      <div class="card"><div class="value">99.13%</div><div class="label">อัตราการผ่านอัตโนมัติ</div></div>
+    </div>
+
+    <h2>ขอบเขตและวิธีทดสอบ</h2>
+    <div class="box">
+      <p>ทดสอบแบบ Unit / API Testing ครอบคลุม Authentication, Authorization, Validation, Error Handling, Pricing,
+      การออกใบเสนอราคา และการเชื่อมต่อ FlowAccount · ไม่ต่อฐานข้อมูลจริงและไม่ยิง FlowAccount จริง
+      (จำลองด้วย <code>jest.fn()</code>) แต่ใช้โค้ดคิดราคา, bcrypt และ JWT ตัวจริง</p>
+      <p><b>เครื่องมือ:</b> Jest (next/jest), TypeScript, Node.js v24.13.0</p>
+      <p><b>คำสั่งที่ใช้:</b> <code>npm run test:report</code></p>
+      <div class="note">ผลจากการรัน: Jest รัน 123 เทส (นับค่าที่ลองซ้ำในเทสเคสเดียวกันแยกกัน) ใน 2.9 วินาที —
+      ผ่าน 122, ไม่ผ่าน 1 · รวมเป็น 115 เทสเคส</div>
+      <div class="note warn">มี 24 เทสเคสที่ยังไม่ได้เทียบเลข UC กับเล่ม (ช่อง Requirement Reference สีเหลือง) แก้ได้ที่ตัวแปรกลุ่มบนสุดของไฟล์เทสนั้น</div>
+    </div>
+
+    <h2>Coverage Overview</h2>
+    <div class="box">
+      <b>แยกตาม Use Case</b>
+      <ul>
+          <li><b>UC 11:</b> 12 เทสเคส</li>
+          <li><b>UC 12:</b> 38 เทสเคส</li>
+          <li><b>UC ?:</b> 24 เทสเคส</li>
+          <li><b>Additional Test (ไม่มี UC รองรับ):</b> 41 เทสเคส</li>
+      </ul>
+      <b>แยกตามหมวด</b>
+      <ul>
+          <li><b>Authentication:</b> 12 เทสเคส</li>
+          <li><b>Validation:</b> 24 เทสเคส</li>
+          <li><b>Error Handling:</b> 8 เทสเคส</li>
+          <li><b>Security:</b> 12 เทสเคส</li>
+          <li><b>Quotation:</b> 3 เทสเคส</li>
+          <li><b>Pricing:</b> 12 เทสเคส</li>
+          <li><b>Integration (FlowAccount):</b> 13 เทสเคส</li>
+          <li><b>Authorization:</b> 10 เทสเคส</li>
+          <li><b>Business Logic:</b> 4 เทสเคส</li>
+          <li><b>Pricing (VAT):</b> 3 เทสเคส</li>
+          <li><b>Estimate Management:</b> 2 เทสเคส</li>
+          <li><b>Pagination:</b> 11 เทสเคส</li>
+          <li><b>Performance:</b> 1 เทสเคส</li>
+      </ul>
+    </div>
+
+    <h2 class="section">Test Cases</h2>
+    <div class="note">เรียงกรณีทดสอบตาม Use Case ในเล่ม กรณีที่ไม่มี UC รองรับจัดไว้ในตาราง Additional Test ด้านล่าง</div>
+    
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ลำดับ</th><th>Test Case ID</th><th>Requirement Reference</th><th>Category</th>
+            <th>Scenario</th><th>Prerequisites</th><th>Test Data</th><th>Test Steps</th>
+            <th>Expected Results</th><th>Actual Results</th><th>ผล</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td class="num">1</td>
+        <td><span class="tc-id">TC-UC11-01</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Authentication</td>
+        <td>username + รหัสถูก → login สำเร็จ</td>
+        <td>ตาราง admin มี username &quot;admin&quot; (admin_id 2)</td>
+        <td>username=admin, password=correct-pass-123</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status และ body<br>3) ตรวจว่าสร้าง session</td>
+        <td>200 { ok: true } และสร้าง session ด้วย admin_id 2 หนึ่งครั้ง</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">2</td>
+        <td><span class="tc-id">TC-UC11-02</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Validation</td>
+        <td>username มีช่องว่างหัวท้าย → ตัดช่องว่างแล้ว login ได้</td>
+        <td>ตาราง admin มี username &quot;admin&quot;</td>
+        <td>username=&quot; admin &quot;, password=correct-pass-123</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status<br>3) ตรวจ username ที่ใช้ค้นฐานข้อมูล</td>
+        <td>200 และค้นฐานข้อมูลด้วย username &quot;admin&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">3</td>
+        <td><span class="tc-id">TC-UC11-03</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Validation</td>
+        <td>ไม่กรอกรหัสผ่าน → 400</td>
+        <td>-</td>
+        <td>username=admin (ไม่มี password)</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status และข้อความ</td>
+        <td>400 &quot;กรุณากรอกชื่อผู้ใช้และรหัสผ่าน&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">4</td>
+        <td><span class="tc-id">TC-UC11-04</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Validation</td>
+        <td>ไม่กรอก username → 400</td>
+        <td>-</td>
+        <td>password=correct-pass-123 (ไม่มี username)</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status</td>
+        <td>400</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">5</td>
+        <td><span class="tc-id">TC-UC11-05</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Validation</td>
+        <td>username เป็นช่องว่างล้วน → ถือว่าไม่กรอก → 400</td>
+        <td>-</td>
+        <td>username=&quot;   &quot;, password=correct-pass-123</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status</td>
+        <td>400</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">6</td>
+        <td><span class="tc-id">TC-UC11-06</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Error Handling</td>
+        <td>body ไม่ใช่ JSON (คนยิงมั่วด้วย Postman) → 400 ไม่ใช่ 500</td>
+        <td>-</td>
+        <td>body = &quot;abc&quot;</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status</td>
+        <td>400 (server ไม่พัง)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">7</td>
+        <td><span class="tc-id">TC-UC11-07</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Validation</td>
+        <td>ข้อมูลไม่ครบ → ไม่ค้นฐานข้อมูล และไม่สร้าง session</td>
+        <td>-</td>
+        <td>username=admin (ไม่มี password)</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจว่าไม่ค้นตาราง admin<br>3) ตรวจว่าไม่สร้าง session</td>
+        <td>ไม่ค้นฐานข้อมูล และไม่สร้าง session</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">8</td>
+        <td><span class="tc-id">TC-UC11-08</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Authentication</td>
+        <td>รหัสผิด → 401</td>
+        <td>ตาราง admin มี username &quot;admin&quot;</td>
+        <td>username=admin, password=wrong-pass</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status และข้อความ<br>3) ตรวจว่าไม่สร้าง session</td>
+        <td>401 &quot;ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง&quot; และไม่สร้าง session</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">9</td>
+        <td><span class="tc-id">TC-UC11-09</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Authentication</td>
+        <td>ไม่มี username นี้ในระบบ → 401</td>
+        <td>ตาราง admin ไม่มี username &quot;nobody&quot;</td>
+        <td>username=nobody, password=correct-pass-123</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status<br>3) ตรวจว่าไม่สร้าง session</td>
+        <td>401 และไม่สร้าง session</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">10</td>
+        <td><span class="tc-id">TC-UC11-10</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Security</td>
+        <td>username ผิด กับ รหัสผิด ได้ข้อความเหมือนกัน (กันคนเดาว่า username ไหนมีจริง)</td>
+        <td>ตาราง admin มี username &quot;admin&quot;</td>
+        <td>ครั้งที่ 1: username=nobody · ครั้งที่ 2: username=admin, password=wrong-pass</td>
+        <td>1) POST login ด้วย username ผิด<br>2) POST login ด้วยรหัสผิด<br>3) เทียบ body ทั้งสองครั้ง</td>
+        <td>body ของทั้งสองครั้งเหมือนกันทุกตัวอักษร</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">11</td>
+        <td><span class="tc-id">TC-UC11-11</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Authentication</td>
+        <td>รหัสถูกแต่ตัวพิมพ์ต่าง → 401 (รหัสแยกตัวพิมพ์เล็ก-ใหญ่)</td>
+        <td>ตาราง admin มี username &quot;admin&quot;</td>
+        <td>username=admin, password=CORRECT-PASS-123</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status</td>
+        <td>401</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">12</td>
+        <td><span class="tc-id">TC-UC11-12</span><div class="file">tests/admin-login.test.ts</div></td>
+        <td>UC 11</td>
+        <td>Authentication</td>
+        <td>รหัสมีช่องว่างเกินมา → 401 (รหัสไม่ตัดช่องว่าง)</td>
+        <td>ตาราง admin มี username &quot;admin&quot;</td>
+        <td>username=admin, password=&quot; correct-pass-123&quot;</td>
+        <td>1) POST /api/admin/login<br>2) ตรวจ status</td>
+        <td>401</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">13</td>
+        <td><span class="tc-id">TC-UC12-01</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Quotation</td>
+        <td>ข้อมูลครบ → สร้างใบเสนอราคาสำเร็จ</td>
+        <td>login อยู่ (admin_id 2) · ใบประเมิน 46 ยังไม่มีใบเสนอราคา · สินค้า 14, 94 มีใน DB</td>
+        <td>ผ้า 14 (1 × 1 ม. ห้องนอน) + ราง 94 (2 ม.)</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status และ body</td>
+        <td>201 { quotation: { quotation_id: 30 } }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">14</td>
+        <td><span class="tc-id">TC-UC12-02</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Pricing</td>
+        <td>ยอดที่บันทึกคิดจากราคาใน DB</td>
+        <td>เหมือน TC-UC12-01 · ผ้า ฿1,750/ตร.ม. · ราง ฿950/ม.</td>
+        <td>ผ้า 1 × 1 ม. + ราง 2 ม.</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจยอดที่สั่งบันทึก</td>
+        <td>รวม ฿3,650 · มัดจำ ฿1,825 · ผู้จัดทำ admin_id 2</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">15</td>
+        <td><span class="tc-id">TC-UC12-03</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Quotation</td>
+        <td>บันทึกรายการสินค้าพร้อมราคาต่อหน่วยจาก DB และชื่อห้อง</td>
+        <td>เหมือน TC-UC12-01</td>
+        <td>ผ้า 14 ห้องนอน + ราง 94 ไม่ระบุห้อง</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจแถว quotation_item ที่สั่งบันทึก</td>
+        <td>2 แถว: ผ้า ฿1,750 ห้องนอน · ราง ฿950 ไม่มีห้อง</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">16</td>
+        <td><span class="tc-id">TC-UC12-04</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Quotation</td>
+        <td>เก็บสำเนาข้อมูลลูกค้าพร้อม id รายชื่อใน FlowAccount</td>
+        <td>เหมือน TC-UC12-01 · รายชื่อลูกค้าใน FA = 123</td>
+        <td>ลูกค้า &quot;ทิง นอง&quot;, project_name &quot;บ้านคุณทิง&quot;</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ details ที่สั่งบันทึก</td>
+        <td>details.customer.name = &quot;ทิง นอง&quot;, fa_contact_id = 123, project_name = &quot;บ้านคุณทิง&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">17</td>
+        <td><span class="tc-id">TC-UC12-05</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>ส่งใบเสนอราคาเข้า FlowAccount แบบราคารวม VAT</td>
+        <td>เหมือน TC-UC12-01</td>
+        <td>ใบ 30 ยอด ฿3,650</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจคำขอที่ส่ง FA</td>
+        <td>POST /quotations 1 ครั้ง · isVatInclusive · grandTotal 3,650 · reference &quot;Q30&quot; · contactId 123 · รายละเอียด &quot;ห้องนอน: 1 ม. x 1 ม. x 1 หน้าต่าง&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">18</td>
+        <td><span class="tc-id">TC-UC12-06</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>FA รับแล้ว → เก็บเลขเอกสาร FA ลงใบเสนอราคา</td>
+        <td>เหมือน TC-UC12-01 · FA ตอบเลข QT202612140002</td>
+        <td>ใบ 30</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจคำสั่งอัปเดตใบ 30</td>
+        <td>บันทึก flowaccount_record_id 45054971 และ flowaccount_serial &quot;QT202612140002&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">19</td>
+        <td><span class="tc-id">TC-UC12-07</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Security</td>
+        <td>แนบราคามาเอง → ไม่สนใจ ใช้ราคาจาก DB</td>
+        <td>เหมือน TC-UC12-01</td>
+        <td>ทุกรายการแนบ unit_price: 1</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจยอดที่สั่งบันทึก</td>
+        <td>รวม ฿3,650 (ไม่ใช่ ฿2)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">20</td>
+        <td><span class="tc-id">TC-UC12-08</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Authorization</td>
+        <td>ไม่ได้ login → 401</td>
+        <td>ไม่ได้ login</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status<br>3) ตรวจว่าไม่บันทึก</td>
+        <td>401 และไม่บันทึก</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">21</td>
+        <td><span class="tc-id">TC-UC12-09</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ไม่มีรายการสินค้า → 400</td>
+        <td>login อยู่</td>
+        <td>estimate_id 46, items: []</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status และข้อความ<br>3) ตรวจว่าไม่บันทึก</td>
+        <td>400 &quot;ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ&quot; และไม่บันทึก</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">22</td>
+        <td><span class="tc-id">TC-UC12-10</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Error Handling</td>
+        <td>ไม่พบใบประเมิน → 404</td>
+        <td>login อยู่ · ไม่มีใบประเมิน 46</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status</td>
+        <td>404</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">23</td>
+        <td><span class="tc-id">TC-UC12-11</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Business Logic</td>
+        <td>ใบประเมินนี้มีใบเสนอราคาแล้ว → 409</td>
+        <td>login อยู่ · ใบประเมิน 46 มีใบเสนอราคา 29 แล้ว</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status<br>3) ตรวจว่าไม่บันทึก</td>
+        <td>409 และไม่บันทึกใบใหม่</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">24</td>
+        <td><span class="tc-id">TC-UC12-12</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ลูกค้ายังไม่มีชื่อ → 400</td>
+        <td>login อยู่ · ลูกค้าของใบ 46 ไม่มี full_name</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status</td>
+        <td>400</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">25</td>
+        <td><span class="tc-id">TC-UC12-13</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>สินค้าบางตัวไม่มีใน DB (ถูกลบไปแล้ว) → 400</td>
+        <td>login อยู่ · DB มีแค่สินค้า 14 (ไม่มี 94)</td>
+        <td>ผ้า 14 + ราง 94</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status และข้อความ</td>
+        <td>400 &quot;ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">26</td>
+        <td><span class="tc-id">TC-UC12-14</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ผ้าม่านไม่กรอกสูง → 400 ขอขนาดให้ครบ</td>
+        <td>login อยู่</td>
+        <td>ผ้า 14 กว้าง 1, สูง null</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status และข้อความ<br>3) ตรวจว่าไม่บันทึก</td>
+        <td>400 ข้อความมี &quot;กรุณากรอกขนาดให้ครบ&quot; และไม่บันทึก</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">27</td>
+        <td><span class="tc-id">TC-UC12-15</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>FA ตอบ error → 502 และลบใบที่เพิ่งบันทึกทิ้ง</td>
+        <td>login อยู่ · FA ตอบ 400</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status<br>3) ตรวจการลบใบ 30</td>
+        <td>502 · ลบใบ 30 · ไม่บันทึกเลขเอกสาร FA</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">28</td>
+        <td><span class="tc-id">TC-UC12-16</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>ขอ token ไม่ได้ / เน็ตหลุด → 502 และลบใบที่เพิ่งบันทึกทิ้ง</td>
+        <td>login อยู่ · เรียก FA แล้ว throw error</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status<br>3) ตรวจการลบใบ 30</td>
+        <td>502 และลบใบ 30</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">29</td>
+        <td><span class="tc-id">TC-UC12-17</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>สร้างรายชื่อลูกค้าใน FA ไม่ได้ → ยังออกใบได้ แค่ไม่ผูกรายชื่อ</td>
+        <td>login อยู่ · faContactId คืน null</td>
+        <td>ข้อมูลครบเหมือน TC-UC12-01</td>
+        <td>1) POST /api/admin/quotations<br>2) ตรวจ status<br>3) ตรวจ contactId ที่ส่ง FA</td>
+        <td>201 และไม่ส่ง contactId</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">30</td>
+        <td><span class="tc-id">TC-UC12-18</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>กดดูเอกสาร → พาไปหน้าเอกสาร FA</td>
+        <td>login อยู่ · FA ให้ลิงก์ https://share.flowaccount.com/abc</td>
+        <td>docType=quotations, id=45054971</td>
+        <td>1) GET /api/admin/flowaccount/quotations/45054971/link<br>2) ตรวจ status และปลายทาง</td>
+        <td>307 redirect ไป https://share.flowaccount.com/abc</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">31</td>
+        <td><span class="tc-id">TC-UC12-19</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Authorization</td>
+        <td>ไม่ได้ login → 401 และไม่ขอลิงก์จาก FA</td>
+        <td>ไม่ได้ login</td>
+        <td>docType=quotations, id=45054971</td>
+        <td>1) GET .../link<br>2) ตรวจ status<br>3) ตรวจว่าไม่เรียก FA</td>
+        <td>401 และไม่ขอลิงก์</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">32</td>
+        <td><span class="tc-id">TC-UC12-20</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ชนิดเอกสารไม่มีจริง → 404</td>
+        <td>login อยู่</td>
+        <td>docType=abc, id=1</td>
+        <td>1) GET /api/admin/flowaccount/abc/1/link<br>2) ตรวจ status</td>
+        <td>404</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">33</td>
+        <td><span class="tc-id">TC-UC12-21</span><div class="file">tests/admin-quotations.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>FA ไม่ให้ลิงก์ → 502</td>
+        <td>login อยู่ · shareLink คืน null</td>
+        <td>docType=quotations, id=45054971</td>
+        <td>1) GET .../link<br>2) ตรวจ status</td>
+        <td>502</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">34</td>
+        <td><span class="tc-id">TC-UC12-22</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Pricing (VAT)</td>
+        <td>แยก VAT จากยอดรวม VAT ลงตัว</td>
+        <td>ราคาร้านรวม VAT 7% แล้ว</td>
+        <td>฿10,700</td>
+        <td>1) splitVat(10700)</td>
+        <td>ก่อน VAT ฿10,000 + VAT ฿700</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">35</td>
+        <td><span class="tc-id">TC-UC12-23</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Pricing (VAT)</td>
+        <td>แยก VAT แล้วปัดเศษ บวกกลับได้ยอดเดิมพอดี</td>
+        <td>ราคาร้านรวม VAT 7% แล้ว</td>
+        <td>฿1,000</td>
+        <td>1) splitVat(1000)<br>2) บวก ก่อน VAT + VAT</td>
+        <td>ก่อน VAT ฿934.58 + VAT ฿65.42 = ฿1,000</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">36</td>
+        <td><span class="tc-id">TC-UC12-24</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Pricing (VAT)</td>
+        <td>ยอด 0 บาท</td>
+        <td>-</td>
+        <td>฿0</td>
+        <td>1) splitVat(0)</td>
+        <td>฿0 + ฿0</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">37</td>
+        <td><span class="tc-id">TC-UC12-25</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Pricing</td>
+        <td>คิดราคาทั้งใบ 1 ชุด (ยอดรวมไม่บวก VAT เพิ่ม)</td>
+        <td>ใบตัวอย่างเหมือนใบ QT202612140002 ใน FA (5 รายการ)</td>
+        <td>รีโมท 890 × 2 · รางโชว์ 1,800 × 2 · ผ้า 1 × 1 ม. 1,750 · ราง 950 × 2 ม. · ราง 950 × 1 ม. · 1 ชุด</td>
+        <td>1) priceItems(rows, 1 ชุด)<br>2) ตรวจยอดรวม / ก่อน VAT / VAT / มัดจำ</td>
+        <td>รวม ฿9,980 = ก่อน VAT ฿9,327.10 + VAT ฿652.90 · มัดจำ ฿4,990</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">38</td>
+        <td><span class="tc-id">TC-UC12-26</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Pricing</td>
+        <td>ติดเหมือนกันหลายชุด → ยอดต่อชุด × จำนวนชุด</td>
+        <td>ใบตัวอย่างเดียวกับ TC-UC12-25</td>
+        <td>3 ชุด</td>
+        <td>1) priceItems(rows, 3 ชุด)<br>2) ตรวจยอดต่อชุด / ยอดรวม / มัดจำ</td>
+        <td>ต่อชุด ฿9,980 × 3 = ฿29,940 · มัดจำ ฿14,970</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">39</td>
+        <td><span class="tc-id">TC-UC12-27</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>จำนวนเป็น 0 → error บอกชื่อสินค้า</td>
+        <td>-</td>
+        <td>&quot;ผ้าม่าน A&quot; จำนวน 0</td>
+        <td>1) priceItems()<br>2) ตรวจข้อความ error</td>
+        <td>error มีชื่อ &quot;ผ้าม่าน A&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">40</td>
+        <td><span class="tc-id">TC-UC12-28</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ผ้าม่านไม่กรอกสูง → error ขอขนาดให้ครบ</td>
+        <td>-</td>
+        <td>&quot;ผ้าม่าน A&quot; ตร.ม. กว้าง 2, สูง null</td>
+        <td>1) priceItems()<br>2) ตรวจข้อความ error</td>
+        <td>error มี &quot;กรุณากรอกขนาดให้ครบ&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">41</td>
+        <td><span class="tc-id">TC-UC12-29</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>ส่ง FA แบบราคารวม VAT ยอดตรงกับระบบ</td>
+        <td>ใบตัวอย่างเดียวกับ TC-UC12-25</td>
+        <td>1 ชุด, reference &quot;Q30&quot;</td>
+        <td>1) faQuotationBody()<br>2) ตรวจยอดและ reference</td>
+        <td>isVatInclusive true · subTotal = grandTotal = ฿9,980 · VAT ฿652.90 · reference &quot;Q30&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">42</td>
+        <td><span class="tc-id">TC-UC12-30</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>หมายเหตุ 3 ข้อตามใบของร้าน</td>
+        <td>ใบตัวอย่างเดียวกับ TC-UC12-25</td>
+        <td>1 ชุด</td>
+        <td>1) faQuotationBody()<br>2) ตรวจ remarks</td>
+        <td>1. รวม VAT 7% แล้ว · 2. ยืนราคา 30 วัน · 3. ส่งมอบ 90 วัน</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">43</td>
+        <td><span class="tc-id">TC-UC12-31</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>แบบเบสิก (ไม่ระบุห้อง 1 ชุด): ผ้ามีแค่ขนาด / ราง-อุปกรณ์ไม่มีรายละเอียด</td>
+        <td>ใบตัวอย่างเดียวกับ TC-UC12-25</td>
+        <td>1 ชุด ไม่ระบุห้อง</td>
+        <td>1) faQuotationBody()<br>2) ตรวจ description ของรีโมท / ผ้า / ราง</td>
+        <td>รีโมท &quot;&quot; · ผ้า &quot;1 ม. x 1 ม. x 1 หน้าต่าง&quot; · ราง &quot;&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">44</td>
+        <td><span class="tc-id">TC-UC12-32</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>แบบแยกห้อง: ชื่อห้องขึ้นหน้าสุด</td>
+        <td>-</td>
+        <td>ผ้า A 2 × 1.5 ม. ห้องนอน + ราง B 2 ม. ห้องนอน</td>
+        <td>1) faQuotationBody()<br>2) ตรวจ description</td>
+        <td>ผ้า &quot;ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง&quot; · ราง &quot;ห้องนอน&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">45</td>
+        <td><span class="tc-id">TC-UC12-33</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>แบบติดหลายชุด: ทุกรายการบอกจำนวนชุด และจำนวนคูณชุดแล้ว</td>
+        <td>-</td>
+        <td>ผ้า A 1 × 1 ม. ห้องน้ำ + ราง B 2 ม. · 7 ชุด</td>
+        <td>1) faQuotationBody()<br>2) ตรวจ description และ quantity</td>
+        <td>description ลงท้าย &quot;(ติดเหมือนกัน 7 ชุด)&quot; · ผ้า 7 ตร.ม. · ราง 14 ม.</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">46</td>
+        <td><span class="tc-id">TC-UC12-34</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Integration (FlowAccount)</td>
+        <td>แบบติดหลายชุด: หมายเหตุบอกยอดต่อ 1 ชุด และไม่มีคำว่า 'ห้อง' ปน</td>
+        <td>-</td>
+        <td>ผ้า A 1 × 1 ม. ฿1,500 · 2 ชุด</td>
+        <td>1) faQuotationBody()<br>2) ตรวจ remarks</td>
+        <td>มี &quot;ติดเหมือนกัน 2 ชุด: ราคาต่อ 1 ชุด 1,500.00 บาท x 2 ชุด = 3,000.00 บาท&quot; และไม่มีคำว่า &quot;ห้อง&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">47</td>
+        <td><span class="tc-id">TC-UC12-35</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ข้อมูลครบ → ผ่าน</td>
+        <td>-</td>
+        <td>estimate_id 46, สินค้า 14 ขนาด 1 × 1 ม.</td>
+        <td>1) createQuotationSchema.safeParse()</td>
+        <td>success = true</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">48</td>
+        <td><span class="tc-id">TC-UC12-36</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ไม่มีรายการสินค้า → ไม่ผ่าน</td>
+        <td>-</td>
+        <td>estimate_id 46, items: []</td>
+        <td>1) createQuotationSchema.safeParse()</td>
+        <td>success = false</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">49</td>
+        <td><span class="tc-id">TC-UC12-37</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Validation</td>
+        <td>ชื่อห้องยาวเกิน 100 ตัวอักษร → ไม่ผ่าน</td>
+        <td>-</td>
+        <td>room_name = &quot;ก&quot; × 101</td>
+        <td>1) createQuotationSchema.safeParse()</td>
+        <td>success = false</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">50</td>
+        <td><span class="tc-id">TC-UC12-38</span><div class="file">tests/quotation.test.ts</div></td>
+        <td>UC 12</td>
+        <td>Security</td>
+        <td>หน้าเว็บส่งราคามาเอง → ถูกตัดทิ้ง</td>
+        <td>-</td>
+        <td>สินค้า 14 แนบ unit_price: 1</td>
+        <td>1) createQuotationSchema.safeParse()<br>2) ตรวจรายการที่ได้</td>
+        <td>ผ่าน แต่ไม่มี unit_price (server ไม่รับราคาจากหน้าเว็บ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">51</td>
+        <td><span class="tc-id">TC-EST-01</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Estimate Management</td>
+        <td>กดติดต่อแล้ว → บันทึก is_contacted = true</td>
+        <td>login อยู่ (admin_id 2) · มีใบประเมิน 39</td>
+        <td>id=39, { is_contacted: true }</td>
+        <td>1) PATCH /api/admin/estimates/39/contacted<br>2) ตรวจ status และ body<br>3) ตรวจคำสั่งบันทึก</td>
+        <td>200 { estimate: { estimate_id: 39, is_contacted: true } } และบันทึกลงใบ 39</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">52</td>
+        <td><span class="tc-id">TC-EST-02</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Estimate Management</td>
+        <td>เปลี่ยนกลับเป็นยังไม่ได้ติดต่อได้</td>
+        <td>login อยู่ · มีใบประเมิน 39</td>
+        <td>id=39, { is_contacted: false }</td>
+        <td>1) PATCH /api/admin/estimates/39/contacted<br>2) ตรวจ status<br>3) ตรวจคำสั่งบันทึก</td>
+        <td>200 และบันทึก is_contacted = false</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">53</td>
+        <td><span class="tc-id">TC-EST-03</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Authorization</td>
+        <td>ไม่ได้ login → 401 และไม่แก้ฐานข้อมูล</td>
+        <td>ไม่ได้ login</td>
+        <td>id=39, { is_contacted: true }</td>
+        <td>1) PATCH /api/admin/estimates/39/contacted<br>2) ตรวจ status<br>3) ตรวจว่าไม่บันทึก</td>
+        <td>401 และไม่แก้ฐานข้อมูล</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">54</td>
+        <td><span class="tc-id">TC-EST-04</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>รหัสใบประเมินไม่ถูกต้อง → 400</td>
+        <td>login อยู่</td>
+        <td>id = &quot;abc&quot;, &quot;0&quot;, &quot;-1&quot;, &quot;1.5&quot;</td>
+        <td>1) PATCH ด้วย id แต่ละค่า<br>2) ตรวจ status และข้อความ<br>3) ตรวจว่าไม่บันทึก</td>
+        <td>400 &quot;รหัสใบประเมินไม่ถูกต้อง&quot; ทุกค่า และไม่แก้ฐานข้อมูล</td>
+        <td>ตรงตาม assertion ทุกค่า (4 ค่า)</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">55</td>
+        <td><span class="tc-id">TC-EST-05</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>is_contacted ไม่ใช่ true/false → 400</td>
+        <td>login อยู่</td>
+        <td>id=39, { is_contacted: &quot;yes&quot; }</td>
+        <td>1) PATCH /api/admin/estimates/39/contacted<br>2) ตรวจ status และข้อความ</td>
+        <td>400 &quot;ต้องระบุสถานะการติดต่อ&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">56</td>
+        <td><span class="tc-id">TC-EST-06</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Error Handling</td>
+        <td>body ไม่ใช่ JSON → 400 ไม่ใช่ 500</td>
+        <td>login อยู่</td>
+        <td>body = &quot;abc&quot;</td>
+        <td>1) PATCH /api/admin/estimates/39/contacted<br>2) ตรวจ status</td>
+        <td>400 (server ไม่พัง)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">57</td>
+        <td><span class="tc-id">TC-EST-07</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Error Handling</td>
+        <td>ไม่พบใบประเมินนี้ → 404</td>
+        <td>login อยู่ · ไม่มีใบประเมิน 999999</td>
+        <td>id=999999, { is_contacted: true }</td>
+        <td>1) PATCH /api/admin/estimates/999999/contacted<br>2) ตรวจ status และข้อความ</td>
+        <td>404 &quot;ไม่พบใบประเมินราคา&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">58</td>
+        <td><span class="tc-id">TC-EST-08</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Business Logic</td>
+        <td>ยังไม่ติดต่อ + ยังไม่มีใบเสนอราคา → ใบใหม่</td>
+        <td>-</td>
+        <td>{ quotation_id: null, is_contacted: false }</td>
+        <td>1) เรียก stageOf()<br>2) ตรวจขั้นตอนที่ได้</td>
+        <td>&quot;new&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">59</td>
+        <td><span class="tc-id">TC-EST-09</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Business Logic</td>
+        <td>ติดต่อแล้ว + ยังไม่มีใบเสนอราคา → ติดต่อแล้ว</td>
+        <td>-</td>
+        <td>{ quotation_id: null, is_contacted: true }</td>
+        <td>1) เรียก stageOf()<br>2) ตรวจขั้นตอนที่ได้</td>
+        <td>&quot;contacted&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">60</td>
+        <td><span class="tc-id">TC-EST-10</span><div class="file">tests/admin-estimates.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Business Logic</td>
+        <td>มีใบเสนอราคาแล้ว → ทำใบเสนอราคาแล้ว ไม่ว่าสถานะติดต่อเป็นอะไร</td>
+        <td>-</td>
+        <td>{ quotation_id: 5, is_contacted: false } และ { quotation_id: 5, is_contacted: true }</td>
+        <td>1) เรียก stageOf() ทั้ง 2 แบบ<br>2) ตรวจขั้นตอนที่ได้</td>
+        <td>&quot;quoted&quot; ทั้ง 2 แบบ</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">61</td>
+        <td><span class="tc-id">TC-PRICE-01</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>ผ้าหลา ขนาดปกติ 1 บาน</td>
+        <td>ผ้าราคา ฿500/หลา</td>
+        <td>กว้าง 2, สูง 2.5, 1 บาน</td>
+        <td>1) billedQuantity()<br>2) lineTotal()</td>
+        <td>4.6 ม. = 5.03 หลา × ฿500 = ฿2,515</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">62</td>
+        <td><span class="tc-id">TC-PRICE-02</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>ผ้าหลา 3 บาน</td>
+        <td>ผ้าราคา ฿500/หลา</td>
+        <td>กว้าง 2, สูง 2.5, 3 บาน</td>
+        <td>1) billedQuantity()<br>2) lineTotal()</td>
+        <td>13.8 ม. = 15.09 หลา × ฿500 = ฿7,545</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">63</td>
+        <td><span class="tc-id">TC-PRICE-03</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>โถงบันได สูงเกิน 3.5 ม. → ผ้า × 2</td>
+        <td>ผ้าราคา ฿500/หลา</td>
+        <td>กว้าง 2, สูง 4, 1 บาน</td>
+        <td>1) billedQuantity()<br>2) lineTotal()</td>
+        <td>9.2 ม. = 10.06 หลา × ฿500 = ฿5,030</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">64</td>
+        <td><span class="tc-id">TC-PRICE-04</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>สูงพอดี 3.5 ม. → ไม่ถือว่าเกิน ไม่คูณ 2</td>
+        <td>ผ้าราคา ฿500/หลา</td>
+        <td>กว้าง 2, สูง 3.5, 1 บาน</td>
+        <td>1) lineTotal()</td>
+        <td>฿2,515 (เท่ากับสูงปกติ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">65</td>
+        <td><span class="tc-id">TC-PRICE-05</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>ผ้าหลา กว้าง 3 ม.</td>
+        <td>ผ้าราคา ฿500/หลา</td>
+        <td>กว้าง 3, สูง 2.5, 1 บาน</td>
+        <td>1) lineTotal()</td>
+        <td>(1.5 + 0.15) × 4 = 6.6 ม. = 7.22 หลา × ฿500 = ฿3,610</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">66</td>
+        <td><span class="tc-id">TC-PRICE-06</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>หน่วยที่พิมพ์เว้นวรรคเกินมา ก็คิดเหมือนกัน</td>
+        <td>ผ้าราคา ฿500/หลา</td>
+        <td>หน่วย &quot; หลา &quot;, กว้าง 2, สูง 2.5, 1 บาน</td>
+        <td>1) lineTotal()</td>
+        <td>฿2,515</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">67</td>
+        <td><span class="tc-id">TC-PRICE-07</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>ผ้าหน่วย ตร.ม.</td>
+        <td>ผ้าราคา ฿500/ตร.ม.</td>
+        <td>กว้าง 2, สูง 1.5, 1 บาน</td>
+        <td>1) lineTotal()</td>
+        <td>2 × 1.5 = 3 ตร.ม. × ฿500 = ฿1,500</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">68</td>
+        <td><span class="tc-id">TC-PRICE-08</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>รางหน่วยเมตร</td>
+        <td>รางราคา ฿250/เมตร</td>
+        <td>กว้าง 2, 3 บาน</td>
+        <td>1) lineTotal()</td>
+        <td>2 ม. × 3 บาน = 6 ม. × ฿250 = ฿1,500</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">69</td>
+        <td><span class="tc-id">TC-PRICE-09</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>สินค้าหน่วยชุด (ไม่ใช้ขนาด)</td>
+        <td>สินค้าราคา ฿100/ชุด</td>
+        <td>5 ชุด</td>
+        <td>1) lineTotal()</td>
+        <td>5 ชุด × ฿100 = ฿500</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">70</td>
+        <td><span class="tc-id">TC-PRICE-10</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Pricing</td>
+        <td>ค่าจากฐานข้อมูลเป็นข้อความ ก็คิดได้</td>
+        <td>ผ้าราคา &quot;500.00&quot;/ตร.ม.</td>
+        <td>กว้าง &quot;2.00&quot;, สูง &quot;1.50&quot;, 1 บาน</td>
+        <td>1) lineTotal()</td>
+        <td>฿1,500</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">71</td>
+        <td><span class="tc-id">TC-PRICE-11</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>ผ้าหลา ไม่กรอกสูง → ไม่ครบ (ต้องใช้สูงเช็กโถงบันได)</td>
+        <td>-</td>
+        <td>หน่วยหลา, กว้าง 2, สูง null</td>
+        <td>1) missingSize()</td>
+        <td>true (ไม่ครบ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">72</td>
+        <td><span class="tc-id">TC-PRICE-12</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>ผ้าหลา กรอกกว้างและสูง → ครบ</td>
+        <td>-</td>
+        <td>หน่วยหลา, กว้าง 2, สูง 2.5</td>
+        <td>1) missingSize()</td>
+        <td>false (ครบ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">73</td>
+        <td><span class="tc-id">TC-PRICE-13</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>ราง กรอกแค่กว้าง → ครบ</td>
+        <td>-</td>
+        <td>หน่วยเมตร, กว้าง 2, สูง null</td>
+        <td>1) missingSize()</td>
+        <td>false (ครบ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">74</td>
+        <td><span class="tc-id">TC-PRICE-14</span><div class="file">tests/pricing.test.ts</div></td>
+        <td><span class="ref-warn">UC ?<br><small>ตรวจเลข UC</small></span></td>
+        <td>Validation</td>
+        <td>สินค้าหน่วยชุด ไม่ต้องกรอกขนาด → ครบเสมอ</td>
+        <td>-</td>
+        <td>หน่วยชุด, กว้าง null, สูง null</td>
+        <td>1) missingSize()</td>
+        <td>false (ครบ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="section">Additional Tests</h2>
+    <div class="note">Additional Test คือกรณีที่ไม่มี Use Case รองรับโดยตรง เช่น session, การออกจากระบบ, การกันสิทธิ์ และการแบ่งหน้า
+    เคสเหล่านี้ไม่นับเป็น coverage ของ Use Case</div>
+    
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>ลำดับ</th><th>Test Case ID</th><th>Requirement Reference</th><th>Category</th>
+            <th>Scenario</th><th>Prerequisites</th><th>Test Data</th><th>Test Steps</th>
+            <th>Expected Results</th><th>Actual Results</th><th>ผล</th>
+          </tr>
+        </thead>
+        <tbody>
+      <tr>
+        <td class="num">1</td>
+        <td><span class="tc-id">TC-ADD-AUTH-01</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>API: มี cookie ถูกต้องของ admin 2 → ได้ session</td>
+        <td>cookie admin_session ที่สร้างให้ admin_id 2</td>
+        <td>token ถูกต้องของ admin_id 2</td>
+        <td>1) เรียก getSession()<br>2) ตรวจค่าที่ได้</td>
+        <td>{ admin_id: 2 }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">2</td>
+        <td><span class="tc-id">TC-ADD-AUTH-02</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>API: ไม่มี cookie → null (ไม่ redirect)</td>
+        <td>ไม่ได้ login</td>
+        <td>ไม่มี cookie</td>
+        <td>1) เรียก getSession()<br>2) ตรวจค่าที่ได้<br>3) ตรวจว่าไม่ redirect</td>
+        <td>null และไม่ redirect (ให้ API ตอบ 401 เอง)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">3</td>
+        <td><span class="tc-id">TC-ADD-AUTH-03</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>API: cookie ปลอม → null</td>
+        <td>-</td>
+        <td>cookie = &quot;not-a-real-token&quot;</td>
+        <td>1) เรียก getSession()<br>2) ตรวจค่าที่ได้</td>
+        <td>null</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">4</td>
+        <td><span class="tc-id">TC-ADD-AUTH-04</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>หน้าเว็บ: มี cookie ถูกต้อง → ได้ admin_id และไม่ redirect</td>
+        <td>cookie admin_session ของ admin_id 2</td>
+        <td>token ถูกต้องของ admin_id 2</td>
+        <td>1) เรียก verifySession()<br>2) ตรวจ admin_id<br>3) ตรวจว่าไม่ redirect</td>
+        <td>admin_id = 2 และไม่ redirect</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">5</td>
+        <td><span class="tc-id">TC-ADD-AUTH-05</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>หน้าเว็บ: ไม่มี cookie → redirect ไปหน้า login</td>
+        <td>ไม่ได้ login</td>
+        <td>ไม่มี cookie</td>
+        <td>1) เรียก verifySession()<br>2) ตรวจปลายทาง redirect</td>
+        <td>redirect ไป /admin/login</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">6</td>
+        <td><span class="tc-id">TC-ADD-AUTH-06</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>หน้าเว็บ: cookie ปลอม → redirect ไปหน้า login</td>
+        <td>-</td>
+        <td>cookie = &quot;not-a-real-token&quot;</td>
+        <td>1) เรียก verifySession()<br>2) ตรวจปลายทาง redirect</td>
+        <td>redirect ไป /admin/login</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">7</td>
+        <td><span class="tc-id">TC-ADD-AUTH-07</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>login อยู่ → ได้ข้อมูลแอดมินพร้อมบทบาท</td>
+        <td>cookie ของ admin_id 2 · ตาราง admin มีแถว admin_id 2</td>
+        <td>admin_id 2 (ไม่อยู่ในรายชื่อพนักงาน)</td>
+        <td>1) เรียก currentAdmin()<br>2) ตรวจข้อมูลที่ได้</td>
+        <td>{ admin_id: 2, username: &quot;admin&quot;, full_name: &quot;แอดมินทดสอบ&quot;, role: &quot;owner&quot; }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">8</td>
+        <td><span class="tc-id">TC-ADD-AUTH-08</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>ค้นตาราง admin ด้วย admin_id จาก session ไม่ใช่ค่าอื่น</td>
+        <td>cookie ของ admin_id 2</td>
+        <td>token ของ admin_id 2</td>
+        <td>1) เรียก currentAdmin()<br>2) ตรวจเงื่อนไข where ที่ใช้ค้น</td>
+        <td>ค้น 1 ครั้งด้วย where { admin_id: 2 }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">9</td>
+        <td><span class="tc-id">TC-ADD-AUTH-09</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>ไม่ดึง password_hash ออกมา</td>
+        <td>cookie ของ admin_id 2</td>
+        <td>token ของ admin_id 2</td>
+        <td>1) เรียก currentAdmin()<br>2) ตรวจคอลัมน์ที่ select</td>
+        <td>select แค่ admin_id, username, full_name ไม่มี password_hash</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">10</td>
+        <td><span class="tc-id">TC-ADD-AUTH-10</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Authorization</td>
+        <td>ไม่ได้ login → redirect และไม่ค้นฐานข้อมูล</td>
+        <td>ไม่ได้ login</td>
+        <td>ไม่มี cookie</td>
+        <td>1) เรียก currentAdmin()<br>2) ตรวจปลายทาง redirect<br>3) ตรวจว่าไม่ค้นตาราง admin</td>
+        <td>redirect ไป /admin/login และไม่ค้นฐานข้อมูล</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">11</td>
+        <td><span class="tc-id">TC-ADD-AUTH-11</span><div class="file">tests/admin-auth.test.ts</div></td>
+        <td>-</td>
+        <td>Error Handling</td>
+        <td>ฐานข้อมูล error → null (หน้าไม่พัง)</td>
+        <td>cookie ของ admin_id 2 · ฐานข้อมูลล่ม</td>
+        <td>findUnique throw &quot;db down&quot;</td>
+        <td>1) เรียก currentAdmin()<br>2) ตรวจค่าที่ได้</td>
+        <td>null</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">12</td>
+        <td><span class="tc-id">TC-ADD-OUT-01</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>logout → 200</td>
+        <td>-</td>
+        <td>-</td>
+        <td>1) POST /api/admin/logout<br>2) ตรวจ status และ body</td>
+        <td>200 { ok: true }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">13</td>
+        <td><span class="tc-id">TC-ADD-OUT-02</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>logout → ลบ cookie session</td>
+        <td>-</td>
+        <td>-</td>
+        <td>1) POST /api/admin/logout<br>2) ตรวจการลบ cookie</td>
+        <td>ลบ cookie ชื่อ admin_session 1 ครั้ง</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">14</td>
+        <td><span class="tc-id">TC-ADD-OUT-03</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>logout ไม่ตั้ง cookie ใหม่ (ไม่สร้าง session ทับ)</td>
+        <td>-</td>
+        <td>-</td>
+        <td>1) POST /api/admin/logout<br>2) ตรวจการตั้ง cookie</td>
+        <td>ไม่มีการตั้ง cookie</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">15</td>
+        <td><span class="tc-id">TC-ADD-OUT-04</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Error Handling</td>
+        <td>ยังไม่ได้ login แล้วกด logout → ยังได้ 200</td>
+        <td>ไม่ได้ login (ไม่มี cookie)</td>
+        <td>-</td>
+        <td>1) POST /api/admin/logout<br>2) ตรวจ status</td>
+        <td>200 (ผลเหมือนกัน คือไม่มี session)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">16</td>
+        <td><span class="tc-id">TC-ADD-OUT-05</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Error Handling</td>
+        <td>กด logout 2 ครั้งติดกัน → ไม่ error</td>
+        <td>-</td>
+        <td>-</td>
+        <td>1) POST /api/admin/logout ครั้งที่ 1<br>2) POST ครั้งที่ 2<br>3) ตรวจ status ทั้งสองครั้ง</td>
+        <td>200 ทั้งสองครั้ง</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">17</td>
+        <td><span class="tc-id">TC-ADD-OUT-06</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>login กับ logout ใช้ cookie ชื่อเดียวกัน</td>
+        <td>login แล้ว (createSession(2))</td>
+        <td>admin_id 2</td>
+        <td>1) createSession(2)<br>2) POST /api/admin/logout<br>3) เทียบชื่อ cookie ที่ตั้งกับที่ลบ</td>
+        <td>ชื่อ cookie ตรงกัน (ถ้าสะกดต่างกัน logout จะลบไม่โดน)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">18</td>
+        <td><span class="tc-id">TC-ADD-OUT-07</span><div class="file">tests/admin-logout.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>logout รับแค่ POST ไม่มี GET</td>
+        <td>-</td>
+        <td>-</td>
+        <td>1) ตรวจ method ที่ route ส่งออก</td>
+        <td>มี POST ไม่มี GET (กันเว็บอื่นฝังลิงก์ / รูป ให้แอดมินหลุดออกจากระบบ)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">19</td>
+        <td><span class="tc-id">TC-ADD-PAGE-01</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>อ่านเลขหน้าจาก ?page=3</td>
+        <td>-</td>
+        <td>&quot;3&quot;</td>
+        <td>1) parsePage(&quot;3&quot;)</td>
+        <td>3</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">20</td>
+        <td><span class="tc-id">TC-ADD-PAGE-02</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Validation</td>
+        <td>ค่าที่ไม่ใช่จำนวนเต็มบวก → หน้า 1</td>
+        <td>-</td>
+        <td>undefined, &quot;0&quot;, &quot;-2&quot;, &quot;abc&quot;, &quot;1.5&quot;, &quot;&quot;</td>
+        <td>1) parsePage() ทีละค่า</td>
+        <td>1 ทุกค่า</td>
+        <td>ตรงตาม assertion ทุกค่า (6 ค่า)</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">21</td>
+        <td><span class="tc-id">TC-ADD-PAGE-03</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>45 แถว หน้า 2 → แสดงแถว 21–40</td>
+        <td>หน้าละ 20 แถว</td>
+        <td>45 แถว, หน้า 2</td>
+        <td>1) pageRange(45, 2)</td>
+        <td>{ page: 2, totalPages: 3, skip: 20, take: 20, from: 21, to: 40 }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">22</td>
+        <td><span class="tc-id">TC-ADD-PAGE-04</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>หน้าสุดท้ายไม่เต็ม → แสดงเท่าที่มี</td>
+        <td>หน้าละ 20 แถว</td>
+        <td>45 แถว, หน้า 3</td>
+        <td>1) pageRange(45, 3)<br>2) ตรวจ from / to</td>
+        <td>แถว 41–45</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">23</td>
+        <td><span class="tc-id">TC-ADD-PAGE-05</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Validation</td>
+        <td>ขอหน้าเกินจำนวนหน้า → กลับไปหน้าสุดท้าย</td>
+        <td>หน้าละ 20 แถว</td>
+        <td>45 แถว (3 หน้า), ขอหน้า 9</td>
+        <td>1) pageRange(45, 9)<br>2) ตรวจ page / skip</td>
+        <td>page 3, skip 40</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">24</td>
+        <td><span class="tc-id">TC-ADD-PAGE-06</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>ไม่มีข้อมูล → หน้า 1 จาก 1</td>
+        <td>หน้าละ 20 แถว</td>
+        <td>0 แถว, หน้า 1</td>
+        <td>1) pageRange(0, 1)</td>
+        <td>{ page: 1, totalPages: 1, skip: 0, take: 20, from: 0, to: 0 }</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">25</td>
+        <td><span class="tc-id">TC-ADD-PAGE-07</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>จำนวนแถวพอดีหน้า → ไม่มีหน้าว่างต่อท้าย</td>
+        <td>หน้าละ 20 แถว</td>
+        <td>40 แถว</td>
+        <td>1) pageRange(40, 1)<br>2) ตรวจ totalPages</td>
+        <td>2 หน้า</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">26</td>
+        <td><span class="tc-id">TC-ADD-PAGE-08</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Performance</td>
+        <td>ข้อมูลล้านแถว → ดึงจากฐานข้อมูลแค่ 20 แถว</td>
+        <td>หน้าละ 20 แถว</td>
+        <td>1,000,000 แถว, หน้า 50,000</td>
+        <td>1) pageRange(1000000, 50000)<br>2) ตรวจ take / skip / totalPages</td>
+        <td>take 20, skip 999,980, 50,000 หน้า</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">27</td>
+        <td><span class="tc-id">TC-ADD-PAGE-09</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>มีหน้าเดียว → ปุ่มเดียว</td>
+        <td>-</td>
+        <td>หน้า 1 จาก 1</td>
+        <td>1) pageNumbers(1, 1)</td>
+        <td>[1]</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">28</td>
+        <td><span class="tc-id">TC-ADD-PAGE-10</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>หน้าน้อย ไม่ต้องย่อ</td>
+        <td>-</td>
+        <td>หน้า 1 จาก 3</td>
+        <td>1) pageNumbers(1, 3)</td>
+        <td>[1, 2, 3]</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">29</td>
+        <td><span class="tc-id">TC-ADD-PAGE-11</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>อยู่ตรงกลาง → ย่อทั้งสองข้าง</td>
+        <td>-</td>
+        <td>หน้า 6 จาก 12</td>
+        <td>1) pageNumbers(6, 12)</td>
+        <td>[1, …, 5, 6, 7, …, 12]</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">30</td>
+        <td><span class="tc-id">TC-ADD-PAGE-12</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>ใกล้หน้าแรก → ย่อแค่ข้างหลัง</td>
+        <td>-</td>
+        <td>หน้า 2 จาก 12</td>
+        <td>1) pageNumbers(2, 12)</td>
+        <td>[1, 2, 3, …, 12]</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">31</td>
+        <td><span class="tc-id">TC-ADD-PAGE-13</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>ข้ามแค่หน้าเดียว → ใส่เลขเลย ไม่ย่อเป็น …</td>
+        <td>-</td>
+        <td>หน้า 4 จาก 12</td>
+        <td>1) pageNumbers(4, 12)</td>
+        <td>[1, 2, 3, 4, 5, …, 12]</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">32</td>
+        <td><span class="tc-id">TC-ADD-PAGE-14</span><div class="file">tests/pagination.test.ts</div></td>
+        <td>-</td>
+        <td>Pagination</td>
+        <td>หน้าสุดท้าย → ย่อแค่ข้างหน้า</td>
+        <td>-</td>
+        <td>หน้า 12 จาก 12</td>
+        <td>1) pageNumbers(12, 12)</td>
+        <td>[1, …, 11, 12]</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">33</td>
+        <td><span class="tc-id">TC-ADD-SES-01</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>สร้าง token แล้วอ่านกลับได้ admin_id เดิม</td>
+        <td>ตั้ง SESSION_SECRET สำหรับเทส</td>
+        <td>admin_id 3</td>
+        <td>1) encrypt({ admin_id: 3 })<br>2) decrypt(token)<br>3) ตรวจ admin_id</td>
+        <td>admin_id = 3</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">34</td>
+        <td><span class="tc-id">TC-ADD-SES-02</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>token หมดอายุใน 8 ชม.</td>
+        <td>ตั้ง SESSION_SECRET สำหรับเทส</td>
+        <td>admin_id 3</td>
+        <td>1) encrypt()<br>2) decrypt()<br>3) คิด exp - iat</td>
+        <td>28,800 วินาที (8 ชม.)</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">35</td>
+        <td><span class="tc-id">TC-ADD-SES-03</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>token ถูกแก้ → อ่านไม่ได้</td>
+        <td>token ถูกต้องของ admin_id 3</td>
+        <td>เปลี่ยนตัวอักษรท้ายของ token</td>
+        <td>1) encrypt()<br>2) แก้ตัวอักษรท้าย<br>3) decrypt(token ที่แก้)</td>
+        <td>undefined</td>
+        <td class="actual-fail">Error: expect(received).toBeUndefined()<br><br>Received: {&quot;admin_id&quot;: 3, &quot;exp&quot;: 1797298186, &quot;expiresAt&quot;: &quot;2026-12-14T17:29:46.718Z&quot;, &quot;iat&quot;: 1797269386}<br>    at Object.toBeUndefined (C:\Users\tapan\OneDrive\Desktop\curtain\web\CurtainShop\web\tests\session.test.ts:78:45)</td>
+        <td class="center"><span class="badge fail">ไม่ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">36</td>
+        <td><span class="tc-id">TC-ADD-SES-04</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>แอบแก้ payload เป็นแอดมินอื่นแต่ใช้ลายเซ็นเดิม → อ่านไม่ได้</td>
+        <td>token ถูกต้องของ admin_id 3</td>
+        <td>payload ปลอม { admin_id: 1 } + ลายเซ็นเดิม</td>
+        <td>1) encrypt()<br>2) เปลี่ยน payload<br>3) decrypt(token ปลอม)</td>
+        <td>undefined</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">37</td>
+        <td><span class="tc-id">TC-ADD-SES-05</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Error Handling</td>
+        <td>ไม่มี cookie / ข้อความมั่ว → อ่านไม่ได้ ไม่ทำให้ server พัง</td>
+        <td>-</td>
+        <td>undefined, &quot;&quot;, &quot;not-a-token&quot;</td>
+        <td>1) decrypt() ทีละค่า<br>2) ตรวจค่าที่ได้</td>
+        <td>undefined ทุกค่า</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">38</td>
+        <td><span class="tc-id">TC-ADD-SES-06</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>ตั้ง cookie session ที่ข้างในเป็น token ของแอดมินคนนั้น</td>
+        <td>-</td>
+        <td>admin_id 5</td>
+        <td>1) createSession(5)<br>2) ตรวจชื่อ cookie<br>3) decrypt ค่าใน cookie</td>
+        <td>ตั้ง cookie admin_session 1 ครั้ง ข้างในเป็น admin_id 5</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">39</td>
+        <td><span class="tc-id">TC-ADD-SES-07</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>cookie ตั้งค่าความปลอดภัยครบ</td>
+        <td>-</td>
+        <td>admin_id 5</td>
+        <td>1) createSession(5)<br>2) ตรวจตัวเลือกของ cookie</td>
+        <td>httpOnly: true, sameSite: &quot;lax&quot;, path: &quot;/&quot;</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">40</td>
+        <td><span class="tc-id">TC-ADD-SES-08</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Security</td>
+        <td>cookie หมดอายุประมาณ 8 ชม. จากตอนนี้</td>
+        <td>-</td>
+        <td>admin_id 5</td>
+        <td>1) จดเวลาตอนนี้<br>2) createSession(5)<br>3) เทียบเวลาหมดอายุของ cookie</td>
+        <td>8 ชม. ± 1 วินาที</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+      <tr>
+        <td class="num">41</td>
+        <td><span class="tc-id">TC-ADD-SES-09</span><div class="file">tests/session.test.ts</div></td>
+        <td>-</td>
+        <td>Authentication</td>
+        <td>ลบ session → ลบ cookie</td>
+        <td>-</td>
+        <td>-</td>
+        <td>1) deleteSession()<br>2) ตรวจการลบ cookie</td>
+        <td>ลบ cookie ชื่อ admin_session</td>
+        <td>ตรงตาม assertion ในการรันชุดทดสอบจริง</td>
+        <td class="center"><span class="badge pass">ผ่าน</span></td>
+      </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>สรุปผลรวม</h2>
+    <div class="box summary">
+      <div><b>Automated Test Cases:</b> 115</div>
+      <div><b>ผ่าน:</b> 114</div>
+      <div><b>ไม่ผ่าน:</b> 1</div>
+      <div><b>อัตราการผ่าน:</b> 99.13%</div>
+      <div><b>รายการที่ไม่ผ่าน:</b> TC-ADD-SES-03</div>
+    </div>
+  </main>
+</body>
+</html>

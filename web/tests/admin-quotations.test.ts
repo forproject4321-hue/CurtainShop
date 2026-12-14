@@ -6,6 +6,7 @@ import { GET as getLink } from "@/app/api/admin/flowaccount/[docType]/[id]/link/
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { faContactId, flowAccount, shareLink } from "@/lib/flowaccount";
+import { testCase } from "./test-case";
 
 jest.mock("@/lib/admin-auth", () => ({ getSession: jest.fn() }));
 jest.mock("@/lib/prisma", () => ({
@@ -94,17 +95,36 @@ beforeEach(() => {
   deleteQuotation.mockResolvedValue({});
 });
 
+// เทสในไฟล์นี้ = UC 12 ทำใบเสนอราคา (แอดมิน) · เลข 01–21 · ส่วน 22 ขึ้นไปอยู่ใน quotation.test.ts
+const UC12 = { code: "UC12", ref: "UC 12", verified: true };
+
 // ============================================================
 // บล็อก 2: สร้างใบเสนอราคาสำเร็จ
 // ============================================================
 describe("สร้างใบเสนอราคา: สำเร็จ", () => {
-  test("TC-QA01 ข้อมูลครบ → 201 ได้เลขใบ 30", async () => {
+  testCase(UC12, {
+    no: "01",
+    category: "Quotation",
+    scenario: "ข้อมูลครบ → สร้างใบเสนอราคาสำเร็จ",
+    prerequisites: "login อยู่ (admin_id 2) · ใบประเมิน 46 ยังไม่มีใบเสนอราคา · สินค้า 14, 94 มีใน DB",
+    data: "ผ้า 14 (1 × 1 ม. ห้องนอน) + ราง 94 (2 ม.)",
+    steps: ["POST /api/admin/quotations", "ตรวจ status และ body"],
+    expected: "201 { quotation: { quotation_id: 30 } }",
+  }, async () => {
     const { status, data } = await callPost(BODY);
     expect(status).toBe(201);
     expect(data).toEqual({ quotation: { quotation_id: 30 } });
   });
 
-  test("TC-QA02 ยอดที่บันทึกคิดจากราคาใน DB: รวม 3,650 · มัดจำ 1,825", async () => {
+  testCase(UC12, {
+    no: "02",
+    category: "Pricing",
+    scenario: "ยอดที่บันทึกคิดจากราคาใน DB",
+    prerequisites: "เหมือน TC-UC12-01 · ผ้า ฿1,750/ตร.ม. · ราง ฿950/ม.",
+    data: "ผ้า 1 × 1 ม. + ราง 2 ม.",
+    steps: ["POST /api/admin/quotations", "ตรวจยอดที่สั่งบันทึก"],
+    expected: "รวม ฿3,650 · มัดจำ ฿1,825 · ผู้จัดทำ admin_id 2",
+  }, async () => {
     await callPost(BODY);
     const saved = createQuotation.mock.calls[0][0].data;
     expect(saved.total_amount).toBe(3650);
@@ -112,7 +132,15 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     expect(saved.admin_id).toBe(2); // ผู้จัดทำ = แอดมินที่ login อยู่
   });
 
-  test("TC-QA03 บันทึกสินค้า 2 แถว พร้อมราคาต่อหน่วยจาก DB และชื่อห้อง", async () => {
+  testCase(UC12, {
+    no: "03",
+    category: "Quotation",
+    scenario: "บันทึกรายการสินค้าพร้อมราคาต่อหน่วยจาก DB และชื่อห้อง",
+    prerequisites: "เหมือน TC-UC12-01",
+    data: "ผ้า 14 ห้องนอน + ราง 94 ไม่ระบุห้อง",
+    steps: ["POST /api/admin/quotations", "ตรวจแถว quotation_item ที่สั่งบันทึก"],
+    expected: "2 แถว: ผ้า ฿1,750 ห้องนอน · ราง ฿950 ไม่มีห้อง",
+  }, async () => {
     await callPost(BODY);
     const rows = createQuotation.mock.calls[0][0].data.quotation_item.create;
     expect(rows).toEqual([
@@ -121,7 +149,15 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     ]);
   });
 
-  test("TC-QA04 เก็บสำเนาลูกค้าพร้อม id รายชื่อใน FA (123)", async () => {
+  testCase(UC12, {
+    no: "04",
+    category: "Quotation",
+    scenario: "เก็บสำเนาข้อมูลลูกค้าพร้อม id รายชื่อใน FlowAccount",
+    prerequisites: "เหมือน TC-UC12-01 · รายชื่อลูกค้าใน FA = 123",
+    data: "ลูกค้า \"ทิง นอง\", project_name \"บ้านคุณทิง\"",
+    steps: ["POST /api/admin/quotations", "ตรวจ details ที่สั่งบันทึก"],
+    expected: "details.customer.name = \"ทิง นอง\", fa_contact_id = 123, project_name = \"บ้านคุณทิง\"",
+  }, async () => {
     await callPost(BODY);
     const details = createQuotation.mock.calls[0][0].data.details;
     expect(details.customer.name).toBe("ทิง นอง");
@@ -129,7 +165,15 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     expect(details.project_name).toBe("บ้านคุณทิง");
   });
 
-  test("TC-QA05 ส่ง FA แบบรวม VAT ยอด 3,650 อ้างอิง Q30 และบอก id รายชื่อลูกค้า", async () => {
+  testCase(UC12, {
+    no: "05",
+    category: "Integration (FlowAccount)",
+    scenario: "ส่งใบเสนอราคาเข้า FlowAccount แบบราคารวม VAT",
+    prerequisites: "เหมือน TC-UC12-01",
+    data: "ใบ 30 ยอด ฿3,650",
+    steps: ["POST /api/admin/quotations", "ตรวจคำขอที่ส่ง FA"],
+    expected: "POST /quotations 1 ครั้ง · isVatInclusive · grandTotal 3,650 · reference \"Q30\" · contactId 123 · รายละเอียด \"ห้องนอน: 1 ม. x 1 ม. x 1 หน้าต่าง\"",
+  }, async () => {
     await callPost(BODY);
     expect(flowAccountMock).toHaveBeenCalledTimes(1);
     const [method, path, faBody] = flowAccountMock.mock.calls[0];
@@ -142,7 +186,15 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     expect(faBody.items[0].description).toBe("ห้องนอน: 1 ม. x 1 ม. x 1 หน้าต่าง");
   });
 
-  test("TC-QA06 FA รับแล้ว → เก็บเลขเอกสาร FA ลงใบ 30", async () => {
+  testCase(UC12, {
+    no: "06",
+    category: "Integration (FlowAccount)",
+    scenario: "FA รับแล้ว → เก็บเลขเอกสาร FA ลงใบเสนอราคา",
+    prerequisites: "เหมือน TC-UC12-01 · FA ตอบเลข QT202612140002",
+    data: "ใบ 30",
+    steps: ["POST /api/admin/quotations", "ตรวจคำสั่งอัปเดตใบ 30"],
+    expected: "บันทึก flowaccount_record_id 45054971 และ flowaccount_serial \"QT202612140002\"",
+  }, async () => {
     await callPost(BODY);
     expect(updateQuotation).toHaveBeenCalledWith({
       where: { quotation_id: 30 },
@@ -150,7 +202,15 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     });
   });
 
-  test("TC-QA07 แนบราคามาเอง (unit_price: 1) → ไม่สนใจ ใช้ราคาจาก DB", async () => {
+  testCase(UC12, {
+    no: "07",
+    category: "Security",
+    scenario: "แนบราคามาเอง → ไม่สนใจ ใช้ราคาจาก DB",
+    prerequisites: "เหมือน TC-UC12-01",
+    data: "ทุกรายการแนบ unit_price: 1",
+    steps: ["POST /api/admin/quotations", "ตรวจยอดที่สั่งบันทึก"],
+    expected: "รวม ฿3,650 (ไม่ใช่ ฿2)",
+  }, async () => {
     const cheat = { ...BODY, items: BODY.items.map((item) => ({ ...item, unit_price: 1 })) };
     await callPost(cheat);
     expect(createQuotation.mock.calls[0][0].data.total_amount).toBe(3650);
@@ -161,47 +221,103 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
 // บล็อก 3: ไม่ผ่าน (ต้องไม่บันทึกอะไรเลย)
 // ============================================================
 describe("สร้างใบเสนอราคา: ไม่ผ่าน", () => {
-  test("TC-QA08 ไม่ได้ login → 401", async () => {
+  testCase(UC12, {
+    no: "08",
+    category: "Authorization",
+    scenario: "ไม่ได้ login → 401",
+    prerequisites: "ไม่ได้ login",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status", "ตรวจว่าไม่บันทึก"],
+    expected: "401 และไม่บันทึก",
+  }, async () => {
     getSessionMock.mockResolvedValue(null);
     const { status } = await callPost(BODY);
     expect(status).toBe(401);
     expect(createQuotation).not.toHaveBeenCalled();
   });
 
-  test("TC-QA09 ไม่มีรายการสินค้า → 400", async () => {
+  testCase(UC12, {
+    no: "09",
+    category: "Validation",
+    scenario: "ไม่มีรายการสินค้า → 400",
+    prerequisites: "login อยู่",
+    data: "estimate_id 46, items: []",
+    steps: ["POST /api/admin/quotations", "ตรวจ status และข้อความ", "ตรวจว่าไม่บันทึก"],
+    expected: "400 \"ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ\" และไม่บันทึก",
+  }, async () => {
     const { status, data } = await callPost({ estimate_id: 46, items: [] });
     expect(status).toBe(400);
     expect(data.error).toBe("ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ");
     expect(createQuotation).not.toHaveBeenCalled();
   });
 
-  test("TC-QA10 ไม่พบใบประเมิน → 404", async () => {
+  testCase(UC12, {
+    no: "10",
+    category: "Error Handling",
+    scenario: "ไม่พบใบประเมิน → 404",
+    prerequisites: "login อยู่ · ไม่มีใบประเมิน 46",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status"],
+    expected: "404",
+  }, async () => {
     findEstimate.mockResolvedValue(null);
     const { status } = await callPost(BODY);
     expect(status).toBe(404);
   });
 
-  test("TC-QA11 ใบประเมินนี้มีใบเสนอราคาแล้ว → 409", async () => {
+  testCase(UC12, {
+    no: "11",
+    category: "Business Logic",
+    scenario: "ใบประเมินนี้มีใบเสนอราคาแล้ว → 409",
+    prerequisites: "login อยู่ · ใบประเมิน 46 มีใบเสนอราคา 29 แล้ว",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status", "ตรวจว่าไม่บันทึก"],
+    expected: "409 และไม่บันทึกใบใหม่",
+  }, async () => {
     findEstimate.mockResolvedValue({ ...ESTIMATE, quotation: { quotation_id: 29 } });
     const { status } = await callPost(BODY);
     expect(status).toBe(409);
     expect(createQuotation).not.toHaveBeenCalled();
   });
 
-  test("TC-QA12 ลูกค้ายังไม่มีชื่อ → 400", async () => {
+  testCase(UC12, {
+    no: "12",
+    category: "Validation",
+    scenario: "ลูกค้ายังไม่มีชื่อ → 400",
+    prerequisites: "login อยู่ · ลูกค้าของใบ 46 ไม่มี full_name",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status"],
+    expected: "400",
+  }, async () => {
     findEstimate.mockResolvedValue({ ...ESTIMATE, customer: { ...ESTIMATE.customer, full_name: null } });
     const { status } = await callPost(BODY);
     expect(status).toBe(400);
   });
 
-  test("TC-QA13 สินค้าบางตัวไม่มีใน DB (ถูกลบไปแล้ว) → 400", async () => {
+  testCase(UC12, {
+    no: "13",
+    category: "Validation",
+    scenario: "สินค้าบางตัวไม่มีใน DB (ถูกลบไปแล้ว) → 400",
+    prerequisites: "login อยู่ · DB มีแค่สินค้า 14 (ไม่มี 94)",
+    data: "ผ้า 14 + ราง 94",
+    steps: ["POST /api/admin/quotations", "ตรวจ status และข้อความ"],
+    expected: "400 \"ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่\"",
+  }, async () => {
     findProducts.mockResolvedValue([PRODUCTS[0]]);
     const { status, data } = await callPost(BODY);
     expect(status).toBe(400);
     expect(data.error).toBe("ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่");
   });
 
-  test("TC-QA14 ผ้าม่านไม่กรอกสูง → 400 ขอขนาดให้ครบ", async () => {
+  testCase(UC12, {
+    no: "14",
+    category: "Validation",
+    scenario: "ผ้าม่านไม่กรอกสูง → 400 ขอขนาดให้ครบ",
+    prerequisites: "login อยู่",
+    data: "ผ้า 14 กว้าง 1, สูง null",
+    steps: ["POST /api/admin/quotations", "ตรวจ status และข้อความ", "ตรวจว่าไม่บันทึก"],
+    expected: "400 ข้อความมี \"กรุณากรอกขนาดให้ครบ\" และไม่บันทึก",
+  }, async () => {
     const noHeight = { ...BODY, items: [{ ...BODY.items[0], height: null }] };
     const { status, data } = await callPost(noHeight);
     expect(status).toBe(400);
@@ -214,7 +330,15 @@ describe("สร้างใบเสนอราคา: ไม่ผ่าน",
 // บล็อก 4: FA ไม่รับ → ลบใบที่เพิ่งบันทึก ให้กดใหม่ได้ (ไม่ค้างเป็น 409)
 // ============================================================
 describe("สร้างใบเสนอราคา: FlowAccount ไม่รับ", () => {
-  test("TC-QA15 FA ตอบ error → 502 และลบใบ 30 ทิ้ง", async () => {
+  testCase(UC12, {
+    no: "15",
+    category: "Integration (FlowAccount)",
+    scenario: "FA ตอบ error → 502 และลบใบที่เพิ่งบันทึกทิ้ง",
+    prerequisites: "login อยู่ · FA ตอบ 400",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status", "ตรวจการลบใบ 30"],
+    expected: "502 · ลบใบ 30 · ไม่บันทึกเลขเอกสาร FA",
+  }, async () => {
     flowAccountMock.mockResolvedValue({ status: 400, data: { status: false } });
     const { status } = await callPost(BODY);
     expect(status).toBe(502);
@@ -222,14 +346,30 @@ describe("สร้างใบเสนอราคา: FlowAccount ไม่�
     expect(updateQuotation).not.toHaveBeenCalled();
   });
 
-  test("TC-QA16 ขอ token ไม่ได้ / เน็ตหลุด (throw) → 502 และลบใบ 30 ทิ้ง", async () => {
+  testCase(UC12, {
+    no: "16",
+    category: "Integration (FlowAccount)",
+    scenario: "ขอ token ไม่ได้ / เน็ตหลุด → 502 และลบใบที่เพิ่งบันทึกทิ้ง",
+    prerequisites: "login อยู่ · เรียก FA แล้ว throw error",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status", "ตรวจการลบใบ 30"],
+    expected: "502 และลบใบ 30",
+  }, async () => {
     flowAccountMock.mockRejectedValue(new Error("ขอ token FlowAccount ไม่สำเร็จ"));
     const { status } = await callPost(BODY);
     expect(status).toBe(502);
     expect(deleteQuotation).toHaveBeenCalledWith({ where: { quotation_id: 30 } });
   });
 
-  test("TC-QA17 สร้างรายชื่อใน FA ไม่ได้ (null) → ยังออกใบได้ แค่ไม่ผูกรายชื่อ", async () => {
+  testCase(UC12, {
+    no: "17",
+    category: "Integration (FlowAccount)",
+    scenario: "สร้างรายชื่อลูกค้าใน FA ไม่ได้ → ยังออกใบได้ แค่ไม่ผูกรายชื่อ",
+    prerequisites: "login อยู่ · faContactId คืน null",
+    data: "ข้อมูลครบเหมือน TC-UC12-01",
+    steps: ["POST /api/admin/quotations", "ตรวจ status", "ตรวจ contactId ที่ส่ง FA"],
+    expected: "201 และไม่ส่ง contactId",
+  }, async () => {
     faContactIdMock.mockResolvedValue(null);
     const { status } = await callPost(BODY);
     expect(status).toBe(201);
@@ -241,7 +381,15 @@ describe("สร้างใบเสนอราคา: FlowAccount ไม่�
 // บล็อก 5: ปุ่ม "ดู" เอกสารใน FA
 // ============================================================
 describe("ปุ่มดูเอกสาร FA", () => {
-  test("TC-QA18 login อยู่ + ได้ลิงก์ → พาไปหน้าเอกสาร FA (redirect)", async () => {
+  testCase(UC12, {
+    no: "18",
+    category: "Integration (FlowAccount)",
+    scenario: "กดดูเอกสาร → พาไปหน้าเอกสาร FA",
+    prerequisites: "login อยู่ · FA ให้ลิงก์ https://share.flowaccount.com/abc",
+    data: "docType=quotations, id=45054971",
+    steps: ["GET /api/admin/flowaccount/quotations/45054971/link", "ตรวจ status และปลายทาง"],
+    expected: "307 redirect ไป https://share.flowaccount.com/abc",
+  }, async () => {
     shareLinkMock.mockResolvedValue("https://share.flowaccount.com/abc");
     const response = await callLink("quotations", "45054971");
     expect(response.status).toBe(307);
@@ -249,19 +397,43 @@ describe("ปุ่มดูเอกสาร FA", () => {
     expect(shareLinkMock).toHaveBeenCalledWith("quotations", 45054971);
   });
 
-  test("TC-QA19 ไม่ได้ login → 401 และไม่ขอลิงก์จาก FA", async () => {
+  testCase(UC12, {
+    no: "19",
+    category: "Authorization",
+    scenario: "ไม่ได้ login → 401 และไม่ขอลิงก์จาก FA",
+    prerequisites: "ไม่ได้ login",
+    data: "docType=quotations, id=45054971",
+    steps: ["GET .../link", "ตรวจ status", "ตรวจว่าไม่เรียก FA"],
+    expected: "401 และไม่ขอลิงก์",
+  }, async () => {
     getSessionMock.mockResolvedValue(null);
     const response = await callLink("quotations", "45054971");
     expect(response.status).toBe(401);
     expect(shareLinkMock).not.toHaveBeenCalled();
   });
 
-  test("TC-QA20 ชนิดเอกสารมั่ว (abc) → 404", async () => {
+  testCase(UC12, {
+    no: "20",
+    category: "Validation",
+    scenario: "ชนิดเอกสารไม่มีจริง → 404",
+    prerequisites: "login อยู่",
+    data: "docType=abc, id=1",
+    steps: ["GET /api/admin/flowaccount/abc/1/link", "ตรวจ status"],
+    expected: "404",
+  }, async () => {
     const response = await callLink("abc", "1");
     expect(response.status).toBe(404);
   });
 
-  test("TC-QA21 FA ไม่ให้ลิงก์ → 502", async () => {
+  testCase(UC12, {
+    no: "21",
+    category: "Integration (FlowAccount)",
+    scenario: "FA ไม่ให้ลิงก์ → 502",
+    prerequisites: "login อยู่ · shareLink คืน null",
+    data: "docType=quotations, id=45054971",
+    steps: ["GET .../link", "ตรวจ status"],
+    expected: "502",
+  }, async () => {
     shareLinkMock.mockResolvedValue(null);
     const response = await callLink("quotations", "45054971");
     expect(response.status).toBe(502);

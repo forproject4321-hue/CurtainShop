@@ -4,6 +4,7 @@
 import { splitVat } from "@/lib/documents";
 import { faQuotationBody, priceItems, type SourceRow } from "@/lib/quotation";
 import { createQuotationSchema } from "@/lib/quotation-rules";
+import { testCase } from "./test-case";
 
 // ============================================================
 // บล็อก 1: ตัวช่วย
@@ -54,21 +55,48 @@ function faBody(rows: SourceRow[], setCount: number) {
   });
 }
 
+// เทสในไฟล์นี้ = UC 12 ทำใบเสนอราคา (ส่วนคิดราคา + ส่ง FA) · ต่อเลขจาก admin-quotations.test.ts (01–21)
+const UC12 = { code: "UC12", ref: "UC 12", verified: true };
+
 // ============================================================
 // บล็อก 2: แยก VAT ออกจากยอดรวม (splitVat)
 // ============================================================
 describe("splitVat: ราคารวม VAT แล้ว แยกเป็นก่อน VAT + VAT", () => {
-  test("TC-Q01 10,700 → ก่อน VAT 10,000 + VAT 700", () => {
+  testCase(UC12, {
+    no: "22",
+    category: "Pricing (VAT)",
+    scenario: "แยก VAT จากยอดรวม VAT ลงตัว",
+    prerequisites: "ราคาร้านรวม VAT 7% แล้ว",
+    data: "฿10,700",
+    steps: ["splitVat(10700)"],
+    expected: "ก่อน VAT ฿10,000 + VAT ฿700",
+  }, () => {
     expect(splitVat(10700)).toEqual({ beforeVat: 10000, vat: 700 });
   });
 
-  test("TC-Q02 1,000 → ก่อน VAT 934.58 + VAT 65.42 (บวกกลับได้ 1,000 พอดี)", () => {
+  testCase(UC12, {
+    no: "23",
+    category: "Pricing (VAT)",
+    scenario: "แยก VAT แล้วปัดเศษ บวกกลับได้ยอดเดิมพอดี",
+    prerequisites: "ราคาร้านรวม VAT 7% แล้ว",
+    data: "฿1,000",
+    steps: ["splitVat(1000)", "บวก ก่อน VAT + VAT"],
+    expected: "ก่อน VAT ฿934.58 + VAT ฿65.42 = ฿1,000",
+  }, () => {
     const result = splitVat(1000);
     expect(result).toEqual({ beforeVat: 934.58, vat: 65.42 });
     expect(result.beforeVat + result.vat).toBeCloseTo(1000, 2);
   });
 
-  test("TC-Q03 0 บาท → 0 + 0", () => {
+  testCase(UC12, {
+    no: "24",
+    category: "Pricing (VAT)",
+    scenario: "ยอด 0 บาท",
+    prerequisites: "-",
+    data: "฿0",
+    steps: ["splitVat(0)"],
+    expected: "฿0 + ฿0",
+  }, () => {
     expect(splitVat(0)).toEqual({ beforeVat: 0, vat: 0 });
   });
 });
@@ -77,7 +105,15 @@ describe("splitVat: ราคารวม VAT แล้ว แยกเป็น
 // บล็อก 3: คิดราคาทั้งใบ (priceItems)
 // ============================================================
 describe("priceItems: ยอดรวมไม่บวก VAT เพิ่ม", () => {
-  test("TC-Q04 ใบตัวอย่าง 1 ชุด → รวม 9,980 = ก่อน VAT 9,327.10 + VAT 652.90 · มัดจำ 4,990", () => {
+  testCase(UC12, {
+    no: "25",
+    category: "Pricing",
+    scenario: "คิดราคาทั้งใบ 1 ชุด (ยอดรวมไม่บวก VAT เพิ่ม)",
+    prerequisites: "ใบตัวอย่างเหมือนใบ QT202612140002 ใน FA (5 รายการ)",
+    data: "รีโมท 890 × 2 · รางโชว์ 1,800 × 2 · ผ้า 1 × 1 ม. 1,750 · ราง 950 × 2 ม. · ราง 950 × 1 ม. · 1 ชุด",
+    steps: ["priceItems(rows, 1 ชุด)", "ตรวจยอดรวม / ก่อน VAT / VAT / มัดจำ"],
+    expected: "รวม ฿9,980 = ก่อน VAT ฿9,327.10 + VAT ฿652.90 · มัดจำ ฿4,990",
+  }, () => {
     const priced = pricedOk(SAMPLE_ROWS, 1);
     expect(priced.grandTotal).toBe(9980);
     expect(priced.beforeVat).toBe(9327.1);
@@ -85,19 +121,43 @@ describe("priceItems: ยอดรวมไม่บวก VAT เพิ่ม",
     expect(priced.depositAmount).toBe(4990);
   });
 
-  test("TC-Q05 ติดเหมือนกัน 3 ชุด → ยอดต่อชุด 9,980 × 3 = 29,940", () => {
+  testCase(UC12, {
+    no: "26",
+    category: "Pricing",
+    scenario: "ติดเหมือนกันหลายชุด → ยอดต่อชุด × จำนวนชุด",
+    prerequisites: "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    data: "3 ชุด",
+    steps: ["priceItems(rows, 3 ชุด)", "ตรวจยอดต่อชุด / ยอดรวม / มัดจำ"],
+    expected: "ต่อชุด ฿9,980 × 3 = ฿29,940 · มัดจำ ฿14,970",
+  }, () => {
     const priced = pricedOk(SAMPLE_ROWS, 3);
     expect(priced.roomSubTotal).toBe(9980);
     expect(priced.grandTotal).toBe(29940);
     expect(priced.depositAmount).toBe(14970);
   });
 
-  test("TC-Q06 จำนวนเป็น 0 → error บอกชื่อสินค้า", () => {
+  testCase(UC12, {
+    no: "27",
+    category: "Validation",
+    scenario: "จำนวนเป็น 0 → error บอกชื่อสินค้า",
+    prerequisites: "-",
+    data: "\"ผ้าม่าน A\" จำนวน 0",
+    steps: ["priceItems()", "ตรวจข้อความ error"],
+    expected: "error มีชื่อ \"ผ้าม่าน A\"",
+  }, () => {
     const priced = priceItems([row(1, "ผ้าม่าน A", 500, "ตร.ม.", 2, 1.5, 0)], new Map(), 1);
     expect(priced.error).toContain("ผ้าม่าน A");
   });
 
-  test("TC-Q07 ผ้าม่านไม่กรอกสูง → error ขอขนาดให้ครบ", () => {
+  testCase(UC12, {
+    no: "28",
+    category: "Validation",
+    scenario: "ผ้าม่านไม่กรอกสูง → error ขอขนาดให้ครบ",
+    prerequisites: "-",
+    data: "\"ผ้าม่าน A\" ตร.ม. กว้าง 2, สูง null",
+    steps: ["priceItems()", "ตรวจข้อความ error"],
+    expected: "error มี \"กรุณากรอกขนาดให้ครบ\"",
+  }, () => {
     const priced = priceItems([row(1, "ผ้าม่าน A", 500, "ตร.ม.", 2, null, 1)], new Map(), 1);
     expect(priced.error).toContain("กรุณากรอกขนาดให้ครบ");
   });
@@ -107,7 +167,15 @@ describe("priceItems: ยอดรวมไม่บวก VAT เพิ่ม",
 // บล็อก 4: body ใบเสนอราคาที่ส่ง FlowAccount (faQuotationBody)
 // ============================================================
 describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () => {
-  test("TC-Q08 ส่งแบบรวม VAT (isVatInclusive) ยอดตรงกับระบบ", () => {
+  testCase(UC12, {
+    no: "29",
+    category: "Integration (FlowAccount)",
+    scenario: "ส่ง FA แบบราคารวม VAT ยอดตรงกับระบบ",
+    prerequisites: "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    data: "1 ชุด, reference \"Q30\"",
+    steps: ["faQuotationBody()", "ตรวจยอดและ reference"],
+    expected: "isVatInclusive true · subTotal = grandTotal = ฿9,980 · VAT ฿652.90 · reference \"Q30\"",
+  }, () => {
     const body = faBody(SAMPLE_ROWS, 1);
     expect(body.isVatInclusive).toBe(true);
     expect(body.subTotal).toBe(9980);
@@ -116,7 +184,15 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
     expect(body.reference).toBe("Q30");
   });
 
-  test("TC-Q09 หมายเหตุ 3 ข้อตามใบของร้าน (รวม VAT / ยืนราคา 30 วัน / ส่งมอบ 90 วัน)", () => {
+  testCase(UC12, {
+    no: "30",
+    category: "Integration (FlowAccount)",
+    scenario: "หมายเหตุ 3 ข้อตามใบของร้าน",
+    prerequisites: "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    data: "1 ชุด",
+    steps: ["faQuotationBody()", "ตรวจ remarks"],
+    expected: "1. รวม VAT 7% แล้ว · 2. ยืนราคา 30 วัน · 3. ส่งมอบ 90 วัน",
+  }, () => {
     const body = faBody(SAMPLE_ROWS, 1);
     expect(body.remarks).toBe(
       "1. ราคาข้างต้นเป็นราคาที่รวมภาษีมูลค่าเพิ่ม (VAT 7%) แล้ว\n" +
@@ -125,14 +201,30 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
     );
   });
 
-  test("TC-Q10 แบบเบสิก (ไม่ระบุห้อง 1 ชุด): ผ้ามีแค่ขนาด / ราง-อุปกรณ์ช่องรายละเอียดว่าง", () => {
+  testCase(UC12, {
+    no: "31",
+    category: "Integration (FlowAccount)",
+    scenario: "แบบเบสิก (ไม่ระบุห้อง 1 ชุด): ผ้ามีแค่ขนาด / ราง-อุปกรณ์ไม่มีรายละเอียด",
+    prerequisites: "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    data: "1 ชุด ไม่ระบุห้อง",
+    steps: ["faQuotationBody()", "ตรวจ description ของรีโมท / ผ้า / ราง"],
+    expected: "รีโมท \"\" · ผ้า \"1 ม. x 1 ม. x 1 หน้าต่าง\" · ราง \"\"",
+  }, () => {
     const body = faBody(SAMPLE_ROWS, 1);
     expect(body.items[0].description).toBe("");                          // รีโมท
     expect(body.items[2].description).toBe("1 ม. x 1 ม. x 1 หน้าต่าง"); // ผ้า
     expect(body.items[3].description).toBe("");                          // ราง
   });
 
-  test("TC-Q11 แบบแยกห้อง: ชื่อห้องขึ้นหน้าสุด", () => {
+  testCase(UC12, {
+    no: "32",
+    category: "Integration (FlowAccount)",
+    scenario: "แบบแยกห้อง: ชื่อห้องขึ้นหน้าสุด",
+    prerequisites: "-",
+    data: "ผ้า A 2 × 1.5 ม. ห้องนอน + ราง B 2 ม. ห้องนอน",
+    steps: ["faQuotationBody()", "ตรวจ description"],
+    expected: "ผ้า \"ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง\" · ราง \"ห้องนอน\"",
+  }, () => {
     const rows = [
       row(1, "ผ้าม่าน A", 1750, "ตร.ม.", 2, 1.5, 1, "ห้องนอน"),
       row(2, "ราง B", 950, "เมตร", 2, null, 1, "ห้องนอน"),
@@ -142,7 +234,15 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
     expect(body.items[1].description).toBe("ห้องนอน");
   });
 
-  test("TC-Q12 แบบติดหลายชุด: ทุกรายการบอก 'ติดเหมือนกัน n ชุด' และจำนวนคูณชุดแล้ว", () => {
+  testCase(UC12, {
+    no: "33",
+    category: "Integration (FlowAccount)",
+    scenario: "แบบติดหลายชุด: ทุกรายการบอกจำนวนชุด และจำนวนคูณชุดแล้ว",
+    prerequisites: "-",
+    data: "ผ้า A 1 × 1 ม. ห้องน้ำ + ราง B 2 ม. · 7 ชุด",
+    steps: ["faQuotationBody()", "ตรวจ description และ quantity"],
+    expected: "description ลงท้าย \"(ติดเหมือนกัน 7 ชุด)\" · ผ้า 7 ตร.ม. · ราง 14 ม.",
+  }, () => {
     const rows = [
       row(1, "ผ้าม่าน A", 1750, "ตร.ม.", 1, 1, 1, "ห้องน้ำ"),
       row(2, "ราง B", 950, "เมตร", 2, null, 1),
@@ -154,7 +254,15 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
     expect(body.items[1].quantity).toBe(14); // 2 ม. × 7 ชุด
   });
 
-  test("TC-Q13 แบบติดหลายชุด: หมายเหตุบอกยอดต่อ 1 ชุด และไม่มีคำว่า 'ห้อง' ปน", () => {
+  testCase(UC12, {
+    no: "34",
+    category: "Integration (FlowAccount)",
+    scenario: "แบบติดหลายชุด: หมายเหตุบอกยอดต่อ 1 ชุด และไม่มีคำว่า 'ห้อง' ปน",
+    prerequisites: "-",
+    data: "ผ้า A 1 × 1 ม. ฿1,500 · 2 ชุด",
+    steps: ["faQuotationBody()", "ตรวจ remarks"],
+    expected: "มี \"ติดเหมือนกัน 2 ชุด: ราคาต่อ 1 ชุด 1,500.00 บาท x 2 ชุด = 3,000.00 บาท\" และไม่มีคำว่า \"ห้อง\"",
+  }, () => {
     const body = faBody([row(1, "ผ้าม่าน A", 1500, "ตร.ม.", 1, 1, 1)], 2);
     expect(body.remarks).toContain("ติดเหมือนกัน 2 ชุด: ราคาต่อ 1 ชุด 1,500.00 บาท x 2 ชุด = 3,000.00 บาท");
     expect(body.remarks).not.toContain("ห้อง");
@@ -167,20 +275,52 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
 describe("createQuotationSchema", () => {
   const ITEM = { product_id: 14, width: 1, height: 1, quantity: 1, room_name: null };
 
-  test("TC-Q14 ข้อมูลครบ → ผ่าน", () => {
+  testCase(UC12, {
+    no: "35",
+    category: "Validation",
+    scenario: "ข้อมูลครบ → ผ่าน",
+    prerequisites: "-",
+    data: "estimate_id 46, สินค้า 14 ขนาด 1 × 1 ม.",
+    steps: ["createQuotationSchema.safeParse()"],
+    expected: "success = true",
+  }, () => {
     expect(createQuotationSchema.safeParse({ estimate_id: 46, items: [ITEM] }).success).toBe(true);
   });
 
-  test("TC-Q15 ไม่มีรายการสินค้า → ไม่ผ่าน", () => {
+  testCase(UC12, {
+    no: "36",
+    category: "Validation",
+    scenario: "ไม่มีรายการสินค้า → ไม่ผ่าน",
+    prerequisites: "-",
+    data: "estimate_id 46, items: []",
+    steps: ["createQuotationSchema.safeParse()"],
+    expected: "success = false",
+  }, () => {
     expect(createQuotationSchema.safeParse({ estimate_id: 46, items: [] }).success).toBe(false);
   });
 
-  test("TC-Q16 ชื่อห้องยาวเกิน 100 ตัว → ไม่ผ่าน", () => {
+  testCase(UC12, {
+    no: "37",
+    category: "Validation",
+    scenario: "ชื่อห้องยาวเกิน 100 ตัวอักษร → ไม่ผ่าน",
+    prerequisites: "-",
+    data: "room_name = \"ก\" × 101",
+    steps: ["createQuotationSchema.safeParse()"],
+    expected: "success = false",
+  }, () => {
     const longRoom = { ...ITEM, room_name: "ก".repeat(101) };
     expect(createQuotationSchema.safeParse({ estimate_id: 46, items: [longRoom] }).success).toBe(false);
   });
 
-  test("TC-Q17 ส่งราคามาเอง → ถูกตัดทิ้ง (server ไม่รับราคาจากหน้าเว็บ)", () => {
+  testCase(UC12, {
+    no: "38",
+    category: "Security",
+    scenario: "หน้าเว็บส่งราคามาเอง → ถูกตัดทิ้ง",
+    prerequisites: "-",
+    data: "สินค้า 14 แนบ unit_price: 1",
+    steps: ["createQuotationSchema.safeParse()", "ตรวจรายการที่ได้"],
+    expected: "ผ่าน แต่ไม่มี unit_price (server ไม่รับราคาจากหน้าเว็บ)",
+  }, () => {
     const result = createQuotationSchema.safeParse({ estimate_id: 46, items: [{ ...ITEM, unit_price: 1 }] });
     expect(result.success).toBe(true);
     expect(result.data?.items[0]).not.toHaveProperty("unit_price");
