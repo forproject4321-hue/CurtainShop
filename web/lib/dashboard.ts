@@ -8,6 +8,7 @@
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { lineTotal } from "@/lib/pricing";
+import { splitVat } from "@/lib/documents";
 
 // ============================================================
 // บล็อก 1: ช่วงเวลา (รายวัน / รายเดือน / รายปี)
@@ -255,7 +256,8 @@ export async function getDashboardData(range: Range, includeMoney: boolean, now:
         unit_price: Number(item.unit_price),
       };
       // ยอดของรายการนี้ × จำนวนห้อง (ทุกห้องใช้รายการเดียวกัน) สูตรเดียวกับใบเสนอราคา
-      const amount = lineTotal(line, item.product.price_unit) * quotation.set_count;
+      //   ราคาร้านรวม VAT แล้ว → แยก VAT ออก ให้ได้ยอดขายก่อน VAT
+      const amount = splitVat(lineTotal(line, item.product.price_unit) * quotation.set_count).beforeVat;
       const category = salesByCategory.find((row) => row.category_id === item.product.catalog.category_id);
       if (!category) continue;
       if (key === currentKey) category.current += amount;

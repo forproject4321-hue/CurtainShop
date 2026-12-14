@@ -14,7 +14,7 @@ import { useCart, type CartItem } from "@/components/liff/CartProvider";
 import { Panel } from "@/components/liff/ui";
 import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerErrors, estimateBuyerFrom, estimateBuyerProblem, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
 import { isAreaUnit, lineArea, lineTotal, missingSize, STANDARD_RAIL } from "@/lib/pricing";
-import { r2, VAT_RATE } from "@/lib/documents";
+import { r2, splitVat } from "@/lib/documents";
 import { MAX_ROOMS } from "@/lib/room";
 
 // ============================================================
@@ -89,12 +89,12 @@ function groupByRoom(list: Item[]): { room: string | null; items: Item[] }[] {
 }
 
 // ยอดรวม: คิดเหมือน server (priceItems ใน lib/quotation.ts) ตัวเลขจะได้ตรงกัน
-//   ทุกห้องใช้รายการเดียวกัน → ยอดต่อ 1 ห้อง × จำนวนห้อง แล้วค่อยบวก VAT
+//   ทุกห้องใช้รายการเดียวกัน → ยอดต่อ 1 ห้อง × จำนวนห้อง (ราคาร้านรวม VAT แล้ว ไม่บวกเพิ่ม แค่แยกออกมาโชว์)
 function sumUp(list: Item[], rooms: number) {
   const roomSubTotal = r2(list.reduce((s, i) => s + lineTotal(i, i.price_unit), 0));
-  const subTotal = r2(roomSubTotal * rooms);
-  const vat = r2(subTotal * VAT_RATE);
-  return { rooms, roomSubTotal, subTotal, vat, total: r2(subTotal + vat) };
+  const total = r2(roomSubTotal * rooms);
+  const { beforeVat, vat } = splitVat(total);
+  return { rooms, roomSubTotal, beforeVat, vat, total };
 }
 
 export default function LiffEstimate() {
@@ -438,10 +438,10 @@ function RoomStepper({ value, onChange, error }: { value: string; onChange: (v: 
   );
 }
 
-// ยอดรวม: ราคาต่อห้อง → ติดเหมือนกันกี่ห้อง → ยอดรวมสินค้า / VAT / รวมทั้งสิ้น
+// ยอดรวม: ราคาต่อห้อง → ติดเหมือนกันกี่ห้อง → มูลค่าก่อน VAT / VAT / รวมทั้งสิ้น
 //   ส่ง roomInput = แก้จำนวนห้องได้ (ขั้นสรุปราคา) / ไม่ส่ง = แสดงอย่างเดียว (ใบประเมินราคา โชว์เฉพาะเมื่อมากกว่า 1 ห้อง)
-function Totals({ rooms, roomSubTotal, subTotal, vat, total, roomInput, roomError }: {
-  rooms: number; roomSubTotal: number; subTotal: number; vat: number; total: number;
+function Totals({ rooms, roomSubTotal, beforeVat, vat, total, roomInput, roomError }: {
+  rooms: number; roomSubTotal: number; beforeVat: number; vat: number; total: number;
   roomInput?: React.ReactNode; roomError?: string;
 }) {
   const showRooms = Boolean(roomInput) || rooms > 1;
@@ -461,10 +461,10 @@ function Totals({ rooms, roomSubTotal, subTotal, vat, total, roomInput, roomErro
           {roomError && <p className="text-sm text-red-600" role="alert">{roomError}</p>}
         </div>
       )}
-      <div className="flex justify-between text-muted-foreground"><span>ยอดรวมสินค้า</span><span className="font-mono">{baht(subTotal)}</span></div>
+      <div className="flex justify-between text-muted-foreground"><span>มูลค่าสินค้า (ก่อน VAT 7%)</span><span className="font-mono">{baht(beforeVat)}</span></div>
       <div className="flex justify-between text-muted-foreground"><span>ภาษีมูลค่าเพิ่ม (VAT 7%)</span><span className="font-mono">{baht(vat)}</span></div>
       <div className="flex justify-between items-baseline border-t-2 border-foreground/80 pt-2">
-        <span className="text-lg font-bold">รวมทั้งสิ้น / Total</span>
+        <span className="text-lg font-bold">รวมทั้งสิ้น (รวม VAT)</span>
         <span className="text-2xl font-bold font-mono text-primary">{baht(total)}</span>
       </div>
     </div>

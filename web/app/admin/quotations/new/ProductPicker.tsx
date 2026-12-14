@@ -16,8 +16,8 @@ export type Product = {
 
 type Props = {
     products: Product[];                // รายการสินค้าทั้งหมดจากฐานข้อมูล
-    rowNumber: number;                  // เลขรายการที่กำลังเปลี่ยน เริ่มที่ 1 เช่น 3 → "รายการที่ 3"
-    currentName: string;                // ชื่อสินค้าเดิมของรายการนี้ ให้แอดมินเห็นว่ากำลังเปลี่ยนตัวไหน
+    rowNumber: number;                  // เลขรายการที่กำลังเปลี่ยน/เพิ่ม เริ่มที่ 1 เช่น 3 → "รายการที่ 3"
+    currentName: string | null;         // ชื่อสินค้าเดิมของรายการนี้ ให้แอดมินเห็นว่ากำลังเปลี่ยนตัวไหน (null = เพิ่มสินค้าใหม่ ไม่มีของเดิม)
     onPick: (product: Product) => void; // บอกแม่ว่าเลือกสินค้าตัวนี้
     onClose: () => void;                // บอกแม่ให้ปิดหน้าต่าง (ไม่ได้เลือกอะไร)
 }
@@ -57,8 +57,13 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                 {/* บล็อก 1: หัว + ปุ่มปิด */}
                 <div className="flex items-start justify-between gap-4 px-6 pt-6">
                     <div>
-                        <h2 className="text-xl font-semibold">เปลี่ยนสินค้า รายการที่ {rowNumber}</h2>
-                        <p className="text-sm text-muted-foreground">ตอนนี้: {currentName}</p>
+                        {/* หน้าต่างเดียวใช้ทั้งเพิ่มและเปลี่ยน (design-mockups/quotation-new-v2 ภาพที่ 2) */}
+                        <h2 className="text-xl font-semibold">
+                            {currentName === null ? "เพิ่มสินค้า" : "เปลี่ยนสินค้า"} รายการที่ {rowNumber}
+                        </h2>
+                        {currentName !== null && (
+                            <p className="text-sm text-muted-foreground">ตอนนี้: {currentName}</p>
+                        )}
                     </div>
                     <button type="button" aria-label="ปิด"
                         className="rounded-lg bg-muted p-2 cursor-pointer transition-colors hover:bg-border"

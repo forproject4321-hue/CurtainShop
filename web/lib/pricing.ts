@@ -149,17 +149,6 @@ export function lineTotal(line: Line, priceUnit: Unit): number {
   return r2(quantity * price);
 }
 
-// ราคารวมของรายการที่ใช้จริงบนใบเสนอราคา (docs/notes-admin-quotation.md ข้อ 6)
-//   ผ้าบางชนิดสูตรยังคิดไม่ตรงกับร้าน → แอดมินใส่ "ราคารวมของรายการ" เองได้ (ไม่แก้ราคาต่อหน่วย)
-//   manualTotal มีค่า = ใช้ราคาที่ใส่ / null = สูตรปกติ (lineTotal)
-//   ผ้า ฿500/หลา ระบบคิด ฿2,300 ร้านคิดจริง ฿2,800 → (line, "หลา", 2800) → 2800 · (line, "หลา", null) → 2300
-export function finalLineTotal(line: Line, priceUnit: Unit, manualTotal: number | null): number {
-  if (manualTotal !== null) {
-    return r2(manualTotal);
-  }
-  return lineTotal(line, priceUnit);
-}
-
 // พื้นที่รวม / ความยาวรวม (ไว้แสดงผล เช่น "พื้นที่รวม 3.00 ตร.ม.")
 //   สินค้าชิ้น/ชุด → null (ไม่มีขนาดให้แสดง)
 export function lineArea(line: Line, priceUnit: Unit): number | null {

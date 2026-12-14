@@ -8,6 +8,14 @@ export const FA_DOC_TYPE = { quotation: 3, billingNote: 5, taxInvoice: 7 } as co
 
 export const r2 = (n: number) => Math.round(n * 100) / 100;
 
+// ราคาสินค้าของร้านรวม VAT แล้ว (ใบเสนอราคาของร้าน: "ราคาข้างต้นเป็นราคาที่รวมภาษีมูลค่าเพิ่ม (VAT 7%) แล้ว")
+//   ยอดรวมจึงไม่บวก VAT เพิ่ม แค่แยก VAT ออกมาโชว์: VAT = ยอด × 7/107 · ก่อน VAT = ยอด − VAT
+//   10,700 → { beforeVat: 10000, vat: 700 } · 1,000 → { beforeVat: 934.58, vat: 65.42 }
+export function splitVat(total: number) {
+  const vat = r2((total * VAT_RATE) / (1 + VAT_RATE));
+  return { beforeVat: r2(total - vat), vat };
+}
+
 // yyyy-MM-dd ตามเวลาไทย
 export const today = (addDays = 0) =>
   new Date(Date.now() + addDays * 86400000).toLocaleDateString("sv-SE", { timeZone: "Asia/Bangkok" });
@@ -15,7 +23,6 @@ export const today = (addDays = 0) =>
 // ข้อมูลลูกค้าที่คัดลอกลงใบเสนอราคา (quotation.details.customer)
 //   ใช้ที่ลูกค้ากรอกในใบประเมินราคา (price_estimate.details.billing: บุคคลธรรมดา / นิติบุคคล)
 //   ใบประเมินเก่าที่ยังไม่มี billing = ข้อมูลของฉัน (ตาราง customer) เป็นบุคคลธรรมดา
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function buyerSnapshot(customer: any, estimateDetails: any) {
   const billing = estimateDetails?.billing;
   if (billing?.name) return { ...billing };
@@ -42,6 +49,8 @@ export function contactFields(c: any) {
     contactBranch: branchText(c),
     // 1 = บุคคลธรรมดา, 3 = นิติบุคคล; สำเนาเก่าที่ไม่มี contact_group เดาจากเลขผู้เสียภาษี
     contactGroup: c.contact_group ? (c.contact_group === "company" ? 3 : 1) : c.tax_id ? 3 : 1,
+    // id รายชื่อใน FA (faContactId ใน lib/flowaccount.ts) ไม่มี = undefined → JSON ตัดช่องนี้ทิ้ง ส่งแบบไม่ระบุ id
+    contactId: c.fa_contact_id ? Number(c.fa_contact_id) : undefined,
   };
 }
 
@@ -54,7 +63,7 @@ export function amountFields(amount: number, itemName: string) {
     subTotal: amount, // required
     discountAmount: 0,
     totalAfterDiscount: amount, // required
-    vatAmount: r2((amount * VAT_RATE) / (1 + VAT_RATE)),
+    vatAmount: splitVat(amount).vat,
     grandTotal: amount, // required
     items: [{ type: 3, name: itemName, quantity: 1, unitName: "งาน", pricePerUnit: amount, total: amount }], // required
   };

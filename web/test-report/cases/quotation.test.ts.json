@@ -1,0 +1,269 @@
+[
+  {
+    "no": "22",
+    "category": "Pricing (VAT)",
+    "scenario": "แยก VAT จากยอดรวม VAT ลงตัว",
+    "prerequisites": "ราคาร้านรวม VAT 7% แล้ว",
+    "data": "฿10,700",
+    "steps": [
+      "splitVat(10700)"
+    ],
+    "expected": "ก่อน VAT ฿10,000 + VAT ฿700",
+    "id": "TC-UC12-22",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "23",
+    "category": "Pricing (VAT)",
+    "scenario": "แยก VAT แล้วปัดเศษ บวกกลับได้ยอดเดิมพอดี",
+    "prerequisites": "ราคาร้านรวม VAT 7% แล้ว",
+    "data": "฿1,000",
+    "steps": [
+      "splitVat(1000)",
+      "บวก ก่อน VAT + VAT"
+    ],
+    "expected": "ก่อน VAT ฿934.58 + VAT ฿65.42 = ฿1,000",
+    "id": "TC-UC12-23",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "24",
+    "category": "Pricing (VAT)",
+    "scenario": "ยอด 0 บาท",
+    "prerequisites": "-",
+    "data": "฿0",
+    "steps": [
+      "splitVat(0)"
+    ],
+    "expected": "฿0 + ฿0",
+    "id": "TC-UC12-24",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "25",
+    "category": "Pricing",
+    "scenario": "คิดราคาทั้งใบ 1 ชุด (ยอดรวมไม่บวก VAT เพิ่ม)",
+    "prerequisites": "ใบตัวอย่างเหมือนใบ QT202612140002 ใน FA (5 รายการ)",
+    "data": "รีโมท 890 × 2 · รางโชว์ 1,800 × 2 · ผ้า 1 × 1 ม. 1,750 · ราง 950 × 2 ม. · ราง 950 × 1 ม. · 1 ชุด",
+    "steps": [
+      "priceItems(rows, 1 ชุด)",
+      "ตรวจยอดรวม / ก่อน VAT / VAT / มัดจำ"
+    ],
+    "expected": "รวม ฿9,980 = ก่อน VAT ฿9,327.10 + VAT ฿652.90 · มัดจำ ฿4,990",
+    "id": "TC-UC12-25",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "26",
+    "category": "Pricing",
+    "scenario": "ติดเหมือนกันหลายชุด → ยอดต่อชุด × จำนวนชุด",
+    "prerequisites": "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    "data": "3 ชุด",
+    "steps": [
+      "priceItems(rows, 3 ชุด)",
+      "ตรวจยอดต่อชุด / ยอดรวม / มัดจำ"
+    ],
+    "expected": "ต่อชุด ฿9,980 × 3 = ฿29,940 · มัดจำ ฿14,970",
+    "id": "TC-UC12-26",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "27",
+    "category": "Validation",
+    "scenario": "จำนวนเป็น 0 → error บอกชื่อสินค้า",
+    "prerequisites": "-",
+    "data": "\"ผ้าม่าน A\" จำนวน 0",
+    "steps": [
+      "priceItems()",
+      "ตรวจข้อความ error"
+    ],
+    "expected": "error มีชื่อ \"ผ้าม่าน A\"",
+    "id": "TC-UC12-27",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "28",
+    "category": "Validation",
+    "scenario": "ผ้าม่านไม่กรอกสูง → error ขอขนาดให้ครบ",
+    "prerequisites": "-",
+    "data": "\"ผ้าม่าน A\" ตร.ม. กว้าง 2, สูง null",
+    "steps": [
+      "priceItems()",
+      "ตรวจข้อความ error"
+    ],
+    "expected": "error มี \"กรุณากรอกขนาดให้ครบ\"",
+    "id": "TC-UC12-28",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "29",
+    "category": "Integration (FlowAccount)",
+    "scenario": "ส่ง FA แบบราคารวม VAT ยอดตรงกับระบบ",
+    "prerequisites": "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    "data": "1 ชุด, reference \"Q30\"",
+    "steps": [
+      "faQuotationBody()",
+      "ตรวจยอดและ reference"
+    ],
+    "expected": "isVatInclusive true · subTotal = grandTotal = ฿9,980 · VAT ฿652.90 · reference \"Q30\"",
+    "id": "TC-UC12-29",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "30",
+    "category": "Integration (FlowAccount)",
+    "scenario": "หมายเหตุ 3 ข้อตามใบของร้าน",
+    "prerequisites": "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    "data": "1 ชุด",
+    "steps": [
+      "faQuotationBody()",
+      "ตรวจ remarks"
+    ],
+    "expected": "1. รวม VAT 7% แล้ว · 2. ยืนราคา 30 วัน · 3. ส่งมอบ 90 วัน",
+    "id": "TC-UC12-30",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "31",
+    "category": "Integration (FlowAccount)",
+    "scenario": "แบบเบสิก (ไม่ระบุห้อง 1 ชุด): ผ้ามีแค่ขนาด / ราง-อุปกรณ์ไม่มีรายละเอียด",
+    "prerequisites": "ใบตัวอย่างเดียวกับ TC-UC12-25",
+    "data": "1 ชุด ไม่ระบุห้อง",
+    "steps": [
+      "faQuotationBody()",
+      "ตรวจ description ของรีโมท / ผ้า / ราง"
+    ],
+    "expected": "รีโมท \"\" · ผ้า \"1 ม. x 1 ม. x 1 หน้าต่าง\" · ราง \"\"",
+    "id": "TC-UC12-31",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "32",
+    "category": "Integration (FlowAccount)",
+    "scenario": "แบบแยกห้อง: ชื่อห้องขึ้นหน้าสุด",
+    "prerequisites": "-",
+    "data": "ผ้า A 2 × 1.5 ม. ห้องนอน + ราง B 2 ม. ห้องนอน",
+    "steps": [
+      "faQuotationBody()",
+      "ตรวจ description"
+    ],
+    "expected": "ผ้า \"ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง\" · ราง \"ห้องนอน\"",
+    "id": "TC-UC12-32",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "33",
+    "category": "Integration (FlowAccount)",
+    "scenario": "แบบติดหลายชุด: ทุกรายการบอกจำนวนชุด และจำนวนคูณชุดแล้ว",
+    "prerequisites": "-",
+    "data": "ผ้า A 1 × 1 ม. ห้องน้ำ + ราง B 2 ม. · 7 ชุด",
+    "steps": [
+      "faQuotationBody()",
+      "ตรวจ description และ quantity"
+    ],
+    "expected": "description ลงท้าย \"(ติดเหมือนกัน 7 ชุด)\" · ผ้า 7 ตร.ม. · ราง 14 ม.",
+    "id": "TC-UC12-33",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "34",
+    "category": "Integration (FlowAccount)",
+    "scenario": "แบบติดหลายชุด: หมายเหตุบอกยอดต่อ 1 ชุด และไม่มีคำว่า 'ห้อง' ปน",
+    "prerequisites": "-",
+    "data": "ผ้า A 1 × 1 ม. ฿1,500 · 2 ชุด",
+    "steps": [
+      "faQuotationBody()",
+      "ตรวจ remarks"
+    ],
+    "expected": "มี \"ติดเหมือนกัน 2 ชุด: ราคาต่อ 1 ชุด 1,500.00 บาท x 2 ชุด = 3,000.00 บาท\" และไม่มีคำว่า \"ห้อง\"",
+    "id": "TC-UC12-34",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "35",
+    "category": "Validation",
+    "scenario": "ข้อมูลครบ → ผ่าน",
+    "prerequisites": "-",
+    "data": "estimate_id 46, สินค้า 14 ขนาด 1 × 1 ม.",
+    "steps": [
+      "createQuotationSchema.safeParse()"
+    ],
+    "expected": "success = true",
+    "id": "TC-UC12-35",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "36",
+    "category": "Validation",
+    "scenario": "ไม่มีรายการสินค้า → ไม่ผ่าน",
+    "prerequisites": "-",
+    "data": "estimate_id 46, items: []",
+    "steps": [
+      "createQuotationSchema.safeParse()"
+    ],
+    "expected": "success = false",
+    "id": "TC-UC12-36",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "37",
+    "category": "Validation",
+    "scenario": "ชื่อห้องยาวเกิน 100 ตัวอักษร → ไม่ผ่าน",
+    "prerequisites": "-",
+    "data": "room_name = \"ก\" × 101",
+    "steps": [
+      "createQuotationSchema.safeParse()"
+    ],
+    "expected": "success = false",
+    "id": "TC-UC12-37",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  },
+  {
+    "no": "38",
+    "category": "Security",
+    "scenario": "หน้าเว็บส่งราคามาเอง → ถูกตัดทิ้ง",
+    "prerequisites": "-",
+    "data": "สินค้า 14 แนบ unit_price: 1",
+    "steps": [
+      "createQuotationSchema.safeParse()",
+      "ตรวจรายการที่ได้"
+    ],
+    "expected": "ผ่าน แต่ไม่มี unit_price (server ไม่รับราคาจากหน้าเว็บ)",
+    "id": "TC-UC12-38",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/quotation.test.ts"
+  }
+]

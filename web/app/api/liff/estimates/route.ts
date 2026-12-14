@@ -8,12 +8,21 @@
 //   billing = ข้อมูลลูกค้าบนเอกสาร (บุคคลธรรมดา / นิติบุคคล) เก็บใน price_estimate.details.billing
 //     ไม่แก้ข้อมูลของฉัน (ตาราง customer) แอดมินทำใบเสนอราคาเมื่อไร ระบบคัดลอกไป quotation.details.customer
 import { NextResponse } from "next/server";
-import { pool } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { currentCustomer, unauthorized } from "@/lib/liff-auth";
 import { priceItems, type SourceRow } from "@/lib/quotation";
 import { isAreaUnit, isRailProduct, STANDARD_RAIL } from "@/lib/pricing";
 import { parseEstimateBuyer } from "@/lib/buyer";
 import { MAX_ROOM_NAME, MAX_ROOMS, cleanRoomName } from "@/lib/room";
+
+// สินค้า 1 ตัวจากตาราง product (เฉพาะช่องที่ใช้คิดราคา)
+type ProductRow = {
+  product_id: number;
+  name: string;
+  base_price: number;                              // ราคาต่อหน่วย (บาท)
+  price_unit: string;                              // หน่วย เช่น "หลา" "เมตร" "ชุด"
+  product_details: Record<string, unknown> | null; // product.details เช่น { tags: ["ราง"] }
+};
 
 export async function POST(req: Request) {
   const c = await currentCustomer(req);
@@ -49,13 +58,24 @@ export async function POST(req: Request) {
   const buyer = parseEstimateBuyer(body.billing);
   if (buyer.error) return NextResponse.json({ error: buyer.error }, { status: 400 });
 
-  const client = await pool.connect();
   try {
-    const products = await client.query(
-      `select product_id, name, base_price, price_unit, details as product_details from product where product_id = any($1::int[])`,
-      [[...input.map((i) => Number(i.product_id)), ...input.map((i) => Number(i.rail_id ?? 0))]],
-    );
-    const byId = new Map(products.rows.map((p) => [p.product_id, p]));
+    // รหัสสินค้าที่ต้องดึง: สินค้าทุกรายการ + รางพิเศษ (ไม่มีราง = 0 ไม่เจออะไร)
+    const productIds = [...input.map((i) => Number(i.product_id)), ...input.map((i) => Number(i.rail_id ?? 0))];
+    const products = await prisma.product.findMany({
+      where: { product_id: { in: productIds } },
+      select: { product_id: true, name: true, base_price: true, price_unit: true, details: true },
+    });
+    // แปลงเป็นรูปเดียวกับ SourceRow: base_price (Decimal) → number / details → product_details
+    const byId = new Map<number, ProductRow>();
+    for (const product of products) {
+      byId.set(product.product_id, {
+        product_id: product.product_id,
+        name: product.name,
+        base_price: Number(product.base_price),
+        price_unit: product.price_unit,
+        product_details: product.details as Record<string, unknown> | null,
+      });
+    }
     const missing = input.filter((i) => !byId.has(Number(i.product_id)));
     if (missing.length) return NextResponse.json({ error: "ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่" }, { status: 400 });
     // rail_id ต้องเป็นสินค้าที่มีอยู่ และติด tag "ราง" (กันส่ง id ผ้าม่านมาเป็นราง)
@@ -75,6 +95,7 @@ export async function POST(req: Request) {
     for (let idx = 0; idx < input.length; idx++) {
       const item = input[idx];
       const product = byId.get(Number(item.product_id));
+      if (product === undefined) continue; // ตรวจ missing ไปแล้วข้างบน ไม่เกิดจริง (บอก TypeScript ว่ามีค่า)
       rows.push({
         ...product, id: rows.length,
         width: item.width ?? null, height: item.height ?? null, quantity: Number(item.quantity ?? 1),
@@ -82,12 +103,13 @@ export async function POST(req: Request) {
       rowRooms.push(roomNames[idx]);
 
       if (!isAreaUnit(product.price_unit)) continue; // รางมีเฉพาะผ้าม่าน
-      let rail = { ...STANDARD_RAIL, product_details: null };
+      let rail: ProductRow = { ...STANDARD_RAIL, product_details: null };
       // จำนวนราง: รางพิเศษที่ส่งจำนวนมา = ใช้ตามนั้น / อื่นๆ = จำนวนบานเดียวกับผ้าม่าน
       //   ตรวจ 1–MAX_QTY ใน priceItems เหมือนจำนวนของทุกแถว (ส่ง 0 / 1.5 / "abc" มา = error)
       let railQuantity = Number(item.quantity ?? 1);
       if (item.rail_id != null) {
-        rail = byId.get(Number(item.rail_id));
+        const specialRail = byId.get(Number(item.rail_id));
+        if (specialRail !== undefined) rail = specialRail; // ตรวจ badRail ไปแล้วข้างบน ต้องเจอเสมอ
         if (item.rail_qty != null) {
           railQuantity = Number(item.rail_qty);
         }
@@ -103,30 +125,41 @@ export async function POST(req: Request) {
     const priced = priceItems(rows, new Map(), roomCount);
     if (priced.error !== null) return NextResponse.json({ error: priced.error }, { status: 400 });
 
-    await client.query("begin");
-    const e = await client.query(
-      `insert into price_estimate (customer_id, method, total_price, set_count, details)
-       values ($1, $2, $3, $4, $5) returning *`,
-      [c.customer_id, method, priced.grandTotal, roomCount, { billing: buyer.values }],
-    );
-    const estimate = e.rows[0];
-    for (const i of priced.items) {
-      // รางมาตรฐานไม่มีในตาราง product จึงบันทึกเป็นแถวไม่ได้ (ยอดรวมนับให้แล้ว)
-      //   TODO: แอดมินยังไม่เห็นรางมาตรฐานเป็นแถวในใบประเมินราคา รอถามร้านเรื่องรางก่อนค่อยตัดสินใจ
-      if (i.product_id === STANDARD_RAIL.product_id) continue;
-      // width / height ในตารางห้ามว่าง: อุปกรณ์ (ชุด/ชิ้น) เก็บเป็น 0
-      // i.id = ลำดับใน rows (ตั้งไว้ตอนสร้าง rows) จึงหยิบชื่อห้องของแถวเดียวกันได้
-      await client.query(
-        `insert into price_estimate_item (estimate_id, product_id, width, height, quantity, room_name) values ($1, $2, $3, $4, $5, $6)`,
-        [estimate.estimate_id, i.product_id, i.width ?? 0, i.height ?? 0, i.windows, rowRooms[i.id]],
-      );
-    }
-    await client.query("commit");
+    // บันทึก 2 ตารางพร้อมกัน: ใบประเมิน + รายการ ถ้าพังกลางทาง Prisma ย้อนกลับให้ทั้งหมด (ไม่เหลือใบที่ไม่มีรายการ)
+    const estimate = await prisma.$transaction(async (tx) => {
+      const created = await tx.price_estimate.create({
+        data: {
+          customer_id: c.customer_id,
+          method: method,
+          total_price: priced.grandTotal,
+          set_count: roomCount,
+          details: { billing: buyer.values },
+        },
+      });
+
+      // แถวที่จะบันทึกลง price_estimate_item
+      const itemRows = [];
+      for (const i of priced.items) {
+        // รางมาตรฐานไม่มีในตาราง product จึงบันทึกเป็นแถวไม่ได้ (ยอดรวมนับให้แล้ว)
+        //   TODO: แอดมินยังไม่เห็นรางมาตรฐานเป็นแถวในใบประเมินราคา รอถามร้านเรื่องรางก่อนค่อยตัดสินใจ
+        if (i.product_id === STANDARD_RAIL.product_id) continue;
+        // width / height ในตารางห้ามว่าง: อุปกรณ์ (ชุด/ชิ้น) เก็บเป็น 0
+        // i.id = ลำดับใน rows (ตั้งไว้ตอนสร้าง rows) จึงหยิบชื่อห้องของแถวเดียวกันได้
+        itemRows.push({
+          estimate_id: created.estimate_id,
+          product_id: i.product_id,
+          width: i.width ?? 0,
+          height: i.height ?? 0,
+          quantity: i.windows,
+          room_name: rowRooms[i.id],
+        });
+      }
+      // createMany บันทึกตามลำดับใน array → item_id เรียงเหมือนเดิม (หน้าแอดมินดูรางพิเศษจาก "แถวถัดไป")
+      await tx.price_estimate_item.createMany({ data: itemRows });
+      return created;
+    });
     return NextResponse.json({ estimate }, { status: 201 });
   } catch (err) {
-    await client.query("rollback").catch(() => {});
     return NextResponse.json({ error: (err as Error).message }, { status: 500 });
-  } finally {
-    client.release();
   }
 }
