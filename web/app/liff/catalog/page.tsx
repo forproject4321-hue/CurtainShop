@@ -2,7 +2,6 @@
 // หน้าแคตตาล็อกลายผ้า (Use Case 2–3) ค้นหา / กรองลายผ้า มีทางลัดไปหน้าสรุปราคา
 //   ดึงสินค้าจริงจาก GET /api/liff/catalog แล้วค้นหา / กรอง / เรียงในเครื่อง
 // ยังไม่เสร็จ:
-//   - ค้นหาด้วยรูป (ปุ่มกล้อง) ยังแค่แสดงรูปที่เลือก ไม่ได้ค้นจริง
 //   - ยังไม่มีวันที่เพิ่มสินค้า "ล่าสุด / เก่าสุด" เลยเรียงตาม product_id แทน
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -28,6 +27,7 @@ const money = (n: number) => `฿${n.toLocaleString("th-TH")}`;
 const unique = (list: string[]) => [...new Set(list)];
 const CHIP = "shrink-0 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors";
 const chipTone = (on: boolean) => (on ? "border-stone-900 bg-stone-900 text-white" : "border-stone-300 bg-white text-stone-800 active:bg-stone-100");
+const MAX_PHOTO_BYTES = 10 * 1024 * 1024; // 10 MB ต้องตรงกับ route search-image
 
 type Panel = "category" | "catalog" | "price";
 
@@ -160,10 +160,18 @@ export default function LiffCatalog() {
   const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
   const [edge, setEdge] = useState({ start: false, end: false }); // ยังเลื่อนไปทางซ้าย / ขวาได้อีกไหม
 
-  // ผลค้นด้วย AI: product_id → คะแนน เช่น Map { 12 → 0.677, 18 → 0.675 } / null = ไม่ได้ใช้ AI
-const [aiScores, setAiScores] = useState<Map<number, number> | null>(null);
-const [aiQuery, setAiQuery] = useState(""); // คำที่ส่งให้ AI ครั้งล่าสุด (พิมพ์เปลี่ยน = ผลเก่าใช้ไม่ได้แล้ว)
-const [aiLoading, setAiLoading] = useState(false);
+  // ผลค้นด้วย AI: product_id → คะแนน เช่น Map { 12 -> 0.677, 18 -> 0.675 } / null = ไม่ได้ใช้ AI
+  const [aiScores, setAiScores] = useState<Map<number, number> | null>(null);
+  const [aiQuery, setAiQuery] = useState(""); // คำที่ส่งให้ AI ครั้งล่าสุด (พิมพ์เปลี่ยน = ผลเก่าใช้ไม่ได้แล้ว)
+  const [aiLoading, setAiLoading] = useState(false);
+
+  // ผลค้นด้วยรูป: product_id -> คะแนน / null = ไม่ได้ค้นด้วยรูป
+  const [photoScores, setPhotoScores] = useState<Map<number, number> | null>(null);
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  // เลขรอบค้นด้วยรูปล่าสุด: ผลที่กลับมาจากรอบเก่า (กด ✕ แล้ว / เลือกรูปใหม่แล้ว) จะถูกทิ้ง
+  //   ใช้ useRef ไม่ใช่ useState เพราะแค่จำเลขไว้เทียบ ไม่ต้องวาดหน้าใหม่ตอนเลขเปลี่ยน
+  const photoRequest = useRef(0);
 
   useEffect(() => () => { if (photo) URL.revokeObjectURL(photo); }, [photo]);
 
@@ -235,14 +243,17 @@ const [aiLoading, setAiLoading] = useState(false);
   const fabrics = useMemo(() => {
     const q = query.trim().toLowerCase();
 
-    // คะแนน AI ของสินค้า: BK-108 → 0.677 / ไม่อยู่ในผล AI หรือไม่ได้ใช้ AI → 0 (ไปอยู่ท้าย)
+    // คะแนน AI ของสินค้า: BK-108 -> 0.677 / ไม่อยู่ในผล AI หรือไม่ได้ใช้ AI → 0 (ไปอยู่ท้าย)
     function aiScore(fabric: Fabric) {
+      if (photoScores) return photoScores.get(fabric.product_id) ?? 0;
       if (!aiActive) return 0;
       return aiScores?.get(fabric.product_id) ?? 0;
     }
 
     // ตรงกับคำค้นไหม: มีคำนี้อยู่ตรงๆ (เช่น รหัส "BK-105") หรือ AI บอกว่าใกล้เคียง
     function matchesQuery(fabric: Fabric) {
+      // ค้นด้วยรูป: แสดงเฉพาะสินค้าที่ AI ส่งกลับมา (ไม่มีคำค้นให้เทียบ)
+      if (photoScores) return photoScores.has(fabric.product_id);
       if (!q) return true;
       const lightLabel = fabric.light_filter ? LIGHT_LABEL[fabric.light_filter] : "";
       // ข้อความทุกช่องที่ค้นได้ เช่น ["BK-105", "ผ้าม่านกันแสงสีเทา", "ทึบแสง", "เทา", ...]
@@ -255,21 +266,22 @@ const [aiLoading, setAiLoading] = useState(false);
       && (!category || f.category === category) && (!popular || f.orders > 0) && (!catalog.length || catalog.includes(f.catalog))
       && (lo === null || f.base_price >= lo) && (hi === null || f.base_price <= hi));
 
-  // ลำดับการเรียง: ราคา (ถ้าเลือก) → คะแนน AI (ถ้ากด Enter) → ยอดนิยม → วันที่ (ยังไม่มีวันที่ ใช้ product_id แทน)
+  // ลำดับการเรียง: ราคา (ถ้าเลือก) -> คะแนน AI (ถ้ากด Enter) → ยอดนิยม → วันที่ (ยังไม่มีวันที่ ใช้ product_id แทน)
     const byDate = (a: Fabric, b: Fabric) => (newest ? b.product_id - a.product_id : a.product_id - b.product_id);
     return list.sort((a, b) =>
       (priceSort === "asc" ? a.base_price - b.base_price : priceSort === "desc" ? b.base_price - a.base_price : 0)
       || (aiScore(b) - aiScore(a))
       || (popular ? b.orders - a.orders : 0) || byDate(a, b));
-  }, [products, query, category, popular, catalog, lo, hi, priceSort, newest, aiActive, aiScores]);
+  }, [products, query, category, popular, catalog, lo, hi, priceSort, newest, aiActive, aiScores, photoScores]);
 
   const clearPrice = () => { setPriceSort(""); setMinPrice(""); setMaxPrice(""); };
   const resetFilters = () => { setCategory(""); setPopular(false); setCatalog([]); clearPrice(); setOpen(null); };
   const toggleOpen = (p: Panel) => setOpen((v) => (v === p ? null : p));
 
   //กด Enter -> ถาม AI แล้วเก็บคะแนนไว้ / ถ้า AI ใช้ไม่ได้ให้ล้างผลแล้วกลับไปค้นแบบเดิม
-  // "ม่านทึบแสง" → aiScores = Map { 12 → 0.677, ... }
+  // "ม่านทึบแสง" -> aiScores = Map { 12 → 0.677, ... }
   async function searchWithAi() {
+    clearPhoto(); //ถ้า search text จะเคลียร์ photo
     const text = query.trim();
     if (text === "") {
       setAiScores(null);
@@ -292,6 +304,62 @@ const [aiLoading, setAiLoading] = useState(false);
     } finally {
       setAiLoading(false);
     }
+  }
+
+  // เลือกรูป -> ส่งให้ AI หาลายที่คล้าย (ล้างคำค้นข้อความทิ้ง ใช้ทีละอย่าง)
+  // รูปผ้าลายดอก -> photoScores = Map { 63 → 0.88, 65 → 0.84, ... }
+  async function searchWithPhoto(file: File) {
+    photoRequest.current += 1;
+    const requestId = photoRequest.current; // เลขของรอบนี้ เช่น 3 กันผลลัพธ์ไม่ตรงรอบ
+    setPhoto(URL.createObjectURL(file));
+    setQuery("");
+    setAiScores(null);
+    setPhotoScores(null);
+    setPhotoError(null);
+
+    // ตรวจหน้าเว็บก่อน ลูกค้าจะได้รู้ทันที ไม่ต้องรออัปโหลด (server ตรวจซ้ำอีกที)
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoError("รูปใหญ่เกิน 10 MB");
+      return;
+    }
+
+    setPhotoLoading(true);
+    try {
+      const form = new FormData();
+      form.append("image", file);
+      const data = await api<{ results: { product_id: number; score: number }[] }>("/api/liff/catalog/search-image", {
+        method: "POST",
+        body: form,
+      });
+      // ลูกค้ากด ✕ หรือเลือกรูปใหม่ไประหว่างรอ → ผลนี้เก่าแล้ว ทิ้งไป
+      if (requestId !== photoRequest.current) return;
+      const scores = new Map<number, number>();
+      for (const item of data.results) {
+        scores.set(item.product_id, item.score);
+      }
+      setPhotoScores(scores);
+    } catch (error) {
+      if (requestId !== photoRequest.current) return;
+      setPhotoError(error instanceof Error ? error.message : "ค้นหาด้วยรูปไม่ได้");
+    } finally {
+      if (requestId === photoRequest.current) setPhotoLoading(false);
+    }
+  }
+
+  // กด ✕ ที่รูป → กลับไปแสดงสินค้าทั้งหมด
+  function clearPhoto() {
+    photoRequest.current += 1; // รอบที่ค้างอยู่ (ถ้ามี) กลายเป็นรอบเก่า ผลจะถูกทิ้ง
+    setPhoto(null);
+    setPhotoScores(null);
+    setPhotoError(null);
+    setPhotoLoading(false);
+  }
+
+  // ข้อความใต้หัวข้อ: บอกลูกค้าว่าตอนนี้เรียงสินค้าตามอะไร
+  function subtitle() {
+    if (photoScores) return "เรียงตามความคล้ายกับรูปที่เลือก";
+    if (aiActive) return `เรียงตามความใกล้เคียงกับ "${aiQuery}"`;
+    return "เลือกดูรายละเอียดและจำลองลายผ้าได้เลยค่ะ :)";
   }
 
   // ออกจากหน้าเว็บ: ในแอป LINE = ปิดหน้า LIFF กลับห้องแชท / เบราว์เซอร์ธรรมดา = ปิดแท็บ
@@ -318,16 +386,18 @@ const [aiLoading, setAiLoading] = useState(false);
             <SlidersHorizontal size={18} className="rotate-90" />
           </button>
           <input ref={fileRef} type="file" accept="image/*" hidden
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) setPhoto(URL.createObjectURL(f)); e.target.value = ""; }} />
+            onChange={(e) => { const file = e.target.files?.[0]; if (file) searchWithPhoto(file); e.target.value = ""; }} />
         </form>
 
         {photo && (
           <div className="flex items-center gap-3 rounded-2xl border border-stone-300 bg-white py-1 pl-1 pr-3">
             {/* eslint-disable-next-line @next/next/no-img-element -- รูป blob: ในเครื่อง ไม่ผ่าน next/image */}
             <img src={photo} alt="" className="size-9 rounded-xl object-cover" />
-            <span className="flex-1 text-sm text-stone-600">ค้นหาลายผ้าที่คล้ายรูปนี้</span>
-            <button type="button" onClick={() => setPhoto(null)} className="text-stone-400" aria-label="ยกเลิกค้นหาด้วยรูป">
-              <X size={16} />
+            <span className={`flex-1 text-sm ${photoError ? "text-red-600" : "text-stone-600"}`}>
+              {photoLoading ? "กำลังหาลายที่คล้ายรูปนี้…" : photoError ?? "ลายผ้าที่คล้ายรูปนี้"}
+            </span>
+            <button type="button" onClick={clearPhoto} className="text-stone-400" aria-label="ยกเลิกค้นหาด้วยรูป">
+            <X size={16} />
             </button>
           </div>
         )}
@@ -335,11 +405,9 @@ const [aiLoading, setAiLoading] = useState(false);
         <div className="flex items-start justify-between gap-3 pt-6">
           <div>
             <h1 className="text-xl font-bold text-stone-900">{categoryTitle(category)}</h1>
-            <p className="mt-0.5 text-xs text-stone-500"><p className="mt-0.5 text-xs text-stone-500">
-              {aiActive ? `เรียงตามความใกล้เคียงกับ "${aiQuery}"` : "เลือกดูรายละเอียดและจำลองลายผ้าได้เลยค่ะ :)"}</p>
-            </p>
+            <p className="mt-0.5 text-xs text-stone-500">{subtitle()}</p>
           </div>
-          <span className="shrink-0 rounded-full border border-stone-200 bg-stone-100 px-3 py-1.5 text-sm text-stone-700">{aiLoading ? "กำลังค้นหา…" : `${products === null ? "…" : fabrics.length} รายการ`}</span>
+          <span className="shrink-0 rounded-full border border-stone-200 bg-stone-100 px-3 py-1.5 text-sm text-stone-700">{aiLoading || photoLoading ? "กำลังค้นหา…" : `${products === null ? "…" : fabrics.length} รายการ`}</span>
         </div>
 
         {showFilters && (
