@@ -1,6 +1,6 @@
 // ทดสอบสูตรราคา (lib/pricing.ts)  รันด้วย: npm test
 //   ตัวเลขที่คาดหวังทุกตัว คิดมือไว้ก่อน แล้วให้โค้ดคิดเทียบ ถ้าไม่ตรง = สูตรในโค้ดผิด
-import { billedQuantity, finalLineTotal, lineTotal, missingSize } from "@/lib/pricing";
+import { billedQuantity, lineTotal, missingSize } from "@/lib/pricing";
 
 // ============================================================
 // ผ้าจีบ หน่วยหลา: (กว้าง ÷ 2 + 0.15) × 2 × 2 × บาน → แปลงเมตรเป็นหลา (÷ 0.9144)
@@ -86,25 +86,3 @@ describe("missingSize: กรอกขนาดครบไหม", () => {
   });
 });
 
-// ============================================================
-// finalLineTotal: แอดมินใส่ราคารวมเอง (ใส่ราคาเอง) → ใช้ราคานั้นแทนสูตร / ไม่ใส่ (null) → ใช้สูตรเดิม
-// ============================================================
-describe("finalLineTotal: ราคารวมที่แอดมินใส่เอง", () => {
-  const line = { width: 2, height: 2.5, quantity: 1, unit_price: 500 };
-
-  test("ไม่ใส่ราคาเอง (null) → ใช้สูตร = ฿2,515 (เท่ากับ lineTotal)", () => {
-    expect(finalLineTotal(line, "หลา", null)).toBe(2515);
-  });
-
-  test("ใส่ราคาเอง ฿3,000 → ได้ ฿3,000 ไม่สนสูตร", () => {
-    expect(finalLineTotal(line, "หลา", 3000)).toBe(3000);
-  });
-
-  test("ใส่ทศนิยมเกิน 2 ตำแหน่ง ฿1,234.567 → ปัดเป็น ฿1,234.57", () => {
-    expect(finalLineTotal(line, "หลา", 1234.567)).toBe(1234.57);
-  });
-
-  test("ใส่ 0 → ได้ 0 (ฟังก์ชันไม่กันเอง หน้าฟอร์มต้องกันด้วย badManualTotal)", () => {
-    expect(finalLineTotal(line, "หลา", 0)).toBe(0);
-  });
-});

@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { MapPin, Phone } from "lucide-react";
 import { pool } from "@/lib/db";
 import { lineArea, lineTotal } from "@/lib/pricing";
+import { splitVat } from "@/lib/documents";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { DocLinks } from "@/components/admin/DocLinks";
 import { Badge, baht, ButtonLink, Card, PageHeader, Table, thDate } from "@/components/admin/ui";
@@ -27,11 +28,11 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
   const canBalance = hasInvoice("deposit") && !hasInvoice("balance") && ["completed", "closed"].includes(job.rows[0]?.status);
 
   const c = quotation.details.customer;
-  // รายการเก็บเป็นยอดต่อ 1 ห้อง ยอดก่อน VAT = รวมต่อห้อง x จำนวนห้อง
+  // รายการเก็บเป็นยอดต่อ 1 ชุด ยอดรวม = รวมต่อชุด x ติดเหมือนกันกี่ชุด (ราคาร้านรวม VAT แล้ว)
   const roomSubTotal = items.rows.reduce((s, i) => s + lineTotal(i, i.price_unit), 0);
-  const rooms = Number(quotation.details.room_count) || 1; // ใบเก่าที่ยังไม่มี room_count = 1 ห้อง
-  const subTotal = Math.round(roomSubTotal * rooms * 100) / 100;
+  const rooms = Number(quotation.set_count) || 1; // ติดเหมือนกันกี่ชุด (quotation.set_count)
   const total = Number(quotation.total_amount);
+  const { beforeVat, vat } = splitVat(total); // แยก VAT ออกจากยอดรวมไว้โชว์
   const deposit = Number(quotation.deposit_amount);
   // แก้ไขได้เฉพาะเมื่อลูกค้าแจ้งแก้ไขมา ก่อนลูกค้ายืนยันและก่อนออกใบแจ้งหนี้ (Use Case 15 Alternate Flow)
   const waiting = !quotation.confirmed_at && !invoices.rows.length;
@@ -79,13 +80,17 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title={rooms > 1 ? `รายการสินค้าต่อ 1 ห้อง (${rooms} ห้อง)` : "รายการสินค้า"} className="lg:col-span-2" size="lg">
+        <Card title={rooms > 1 ? `รายการสินค้าต่อ 1 ชุด (ติดเหมือนกัน ${rooms} ชุด)` : "รายการสินค้า"} className="lg:col-span-2" size="lg">
           <Table size="lg" headers={["สินค้า", "ขนาด (กว้าง × สูง)", "จำนวน", "ราคา/หน่วย", "รวม"]}>
             {items.rows.map((i) => {
               const area = lineArea(i, i.price_unit);
               return (
                 <tr key={i.quotation_item_id}>
-                  <td className="font-medium">{i.name}</td>
+                  <td>
+                    <span className="font-medium">{i.name}</span>
+                    {/* ห้องที่ติด (ช่องรายละเอียดเหมือนใบ FA) ไม่ระบุห้อง = ไม่โชว์ */}
+                    {i.room_name && <span className="block text-sm text-muted-foreground">{i.room_name}</span>}
+                  </td>
                   <td>{i.width && i.height ? `${Number(i.width)} × ${Number(i.height)} ม.` : "-"}</td>
                   <td>
                     {area === null ? `${i.quantity} ${i.price_unit}` : (
@@ -114,18 +119,18 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
               )}
               {c.address && <p className="flex items-start gap-2"><MapPin size={17} className="text-muted-foreground mt-1 shrink-0" /> {c.address}</p>}
               {c.tax_id && <p>เลขผู้เสียภาษี <span className="font-mono">{c.tax_id}</span></p>}
-              {quotation.details.project_name && <p className="text-muted-foreground">{quotation.details.project_name}</p>}
+              {quotation.details.project_name && <p className="text-muted-foreground">ชื่องาน: {quotation.details.project_name}</p>}
             </div>
           </Card>
 
           <Card title="สรุปยอดเงิน" size="lg">
             <div className="px-5 pb-5 space-y-2 text-base">
-              {rooms > 1 && <Row label="รวมต่อ 1 ห้อง" value={baht(roomSubTotal)} />}
-              {rooms > 1 && <Row label="จำนวนห้อง" value={`× ${rooms}`} />}
-              <Row label="ยอดก่อน VAT" value={baht(subTotal)} />
-              <Row label="VAT 7%" value={baht(total - subTotal)} />
+              {rooms > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
+              {rooms > 1 && <Row label="ติดเหมือนกัน" value={`× ${rooms} ชุด`} />}
+              <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
+              <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
               <div className="flex justify-between items-baseline border-t-2 border-border pt-3 mt-1">
-                <span className="text-lg font-semibold">รวมทั้งสิ้น</span>
+                <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
                 <span className="text-2xl font-bold font-mono text-primary">{baht(total)}</span>
               </div>
               <Row label="มัดจำ (ชำระก่อน)" value={baht(deposit)} />

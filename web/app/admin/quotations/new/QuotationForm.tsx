@@ -6,15 +6,18 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { baht, Card } from "@/components/admin/ui";
-import { finalLineTotal, isAreaUnit, lineArea, lineTotal, missingSize, usesSize } from "@/lib/pricing";
-import { ArrowRightLeft, MapPin, Trash2, Undo2 } from "lucide-react";
+import { isAreaUnit, lineArea, lineTotal, missingSize, usesSize } from "@/lib/pricing";
+import { splitVat } from "@/lib/documents";
+import { ArrowRightLeft, MapPin, Plus, Trash2, Undo2 } from "lucide-react";
 import { type Product, ProductPicker } from "./ProductPicker";
 import { DeleteItemConfirm } from "./DeleteItemConfirm";
 import { SaveQuotationConfirm } from "./SaveQuotationConfirm";
 
 // item_id = price_estimate_item.item_id (สร้าง) หรือ quotation_item_id (แก้ไข)
+//   ติดลบ = ยังไม่มีในฐานข้อมูล: แถวรางมาตรฐาน (new/page.tsx) หรือการ์ดที่กด "เพิ่มสินค้า" (added = true)
 type Item = {
   item_id: number;
+  product_id: number; // สินค้าของการ์ดนี้ (เปลี่ยนตามปุ่มเปลี่ยน/เพิ่มสินค้า) server เอาไปหาราคาจริงในตาราง product · 0 = รางมาตรฐาน
   name: string; 
   price_unit: string; 
   unit_price: number;
@@ -22,30 +25,8 @@ type Item = {
   height: number | null; 
   quantity: number; // quantity = หน้าต่างต่อห้อง
   room_name: string | null; // ห้องที่ลูกค้ากรอกใน LIFF เช่น "ห้องนอน - หน้าต่าง" (null = ไม่ระบุ) โชว์อย่างเดียว
-  manual?: boolean; // ติ๊ก "ใส่ราคาเอง" (ไม่มี / false = ระบบคำนวณ)
-  manual_total?: number | null; // ราคารวมของรายการที่แอดมินพิมพ์ (ช่องว่าง = null)
+  added?: boolean; // true = แอดมินกด "เพิ่มสินค้า" ในหน้านี้ ไม่ได้มาจากใบประเมิน (โชว์ป้าย "เพิ่มใหม่")
 };
-
-// ราคารวมของการ์ดนี้: ติ๊กใส่ราคาเอง = ราคาที่พิมพ์ / ไม่ติ๊ก = สูตร (finalLineTotal ใน lib/pricing.ts)
-function itemTotal(item: Item): number {
-  let manualTotal: number | null = null;
-  if (item.manual) {
-    manualTotal = item.manual_total ?? 0; // ติ๊กแล้วแต่ยังไม่พิมพ์ = 0 (ช่องจะขึ้นแดงอยู่แล้ว)
-  }
-  return finalLineTotal(item, item.price_unit, manualTotal);
-}
-
-// ปุ่มสลับวิธีคิดราคา: ระบบคำนวณ (เลือกอยู่ = สีเข้ม) / ใส่ราคาเอง (เลือกอยู่ = สีน้ำเงิน) / ไม่ได้เลือก = สีจาง
-const METHOD_IDLE = "px-4 py-2 text-sm font-semibold text-muted-foreground bg-white cursor-pointer hover:bg-muted";
-const METHOD_SYSTEM_ON = "px-4 py-2 text-sm font-semibold bg-foreground text-background cursor-pointer";
-const METHOD_MANUAL_ON = "px-4 py-2 text-sm font-semibold bg-blue-700 text-white cursor-pointer";
-
-// ติ๊กใส่ราคาเองแล้ว ราคาต้องมากกว่า 0 · ไม่ติ๊ก = ผ่านเสมอ
-//   TODO ถามร้าน: เพดานราคาต่อรายการเท่าไหร่ (server ต้องตรวจซ้ำตอนทำ API)
-function badManualTotal(item: Item): boolean {
-  if (!item.manual) return false;
-  return !(Number(item.manual_total) > 0);
-}
 
 // เรียงรายการตามห้อง เหมือนหน้า LIFF (groupByRoom ใน app/liff/estimate/page.tsx)
 //   ห้องที่ใส่ก่อนขึ้นก่อน / "ไม่ระบุห้อง" ไว้ท้ายสุด · ใช้แค่ตอนแสดงผล ไม่มีผลกับราคา
@@ -75,7 +56,6 @@ function priceSentence(item: Item): string {
   return `${item.quantity} ${item.price_unit} × ${baht(item.unit_price)}`;
 }
 
-const VAT_RATE = 0.07;
 const DEPOSIT_RATE = 0.5;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -98,40 +78,34 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
   const [saving, setSaving] = useState(false);
   const [pickingIndex, setPickingIndex] = useState<number | null>(null); // state เปลี่ยนสินค้า
   const [deletingIndex, setDeletingIndex] = useState<number | null>(null); // state ลบสินค้า (การ์ดที่กำลังถามยืนยัน)
+  const [adding, setAdding] = useState(false); // เปิดหน้าต่างเพิ่มสินค้าอยู่ไหม
   const [confirmSave, setConfirmSave] = useState(false); // เปิดกล่องยืนยันก่อนบันทึกอยู่ไหม
 
   // ทุกห้องใช้รูปแบบเดียวกัน: ยอดรวม = (รวมทุกสินค้าต่อห้อง) x จำนวนห้อง (สูตรเดียวกับ API)
-  const roomSubTotal = r2(items.reduce((sum, item) => sum + itemTotal(item), 0));
-  const subTotal = r2(roomSubTotal * setCount);
-  const vat = r2(subTotal * VAT_RATE);
-  const total = r2(subTotal + vat);
+  //   ราคาร้านรวม VAT แล้ว → ไม่บวก VAT เพิ่ม แค่แยกออกมาโชว์
+  const roomSubTotal = r2(items.reduce((sum, item) => sum + lineTotal(item, item.price_unit), 0));
+  const total = r2(roomSubTotal * setCount);
+  const { beforeVat, vat } = splitVat(total);
   const depositAmount = r2(total * DEPOSIT_RATE);
   const badQty = (it: Item) => !Number.isInteger(it.quantity) || it.quantity < 1;
 
-  // สีขอบการ์ด: กรอกผิด = แดง (สำคัญสุด) / ใส่ราคาเอง = น้ำเงิน / ปกติ = เทา
+  // สีขอบการ์ด: กรอกผิด = แดง / ปกติ = เทา
   function cardBorder(item: Item, sizeError: boolean): string {
-    if (sizeError || badQty(item) || badManualTotal(item)) return "border-red-300";
-    if (item.manual) return "border-blue-600";
+    if (sizeError || badQty(item)) return "border-red-300";
     return "border-border";
   }
 
-  // เลขรายการที่ใส่ราคาเอง เช่น [3] → สรุปยอดเขียน "มี 1 รายการที่ใส่ราคาเอง (รายการที่ 3)"
-  const manualRows: number[] = [];
-  items.forEach((item, index) => {
-    if (item.manual) manualRows.push(index + 1);
-  });
-  const invalid = items.some((i) => missingSize(i, i.price_unit) || badQty(i) || badManualTotal(i));
+  const invalid = items.some((i) => missingSize(i, i.price_unit) || badQty(i));
 
   const update = (idx: number, patch: Partial<Item>) => setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   const num = (v: string) => (v === "" ? null : Number(v));
 
   async function save() {
     setSaving(true);
-    // manual_total: ไม่ติ๊ก = null (ระบบคำนวณ) · TODO: API ยังไม่รับ ทำตอน port API (notes ข้อ 6)
     // room_name: ส่งต่อให้ API บันทึกลง quotation_item.room_name (เปลี่ยนสินค้าแล้วห้องยังเดิม)
-    const sizes = items.map(({ item_id, width, height, quantity, room_name, manual, manual_total }) => ({
-      width, height, quantity, item_id, room_name,
-      manual_total: manual ? manual_total : null,
+    // product_id: ส่งไปให้ server หาราคาเอง (ไม่ส่งราคาจากหน้าเว็บ)
+    const sizes = items.map(({ item_id, product_id, width, height, quantity, room_name }) => ({
+      width, height, quantity, item_id, product_id, room_name,
     }));
     const res = mode.kind === "create"
       ? await fetch("/api/admin/quotations", {
@@ -161,13 +135,33 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
   function handlePick(product: Product) {
     if (pickingIndex === null) return;
     update(pickingIndex, {
+      product_id: product.product_id,
       name: product.name,
       price_unit: product.price_unit,
       unit_price: product.unit_price,
-      manual: false, // ราคาที่ใส่เองเป็นของสินค้าเดิม เปลี่ยนสินค้าแล้วกลับไปให้ระบบคำนวณ
-      manual_total: null,
     });
     setPickingIndex(null); // ปิด ProductPicker
+  }
+
+  // เพิ่มการ์ดใหม่ต่อท้ายรายการ: ขนาดว่างไว้ให้แอดมินกรอก (ช่องจะขึ้นแดงจนกว่าจะกรอก) จำนวนเริ่มที่ 1
+  //   TODO ตอนทำ API: item_id ติดลบ = สร้างแถวใหม่ใน quotation_item และต้องส่ง product_id ไปด้วย (ตอนนี้ Item ยังไม่มี)
+  function handleAdd(product: Product) {
+    // เลข id ชั่วคราว: น้อยกว่าตัวที่น้อยที่สุดอีก 1 ไม่ซ้ำการ์ดไหน เช่น [12, 13] → -1 / [12, -1] → -2
+    const smallestId = Math.min(0, ...items.map((item) => item.item_id));
+    const newItem: Item = {
+      item_id: smallestId - 1,
+      product_id: product.product_id,
+      name: product.name,
+      price_unit: product.price_unit,
+      unit_price: product.unit_price,
+      width: null,
+      height: null,
+      quantity: 1,
+      room_name: null, // ไม่ระบุห้อง (ห้องมาจาก LIFF ของลูกค้า แอดมินไม่ได้เลือก)
+      added: true,
+    };
+    setItems([...items, newItem]);
+    setAdding(false); // ปิด ProductPicker
   }
 
   // กดลบในกล่องยืนยัน → เอาการ์ดนั้นออกจากรายการ (ยังไม่หายจากฐานข้อมูลจนกว่าจะกดบันทึก)
@@ -184,11 +178,10 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
     const original = initialItems.find((item) => item.item_id === items[idx].item_id);
     if (original === undefined) return;
     update(idx, {
+      product_id: original.product_id,
       name: original.name,
       price_unit: original.price_unit,
       unit_price: original.unit_price,
-      manual: false, // กลับไปให้ระบบคำนวณ (เหตุผลเดียวกับ handlePick)
-      manual_total: null,
     });
   }
 
@@ -197,7 +190,7 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
 
   return (
     <>
-      <Card title={setCount > 1 ? `รายการสินค้าต่อ 1 ชุด · ลูกค้ามี ${setCount} ชุด แบบเดียวกัน` : "รายการสินค้า"} size="lg">
+      <Card title={setCount > 1 ? `รายการสินค้าต่อ 1 ชุด · ติดเหมือนกัน ${setCount} ชุด` : "รายการสินค้า"} size="lg">
         <div className="px-5 pb-5 space-y-3">
           {items.map((it, idx) => {
             // มีรายการไหนระบุห้อง = โชว์หัวข้อห้อง ตอนที่ห้องเปลี่ยนจากการ์ดก่อนหน้า (items เรียงตามห้องไว้แล้ว)
@@ -211,10 +204,10 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
             else if (usesSize(it.price_unit)) countLabel = "จำนวนบาน";
             const hasWidth = usesSize(it.price_unit); // ผ้าม่าน + ราง (เมตร) ต้องกรอกกว้าง / ชุด ชิ้น ไม่ต้อง
             const sizeError = missingSize(it, it.price_unit);
-            // สินค้าเดิมของการ์ดนี้ตอนเปิดหน้า · ชื่อไม่ตรงกัน = ถูกเปลี่ยนสินค้าไปแล้ว
-            // TODO: เพิ่ม product_id ใน Item แล้วเทียบด้วย product_id แทนชื่อ
+            // สินค้าเดิมของการ์ดนี้ตอนเปิดหน้า · product_id ไม่ตรงกัน = ถูกเปลี่ยนสินค้าไปแล้ว
             const original = initialItems.find((item) => item.item_id === it.item_id);
-            const changed = original !== undefined && original.name !== it.name;
+            const changed = original !== undefined && original.product_id !== it.product_id;
+            const isNew = it.added === true; // เพิ่มในหน้านี้ ไม่ได้มาจากใบประเมิน (เช็ก item_id ติดลบไม่ได้ รางมาตรฐานก็ติดลบ)
             return (
               <Fragment key={it.item_id}>
               {hasRooms && newRoom && (
@@ -227,6 +220,10 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
                   <div>
                     <p className="text-lg font-semibold">
                       <span className="text-muted-foreground mr-2">{idx + 1}.</span>{it.name}
+                      {/* ป้าย "เพิ่มใหม่" ให้แอดมินเห็นว่ารายการนี้ไม่มีในใบประเมินของลูกค้า */}
+                      {isNew && (
+                        <span className="ml-2 rounded-full bg-green-50 px-2.5 py-0.5 align-middle text-xs font-bold text-green-700">เพิ่มใหม่</span>
+                      )}
                     </p>
                     <p className="text-sm text-muted-foreground">ราคา {baht(it.unit_price)} / {it.price_unit}</p>
                   </div>
@@ -298,66 +295,35 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
                   </label>
                 </div>
 
-                {/* วิธีคิดราคา: มีเฉพาะผ้าม่าน (isAreaUnit) · ราง / อุปกรณ์ ระบบคิดเองเสมอ (design-mockups/quotation-new-v2 ข้อ 3) */}
-                {isArea && (
-                  <div className="mt-3 flex items-center gap-3">
-                    <span className="text-sm font-semibold">วิธีคิดราคา</span>
-                    <div className="inline-flex overflow-hidden rounded-lg border-2 border-border">
-                      <button type="button"
-                        className={it.manual ? METHOD_IDLE : METHOD_SYSTEM_ON}
-                        onClick={() => update(idx, { manual: false, manual_total: null })}>
-                        ระบบคำนวณ
-                      </button>
-                      {/* กดใส่ราคาเอง = เริ่มจากราคาที่ระบบคิด ให้แก้ต่อได้เลย */}
-                      <button type="button"
-                        className={`border-l-2 border-border ${it.manual ? METHOD_MANUAL_ON : METHOD_IDLE}`}
-                        onClick={() => update(idx, { manual: true, manual_total: it.manual_total ?? lineTotal(it, it.price_unit) })}>
-                        ใส่ราคาเอง
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* ใส่ราคาเอง: ช่องราคารวม (สีน้ำเงิน) + ราคาที่ระบบคิดได้ (ขีดฆ่า) ไว้เทียบ */}
-                {it.manual && (
-                  <div className="mt-3 grid grid-cols-1 sm:grid-cols-[1fr_1.4fr] items-end gap-3">
-                    <label className="block">
-                      <span className="text-sm font-semibold text-blue-700">ราคารวมของรายการนี้ (บาท)</span>
-                      <input type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00"
-                        className={`${input} !border-blue-600 focus:!border-blue-700 ${badManualTotal(it) ? error : ""}`}
-                        value={it.manual_total ?? ""}
-                        onChange={(e) => update(idx, { manual_total: num(e.target.value) })} />
-                    </label>
-                    <p className="pb-1 text-sm leading-6 text-muted-foreground">
-                      ระบบคิดได้ <s className="text-muted-foreground/70">{baht(lineTotal(it, it.price_unit))}</s>
-                      {" "}({(lineArea(it, it.price_unit) ?? 0).toFixed(2)} {it.price_unit} × {baht(it.unit_price)}) · ใช้ราคาที่แอดมินใส่แทน
-                      <br />
-                      ราคาต่อหน่วยของสินค้าไม่เปลี่ยน
-                    </p>
-                  </div>
-                )}
-
-                {/* บรรทัดราคา: ปกติ = วิธีคิดเป็นประโยค / ใส่ราคาเอง = แถบน้ำเงิน "ใส่ราคาเอง" */}
-                {it.manual ? (
-                  <div className="mt-3 flex items-baseline justify-between gap-2 rounded-lg bg-blue-50 px-4 py-3">
-                    <p className="text-base font-semibold text-blue-700">ใส่ราคาเอง</p>
-                    <p className="text-xl font-bold font-mono">{baht(itemTotal(it))}</p>
-                  </div>
-                ) : (
-                  <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 bg-muted/50 rounded-lg px-4 py-3">
-                    <p className="text-base text-muted-foreground">
-                      {priceSentence(it)}
-                    </p>
-                    <p className="text-xl font-bold font-mono">{baht(lineTotal(it, it.price_unit))}</p>
-                  </div>
-                )}
-                {badManualTotal(it) && <p className="text-base text-red-600 mt-2">กรุณาใส่ราคารวมมากกว่า 0</p>}
+                {/* บรรทัดราคา: วิธีคิดเป็นประโยค + ราคารวมของรายการ */}
+                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 bg-muted/50 rounded-lg px-4 py-3">
+                  <p className="text-base text-muted-foreground">
+                    {priceSentence(it)}
+                  </p>
+                  <p className="text-xl font-bold font-mono">{baht(lineTotal(it, it.price_unit))}</p>
+                </div>
                 {sizeError && <p className="text-base text-red-600 mt-2">กรุณากรอกกว้างและสูงให้ครบ</p>}
                 {badQty(it) && <p className="text-base text-red-600 mt-2">จำนวนต้องเป็นเลขเต็มตั้งแต่ 1 ขึ้นไป</p>}
               </div>
               </Fragment>
             );
           })}
+          {/* ปุ่มเพิ่มสินค้า: กรอบเส้นประใต้การ์ดสุดท้าย (design-mockups/quotation-new-v2 ข้อ 6)
+                TODO: ยังไม่สวย ปรับตอนทำ redesign หน้าแอดมิน */}
+          <button type="button" disabled={saving}
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border text-lg font-semibold text-primary cursor-pointer transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-50 disabled:cursor-not-allowed"
+            onClick={() => setAdding(true)}>
+            <Plus size={20} />เพิ่มสินค้า
+          </button>
+          {adding && (
+            <ProductPicker
+              products={products}
+              rowNumber={items.length + 1}
+              currentName={null}
+              onPick={handleAdd}
+              onClose={() => setAdding(false)}
+            />
+          )}
           <p className="text-base text-muted-foreground">
             ราคาต่อหน่วยและจำนวนห้องมาจากใบประเมินราคาและข้อมูลสินค้า 
           </p>
@@ -386,20 +352,15 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
         <Card title="สรุปยอดเงิน" size="lg">
           <div className="px-5 pb-5 space-y-2 text-base">
             {setCount > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
-            {setCount > 1 && <Row label="จำนวนชุด" value={`× ${setCount}`} />}
-            <Row label="ยอดรวมสินค้า" value={baht(subTotal)} />
+            {setCount > 1 && <Row label="ติดเหมือนกัน" value={`× ${setCount} ชุด`} />}
+            <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
             <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
             <div className="flex justify-between items-baseline border-t-2 border-border pt-3 mt-1">
-              <span className="text-lg font-semibold">รวมทั้งสิ้น</span>
+              <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
               <span className="text-3xl font-bold font-mono text-primary">{baht(total)}</span>
             </div>
             <Row label="มัดจำ 50% (ชำระก่อน)" value={baht(depositAmount)} />
             <Row label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - depositAmount)} />
-            {manualRows.length > 0 && (
-              <p className="text-sm text-blue-700 pt-1">
-                มี {manualRows.length} รายการที่ใส่ราคาเอง (รายการที่ {manualRows.join(", ")})
-              </p>
-            )}
             {invalid && <p className="text-base text-red-600 pt-2">ยังกรอกข้อมูลไม่ครบ ดูช่องที่เป็นสีแดงด้านบน</p>}
             {/* กดแล้วถามยืนยันก่อน (ยังไม่บันทึก) */}
             <button type="button" onClick={() => setConfirmSave(true)} disabled={saving || !items.length || invalid}

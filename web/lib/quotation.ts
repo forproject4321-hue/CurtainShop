@@ -2,16 +2,26 @@
 //   แอดมินแก้ได้แค่ กว้าง / สูง / จำนวนหน้าต่างต่อห้อง (Use Case 12)
 //   สินค้า ราคาต่อหน่วย (base_price) จำนวนห้อง และมัดจำ 50% ระบบกำหนดเอง
 import "server-only";
-import { contactFields, r2, today, VAT_RATE } from "./documents";
+import { contactFields, r2, splitVat, today } from "./documents";
 import { billedQuantity, isAreaUnit, lineTotal, missingSize, usesSize } from "./pricing";
 import { MAX_QTY } from "./quantity";
 
 const DEPOSIT_RATE = 0.5; // มัดจำ 50% ของยอดรวม
 
+// หมายเหตุท้ายใบเสนอราคา (ตามใบของร้าน) ร้านเปลี่ยนเงื่อนไขเมื่อไหร่ แก้ตรงนี้ที่เดียว
+const QUOTE_VALID_DAYS = 30; // ยืนราคากี่วัน นับจากวันที่เสนอราคา
+const DELIVERY_DAYS = 90;    // ส่งมอบงาน / ส่งของภายในกี่วัน
+const SHOP_REMARKS = [
+  "1. ราคาข้างต้นเป็นราคาที่รวมภาษีมูลค่าเพิ่ม (VAT 7%) แล้ว",
+  `2. กำหนดยืนราคา ${QUOTE_VALID_DAYS} วัน นับจากวันที่เสนอราคา`,
+  `3. ส่งมอบงาน/ส่งของ ${DELIVERY_DAYS} วัน`,
+];
+
 // แถวสินค้าจากฐานข้อมูล (price_estimate_item หรือ quotation_item join product)
 export type SourceRow = {
   id: number; product_id: number; width: string | number | null; height: string | number | null; quantity: number;
   name: string; base_price: string | number; price_unit: string; product_details: Record<string, unknown> | null;
+  room_name?: string | null; // ชื่อห้อง เช่น "ห้องนอน" (ใบเสนอราคา) ไม่มี = ไม่ระบุห้อง
 };
 export type SizeEdit = { width?: number | null; height?: number | null; quantity?: number };
 
@@ -37,9 +47,9 @@ export type PricedItem = {
 //   roomCount = จำนวนห้อง (ทุกห้องใช้รายการเดียวกัน)
 // ได้กลับไป
 //   ข้อมูลไม่ครบ → { items, error: "ข้อความ" }  (Use Case 12 Alternate Flow)
-//   ครบ          → { items, error: null, ยอดต่อห้อง, ยอดก่อน VAT, VAT, ยอดรวม, มัดจำ }
-// ตัวอย่าง ผ้า ตร.ม. กว้าง 2 สูง 1.5 1 หน้าต่าง ฿500 จำนวน 2 ห้อง
-//   ยอดต่อห้อง 1,500 → ก่อน VAT 3,000 → VAT 210 → รวม 3,210 → มัดจำ 1,605
+//   ครบ          → { items, error: null, ยอดต่อห้อง, ยอดรวม, ก่อน VAT, VAT, มัดจำ }
+// ตัวอย่าง ผ้า ตร.ม. กว้าง 2 สูง 1.5 1 หน้าต่าง ฿500 จำนวน 2 ห้อง (ราคาร้านรวม VAT แล้ว)
+//   ยอดต่อห้อง 1,500 → รวม 3,000 → ก่อน VAT 2,803.74 + VAT 196.26 → มัดจำ 1,500
 export function priceItems(rows: SourceRow[], edits: Map<number, SizeEdit>, roomCount: number) {
   // ---------- ขั้น 1: คิดราคาทีละรายการ ----------
   const items: PricedItem[] = [];
@@ -122,19 +132,60 @@ export function priceItems(rows: SourceRow[], edits: Map<number, SizeEdit>, room
   // ทุกห้องใช้รายการเดียวกัน → ยอดรวม = (รวมทุกรายการต่อ 1 ห้อง) × จำนวนห้อง
   const roomSum = items.reduce((sum, item) => sum + item.roomTotal, 0);
   const roomSubTotal = r2(roomSum);                    // ยอดต่อ 1 ห้อง
-  const subTotal = r2(roomSubTotal * roomCount);       // ยอดก่อน VAT
-  const vatAmount = r2(subTotal * VAT_RATE);           // VAT 7%
-  const grandTotal = r2(subTotal + vatAmount);         // ยอดรวม VAT
+  const grandTotal = r2(roomSubTotal * roomCount);     // ยอดรวม (ราคาร้านรวม VAT แล้ว ไม่บวกเพิ่ม)
+  const split = splitVat(grandTotal);                  // แยก VAT ออกมาโชว์
+  const beforeVat = split.beforeVat;                   // มูลค่าสินค้าก่อน VAT
+  const vatAmount = split.vat;                         // VAT 7% ที่อยู่ในยอดรวม
   const depositAmount = r2(grandTotal * DEPOSIT_RATE); // มัดจำ 50%
-  return { items, error: null, roomSubTotal, subTotal, vatAmount, grandTotal, depositAmount };
+  return { items, error: null, roomSubTotal, grandTotal, beforeVat, vatAmount, depositAmount };
 }
 
 const money = (n: number) => n.toLocaleString("th-TH", { minimumFractionDigits: 2 });
 
+// หมายเหตุท้ายใบเสนอราคา: เงื่อนไขของร้าน + ถ้าติดเหมือนกันหลายชุด บอกยอดต่อชุด
+//   (FlowAccount ไม่มีบรรทัดคูณจำนวนชุด รายการด้านบนจึงรวมทุกชุดแล้ว)
+//   (1, 1500, 1500) → "1. ราคาข้างต้น...\n2. กำหนดยืนราคา 30 วัน...\n3. ส่งมอบงาน/ส่งของ 90 วัน"
+//   (2, 1500, 3000) → ข้างบน + "\nติดเหมือนกัน 2 ชุด: ราคาต่อ 1 ชุด 1,500.00 บาท x 2 ชุด = 3,000.00 บาท"
+function quotationRemarks(setCount: number, setSubTotal: number, grandTotal: number): string {
+  const lines = [...SHOP_REMARKS];
+  if (setCount > 1) {
+    lines.push(`ติดเหมือนกัน ${setCount} ชุด: ราคาต่อ 1 ชุด ${money(setSubTotal)} บาท x ${setCount} ชุด = ${money(grandTotal)} บาท`);
+  }
+  return lines.join("\n");
+}
+
+// ช่องรายละเอียดของรายการในใบ FA: ชื่อห้อง + ขนาด (ผ้าม่าน) + จำนวนชุด
+//   ผ้าม่าน ห้องนอน 1 ชุด → "ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง"
+//   ผ้าม่าน ไม่ระบุห้อง 7 ชุด → "2 ม. x 1.5 ม. x 1 หน้าต่าง (ติดเหมือนกัน 7 ชุด)"
+//   ราง ห้องนอน 1 ชุด → "ห้องนอน" · ราง ไม่ระบุห้อง 7 ชุด → "ติดเหมือนกัน 7 ชุด" · ราง ไม่ระบุห้อง 1 ชุด → ""
+function faDescription(item: PricedItem, setCount: number): string {
+  // ผ้าม่าน: quantity ใน FlowAccount = ตร.ม. / หลา รวม → บอกขนาดที่มาของตัวเลขไว้
+  let text = "";
+  if (isAreaUnit(item.product.price_unit)) {
+    text = `${item.width} ม. x ${item.height} ม. x ${item.windows} หน้าต่าง`;
+  }
+
+  // ชื่อห้องที่ลูกค้าเลือกใน LIFF ไว้หน้าสุด
+  const room = item.product.room_name;
+  if (room && text === "") {
+    text = room;
+  } else if (room) {
+    text = `${room}: ${text}`;
+  }
+
+  // ติดเหมือนกันหลายชุด: จำนวนในบรรทัดนี้รวมทุกชุดแล้ว → บอกไว้ ลูกค้าจะได้ไม่งงว่าทำไมจำนวนเยอะ
+  if (setCount > 1 && text === "") {
+    text = `ติดเหมือนกัน ${setCount} ชุด`;
+  } else if (setCount > 1) {
+    text = `${text} (ติดเหมือนกัน ${setCount} ชุด)`;
+  }
+  return text;
+}
+
 // body ใบเสนอราคาของ FlowAccount (สร้าง = SimpleDocument, แก้ไข = UpdateSimpleDocument + recordId)
 export function faQuotationBody(p: {
   recordId?: number; customer: Record<string, string | null>; projectName: string | null; reference: string;
-  roomCount: number; items: PricedItem[]; roomSubTotal: number; subTotal: number; vatAmount: number; grandTotal: number;
+  roomCount: number; items: PricedItem[]; roomSubTotal: number; vatAmount: number; grandTotal: number;
 }) {
   return {
     recordId: p.recordId ?? 0,
@@ -143,24 +194,19 @@ export function faQuotationBody(p: {
     publishedOn: today(),
     projectName: p.projectName ?? "",
     reference: p.reference,
-    // FlowAccount ไม่มีบรรทัดคูณจำนวนห้อง รายการด้านบนจึงรวมทุกห้องแล้ว แจ้งยอดต่อห้องไว้ในหมายเหตุ
-    remarks: p.roomCount > 1
-      ? `ราคาต่อ 1 ห้อง ${money(p.roomSubTotal)} บาท x ${p.roomCount} ห้อง = ${money(p.subTotal)} บาท (ก่อน VAT)`
-      : "",
-    isVatInclusive: false, //required
+    remarks: quotationRemarks(p.roomCount, p.roomSubTotal, p.grandTotal),
+    // ราคาร้านรวม VAT แล้ว → FA แยก VAT ออกจากยอดเอง (แบบเดียวกับ amountFields ใน lib/documents.ts)
+    isVatInclusive: true, //required
     isVat: true, //required
-    subTotal: p.subTotal, //required
+    subTotal: p.grandTotal, //required
     discountAmount: 0,
-    totalAfterDiscount: p.subTotal,
+    totalAfterDiscount: p.grandTotal,
     vatAmount: p.vatAmount,
     grandTotal: p.grandTotal, //required
     items: p.items.map((i) => ({ //required
       type: (i.product.product_details?.type as number) ?? 3,
       name: i.product.name,
-      // ผ้าม่าน: quantity ใน FlowAccount = ตร.ม. รวม ให้ quantity x pricePerUnit = total
-      description: isAreaUnit(i.product.price_unit)
-        ? `${i.width} x ${i.height} ม. x ${i.windows} หน้าต่าง` + (p.roomCount > 1 ? ` x ${p.roomCount} ห้อง` : "")
-        : "",
+      description: faDescription(i, p.roomCount),
       // FlowAccount ไม่มีตัวคูณห้อง จึงรวมห้องเข้าไปในจำนวนของแต่ละรายการ
       quantity: r2(billedQuantity(i, i.product.price_unit) * p.roomCount),
       unitName: isAreaUnit(i.product.price_unit)

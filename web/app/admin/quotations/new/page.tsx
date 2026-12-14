@@ -41,6 +41,7 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
       orderBy: { item_id: "asc" },
       select: {
         item_id: true,
+        product_id: true, // สินค้าของแถวนี้ (ส่งให้ API ตอนบันทึก)
         width: true,
         height: true,
         quantity: true,
@@ -68,6 +69,7 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
     const item = items[index];
     initialItems.push({
       item_id: item.item_id,
+      product_id: item.product_id,
       name: item.product.name,
       price_unit: item.product.price_unit,
       unit_price: Number(item.product.base_price),
@@ -89,6 +91,7 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
     //   กว้าง = กว้างของม่าน / จำนวน = จำนวนบานของม่าน (เหมือน LIFF)
     initialItems.push({
       item_id: -item.item_id,
+      product_id: STANDARD_RAIL.product_id, // 0 = รางมาตรฐาน (ไม่มีในตาราง product)
       name: STANDARD_RAIL.name,
       price_unit: STANDARD_RAIL.price_unit,
       unit_price: STANDARD_RAIL.base_price,

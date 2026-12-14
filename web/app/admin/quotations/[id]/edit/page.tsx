@@ -59,6 +59,7 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
     orderBy: { quotation_item_id: "asc" },
     select: {
       quotation_item_id: true,
+      product_id: true, // สินค้าของแถวนี้ (ส่งให้ API ตอนบันทึก)
       width: true,
       height: true,
       quantity: true,
@@ -76,6 +77,7 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
   // width / height ในใบเสนอราคาว่างได้ (สินค้าคิดเป็นชิ้น) → ต้องคงเป็น null ไม่ใช่ Number(null) = 0
   const initialItems = items.map((item) => ({
     item_id: item.quotation_item_id,
+    product_id: item.product_id,
     name: item.product.name,
     price_unit: item.product.price_unit,
     unit_price: Number(item.product.base_price),
