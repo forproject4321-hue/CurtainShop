@@ -1,13 +1,16 @@
 "use client";
-// ฟอร์มใบเสนอราคา (Use Case 12): แอดมินแก้ได้แค่ กว้าง / สูง / จำนวนหน้าต่างต่อห้อง
+// ฟอร์มใบเสนอราคา (Use Case 12): แอดมินแก้ได้ กว้าง / สูง / จำนวนหน้าต่างต่อห้อง / จำนวนชุด
 //   สร้าง = POST /api/admin/quotations, แก้ไข (Use Case 15 Alternate Flow) = PUT /api/admin/quotations/{id}
-// สินค้า ราคาต่อหน่วย จำนวนห้อง และมัดจำ มาจากใบประเมินราคาและสินค้า แก้ไม่ได้
+// ราคาต่อหน่วยและมัดจำ มาจากข้อมูลสินค้า แก้ไม่ได้ · จำนวนชุดเริ่มจากใบประเมิน แก้ได้
 // แต่ละสินค้าเป็นการ์ดของตัวเอง ช่องกรอกใหญ่ มีป้ายบอกชัด และแสดงวิธีคิดเงินเป็นประโยค
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { baht, Card } from "@/components/admin/ui";
 import { isAreaUnit, lineArea, lineTotal, missingSize, usesSize } from "@/lib/pricing";
 import { splitVat } from "@/lib/documents";
+import { MAX_ROOMS } from "@/lib/room";
+import { cleanEstimateBuyer, estimateBuyerErrors, type EstimateBuyer } from "@/components/liff/BuyerInfo";
+import { BuyerFields } from "./BuyerFields";
 import { ArrowRightLeft, MapPin, Plus, Trash2, Undo2 } from "lucide-react";
 import { type Product, ProductPicker } from "./ProductPicker";
 import { DeleteItemConfirm } from "./DeleteItemConfirm";
@@ -17,7 +20,7 @@ import { SaveQuotationConfirm } from "./SaveQuotationConfirm";
 //   ติดลบ = ยังไม่มีในฐานข้อมูล: แถวรางมาตรฐาน (new/page.tsx) หรือการ์ดที่กด "เพิ่มสินค้า" (added = true)
 type Item = {
   item_id: number;
-  product_id: number; // สินค้าของการ์ดนี้ (เปลี่ยนตามปุ่มเปลี่ยน/เพิ่มสินค้า) server เอาไปหาราคาจริงในตาราง product · 0 = รางมาตรฐาน
+  product_id: number; // สินค้าของการ์ดนี้ (เปลี่ยนตามปุ่มเปลี่ยน/เพิ่มสินค้า) server เอาไปหาราคาจริงในตาราง product
   name: string; 
   price_unit: string; 
   unit_price: number;
@@ -43,15 +46,15 @@ function sortByRoom(list: Item[]): Item[] {
 
 // ประโยควิธีคิดราคาบนการ์ด (ตัวเลขมาจาก lib/pricing.ts ที่นี่แค่จัดเป็นข้อความ)
 //   ผ้าม่าน หลา: กว้าง 2 สูง 2.5 1 บาน → "2 × 2.5 ม. × 1 หน้าต่าง = 5.03 หลา × ฿500.00"
-//   ราง เมตร:   กว้าง 2.4 2 บาน    → "2.4 ม. × 2 บาน × ฿250.00"
+//   ราง เมตร:   กว้าง 2.4 2 บาน    → "2.4 ม. × 2 บาน = 4.80 เมตร × ฿950.00"
 //   อุปกรณ์ ชุด: 2 ชุด              → "2 ชุด × ฿6,500.00"
 function priceSentence(item: Item): string {
+  const billed = lineArea(item, item.price_unit) ?? 0;
   if (isAreaUnit(item.price_unit)) {
-    const billed = lineArea(item, item.price_unit) ?? 0;
     return `${item.width ?? 0} × ${item.height ?? 0} ม. × ${item.quantity} หน้าต่าง = ${billed.toFixed(2)} ${item.price_unit} × ${baht(item.unit_price)}`;
   }
   if (usesSize(item.price_unit)) {
-    return `${item.width ?? 0} ม. × ${item.quantity} บาน × ${baht(item.unit_price)}`;
+    return `${item.width ?? 0} ม. × ${item.quantity} บาน = ${billed.toFixed(2)} ${item.price_unit} × ${baht(item.unit_price)}`;
   }
   return `${item.quantity} ${item.price_unit} × ${baht(item.unit_price)}`;
 }
@@ -60,21 +63,24 @@ const DEPOSIT_RATE = 0.5;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
 type Mode = { kind: "create"; estimateId: number } 
-| { kind: "edit"; quotationId: number; projectName: string };
+| { kind: "edit"; quotationId: number; projectName: string; buyer: EstimateBuyer }; // buyer = ข้อมูลลูกค้าบนเอกสาร (details.customer)
 
 // ผู้จัดทำ (แอดมินที่เข้าสู่ระบบ) และการขอใบกำกับภาษี (ลูกค้าแจ้งเอง) แสดงอย่างเดียว แก้ในฟอร์มไม่ได้
-export function QuotationForm({ mode, initialItems, setCount, adminName, wantTaxInvoice, products }: {
+export function QuotationForm({ mode, initialItems, setCount: initialSetCount, adminName, products }: {
   mode: Mode; 
   initialItems: Item[]; 
-  setCount: number; 
+  setCount: number; // ค่าเริ่มต้นของช่องจำนวนชุด
   adminName?: string; 
-  wantTaxInvoice?: boolean; 
   products: Product[];
 }) {
   const router = useRouter();
   const editing = mode.kind === "edit";
   const [items, setItems] = useState<Item[]>(sortByRoom(initialItems));
   const [projectName, setProjectName] = useState(editing ? mode.projectName : "");
+  const [setCount, setSetCount] = useState(initialSetCount); // จำนวนชุด (ค่าเริ่มต้น = ใบประเมิน / ใบเดิม)
+  // ข้อมูลลูกค้าบนเอกสาร: แก้ได้เฉพาะหน้าแก้ไข (เช่น ลูกค้าแจ้งว่าเขียนชื่อผิด) · หน้าสร้างใช้ข้อมูลจากใบประเมิน
+  //   กฎตรวจเดียวกับฟอร์มที่ลูกค้ากรอกตอนส่งใบประเมิน (estimateBuyerErrors) หน้าตาแบบแอดมิน (BuyerFields)
+  const [buyer, setBuyer] = useState<EstimateBuyer | null>(editing ? mode.buyer : null);
   const [saving, setSaving] = useState(false);
   const [pickingIndex, setPickingIndex] = useState<number | null>(null); // state เปลี่ยนสินค้า
   const [deletingIndex, setDeletingIndex] = useState<number | null>(null); // state ลบสินค้า (การ์ดที่กำลังถามยืนยัน)
@@ -95,7 +101,15 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
     return "border-border";
   }
 
-  const invalid = items.some((i) => missingSize(i, i.price_unit) || badQty(i));
+  // จำนวนชุด: เลขเต็ม 1–MAX_ROOMS (server ตรวจซ้ำใน lib/quotation-rules.ts)
+  const badSetCount = !Number.isInteger(setCount) || setCount < 1 || setCount > MAX_ROOMS;
+  // ข้อมูลลูกค้าที่ผิด แยกตามช่อง เช่น { phone: "เบอร์มือถือต้องเป็น..." } · ครบและถูก = {} · หน้าสร้าง = {}
+  let buyerErrors: Record<string, string> = {};
+  if (buyer !== null) {
+    buyerErrors = estimateBuyerErrors(buyer);
+  }
+  const badBuyer = Object.keys(buyerErrors).length > 0;
+  const invalid = badSetCount || badBuyer || items.some((i) => missingSize(i, i.price_unit) || badQty(i));
 
   const update = (idx: number, patch: Partial<Item>) => setItems(items.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
   const num = (v: string) => (v === "" ? null : Number(v));
@@ -115,6 +129,7 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
             estimate_id: mode.estimateId,
             items: sizes,
             project_name: projectName || undefined,
+            set_count: setCount,
           }),
         })
       : await fetch(`/api/admin/quotations/${mode.quotationId}`, {
@@ -123,6 +138,8 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
           body: JSON.stringify({
             items: sizes.map(({ item_id, ...s }) => ({ ...s, quotation_item_id: item_id })),
             project_name: projectName,
+            set_count: setCount,
+            customer: buyer === null ? undefined : cleanEstimateBuyer(buyer), // ล้างช่องที่ไม่ใช้กับประเภทนั้นก่อนส่ง
           }),
         });
     const data = await res.json().catch(() => ({}));
@@ -190,6 +207,15 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
 
   return (
     <>
+      {/* ข้อมูลลูกค้าบนเอกสาร (หน้าแก้ไขเท่านั้น) แก้แค่สำเนาในใบนี้ ไม่กระทบโปรไฟล์ลูกค้า */}
+      {buyer !== null && (
+        <Card title="ข้อมูลลูกค้าบนเอกสาร" size="lg">
+          <div className="px-5 pb-5">
+            <BuyerFields value={buyer} onChange={setBuyer} errors={buyerErrors} />
+          </div>
+        </Card>
+      )}
+
       <Card title={setCount > 1 ? `รายการสินค้าต่อ 1 ชุด · ติดเหมือนกัน ${setCount} ชุด` : "รายการสินค้า"} size="lg">
         <div className="px-5 pb-5 space-y-3">
           {items.map((it, idx) => {
@@ -325,7 +351,7 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
             />
           )}
           <p className="text-base text-muted-foreground">
-            ราคาต่อหน่วยและจำนวนห้องมาจากใบประเมินราคาและข้อมูลสินค้า 
+            ราคาต่อหน่วยมาจากข้อมูลสินค้า 
           </p>
         </div>
       </Card>
@@ -337,15 +363,18 @@ export function QuotationForm({ mode, initialItems, setCount, adminName, wantTax
               <span className="font-medium">ผู้จัดทำ</span>
               <p className="text-lg">{adminName ?? "-"}</p>
             </div>}
+            {/* จำนวนชุด: ลูกค้าขอเปลี่ยน เช่น 3 ชุดแทน 2 ชุด (notes-admin-quotation ข้อ 1) */}
+            <label className="block">
+              <span className="font-medium">จำนวนชุด (ติดเหมือนกันกี่ชุด)</span>
+              <input type="number" inputMode="numeric" min="1" max={MAX_ROOMS} step="1"
+                className={`${input} ${badSetCount ? error : ""}`}
+                value={setCount} onChange={(e) => setSetCount(Number(e.target.value))} />
+              {badSetCount && <p className="text-base text-red-600 mt-2">จำนวนชุดต้องเป็นเลขเต็ม 1–{MAX_ROOMS}</p>}
+            </label>
             <label className="block">
               <span className="font-medium">ชื่อโปรเจค / สถานที่ติดตั้ง (ไม่บังคับ)</span>
               <input className={`${input} font-sans`} value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="เช่น บ้านคุณสมชาย ห้องนอน" />
             </label>
-            {/* แสดงเฉพาะเมื่อลูกค้าติ๊ก "ขอใบกำกับภาษี" ในใบประเมินราคา */}
-            {!editing && wantTaxInvoice && <div>
-              <span className="font-medium">ใบกำกับภาษี</span>
-              <p className="text-lg">ลูกค้าขอใบกำกับภาษี</p>
-            </div>}
           </div>
         </Card>
 

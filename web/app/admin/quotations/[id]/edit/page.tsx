@@ -6,14 +6,8 @@ import { notFound } from "next/navigation";
 import { Card, PageHeader } from "@/components/admin/ui";
 import { QuotationForm } from "../../new/QuotationForm";
 import { prisma } from "@/lib/prisma";
-
-// ข้อมูลใน quotation.details (JSON) ที่หน้านี้ใช้
-type QuotationDetails = {
-  change_request?: { note: string }; // ลูกค้าแจ้งขอแก้ (ไม่มี = ยังไม่ได้แจ้ง)
-  customer: { name: string };        // ชื่อลูกค้าบนเอกสาร
-  project_name?: string;             // ชื่อโครงการ
-  set_count?: number;                // จำนวนชุด (ห้อง) แบบเดียวกัน
-};
+import type { QuotationDetails } from "@/lib/quotation";
+import type { EstimateBuyer } from "@/components/liff/BuyerInfo";
 
 export default async function EditQuotation({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -117,6 +111,23 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
     category_name: product.catalog.category.name,
   }));
 
+  // สำเนาลูกค้าในใบ → ค่าเริ่มต้นของฟอร์ม (ฟอร์มต้องการข้อความทุกช่อง ไม่มีค่า = "")
+  //   ใบเก่าที่ไม่มี contact_group = บุคคลธรรมดา
+  const customer = details.customer;
+  const buyer: EstimateBuyer = {
+    contact_group: customer.contact_group ?? "person",
+    name: customer.name ?? "",
+    contact_person: customer.contact_person ?? "",
+    phone: customer.phone ?? "",
+    address: customer.address ?? "",
+    tax_id: customer.tax_id ?? "",
+    branch: customer.branch ?? "",
+    branch_name: customer.branch_name ?? "",
+    email: customer.email ?? "",
+    zip_code: customer.zip_code ?? "",
+    want_tax_invoice: Boolean(details.want_tax_invoice ?? customer.want_tax_invoice),
+  };
+
   return (
     <>
       <PageHeader title={title} sub={`ลูกค้า ${details.customer.name} · แก้ไขแล้วลูกค้าต้องตรวจสอบและยืนยันอีกครั้ง`} />
@@ -124,9 +135,9 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
         ลูกค้าแจ้งแก้ไข: “{details.change_request?.note}”
       </div>
       <QuotationForm
-        mode={{ kind: "edit", quotationId: quotation.quotation_id, projectName: details.project_name ?? "" }}
+        mode={{ kind: "edit", quotationId: quotation.quotation_id, projectName: details.project_name ?? "", buyer: buyer }}
         initialItems={initialItems}
-        setCount={Number(details.set_count) || 1}
+        setCount={quotation.set_count} // อ่านจากคอลัมน์ ไม่อ่าน details (notes-admin-quotation ข้อ 2)
         products={products}
       />
     </>

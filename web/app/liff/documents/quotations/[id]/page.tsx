@@ -9,18 +9,39 @@ import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { DocButton } from "@/components/liff/DocButton";
 import { PageTitle, Panel, Tag } from "@/components/liff/ui";
 import { BuyerGrid, type Buyer } from "@/components/liff/BuyerInfo";
-import { lineArea, lineTotal } from "@/lib/pricing";
+import { billedQuantity, isAreaUnit, lineTotal, usesSize } from "@/lib/pricing";
 import { splitVat } from "@/lib/documents";
-import { OFFICIAL_DOC_UNAVAILABLE_MESSAGE } from "@/lib/confirm-rules";
 
-type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; deposit_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; set_count: number; change_request: { note: string; requested_at: string } | null; buyer: Buyer | null };
-type Item = { quotation_item_id: number; name: string; price_unit: string; width: string | null; height: string | null; quantity: number; unit_price: string };
+type Quotation = 
+{ quotation_id: number; 
+  serial: string | null; 
+  record_id: string | null; 
+  total_amount: string; 
+  deposit_amount: string; 
+  created_at: string; 
+  confirmed_at: string | null; 
+  project_name: string | null; 
+  set_count: number; 
+  change_request: { 
+                    note: string; requested_at: string 
+                  } | null; 
+  buyer: Buyer | null 
+};
+type Item = 
+{ quotation_item_id: number; 
+  name: string; 
+  price_unit: string; 
+  width: string | null; 
+  height: string | null; 
+  quantity: number; 
+  unit_price: string 
+};
 
 export default function QuotationDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const api = useApi();
-  // official_doc_available มาจาก API: สวิตช์ใน lib/confirm-rules.ts ปิดอยู่ = true เสมอ
-  const { data, error, reload } = useLiffData<{ quotation: Quotation; items: Item[]; official_doc_available: boolean }>(`/api/liff/quotations/${id}`);
+  const { data, error, reload } = useLiffData<{ quotation: Quotation; items: Item[] }>(`/api/liff/quotations/${id}`);
+  
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -53,13 +74,11 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
   if (!data) return <Panel className="text-center text-muted-foreground">กำลังโหลด...</Panel>;
 
   const { quotation: q, items } = data;
-  const rooms = q.set_count || 1;
+  const setCount = q.set_count || 1;
   const roomSubTotal = items.reduce((s, i) => s + lineTotal(i, i.price_unit), 0);
   const total = Number(q.total_amount); // ราคาร้านรวม VAT แล้ว
   const { beforeVat, vat } = splitVat(total); // แยก VAT ออกจากยอดรวมไว้โชว์
   const deposit = Number(q.deposit_amount);
-  // ล็อกปุ่มยืนยันเมื่อเปิดเอกสารฉบับทางการไม่ได้ทั้งลิงก์และ PDF (เปิดใช้ด้วยสวิตช์ใน lib/confirm-rules.ts)
-  const confirmLocked = !data.official_doc_available;
 
   return (
     <>
@@ -91,29 +110,44 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
       {/* รายการสินค้า (ราคาต่อ 1 ชุด) */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold">รายการสินค้า{rooms > 1 ? " (ต่อ 1 ชุด)" : ""}</h2>
-          {rooms > 1 && <Tag tone="blue">ติดเหมือนกัน {rooms} ชุด</Tag>}
+          <h2 className="text-lg font-semibold">รายการสินค้า{setCount > 1 ? " (ต่อ 1 ชุด)" : ""}</h2>
+          {setCount > 1 && <Tag tone="blue">ติดเหมือนกัน {setCount} ชุด</Tag>}
         </div>
-        {items.map((i) => {
-          const area = lineArea(i, i.price_unit);
-          return (
-            <Panel key={i.quotation_item_id} className="space-y-1.5">
-              <p className="text-base font-semibold">{i.name}</p>
-              <p className="text-base text-muted-foreground">
-                {area === null
-                  ? `${i.quantity} ${i.price_unit} × ${baht(i.unit_price)}`
-                  : `กว้าง ${Number(i.width)} × สูง ${Number(i.height)} ม. · ${i.quantity} หน้าต่าง (${area.toFixed(2)} ตร.ม. × ${baht(i.unit_price)})`}
-              </p>
-              <p className="text-right text-lg font-bold font-mono">{baht(lineTotal(i, i.price_unit))}</p>
-            </Panel>
-          );
-        })}
+        {/* หน้าตาเดียวกับใบสรุปราคา (app/liff/estimate/page.tsx) แต่ดูอย่างเดียว: ไม่มีช่องติ๊ก / ปุ่มลบ */}
+        <Panel className="py-1">
+          {items.map((i) => {
+            // จำนวนที่คิดเงิน + หน่วย เช่น "5.03 หลา" / "2.00 เมตร" · ชิ้น/ชุด = จำนวนชิ้น "2 ชุด"
+            const billed = billedQuantity(i, i.price_unit);
+            let qty = `${i.quantity} ${i.price_unit}`;
+            if (usesSize(i.price_unit)) {
+              qty = `${billed.toFixed(2)} ${i.price_unit}`;
+            }
+            // ที่มาของจำนวน: ผ้าม่าน = กว้าง × สูง × หน้าต่าง / ราง = กว้าง × หน้าต่าง / ชิ้น-ชุด = ไม่มี
+            //   "กว้าง 1 × สูง 1 ม. × 2 หน้าต่าง = 5.03 หลา" · "กว้าง 1 ม. × 2 หน้าต่าง = 2.00 เมตร"
+            let size: string | null = null;
+            if (isAreaUnit(i.price_unit)) {
+              size = `กว้าง ${Number(i.width)} × สูง ${Number(i.height)} ม. × ${i.quantity} หน้าต่าง = ${qty}`;
+            } else if (usesSize(i.price_unit)) {
+              size = `กว้าง ${Number(i.width)} ม. × ${i.quantity} หน้าต่าง = ${qty}`;
+            }
+            return (
+              <div key={i.quotation_item_id} className="space-y-0.5 py-3 border-b border-border last:border-b-0">
+                <div className="flex justify-between gap-3 text-base">
+                  <span className="font-medium">{i.name}</span>
+                  <span className="font-mono font-semibold whitespace-nowrap">{baht(lineTotal(i, i.price_unit))}</span>
+                </div>
+                {size !== null && <p className="text-sm text-muted-foreground">{size}</p>}
+                <p className="text-sm text-muted-foreground">{qty} × {baht(i.unit_price)} / {i.price_unit}</p>
+              </div>
+            );
+          })}
+        </Panel>
       </section>
 
       {/* สรุปยอด */}
       <Panel className="space-y-2 text-base">
-        {rooms > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
-        {rooms > 1 && <Row label="ติดเหมือนกัน" value={`× ${rooms} ชุด`} />}
+        {setCount > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
+        {setCount > 1 && <Row label="ติดเหมือนกัน" value={`× ${setCount} ชุด`} />}
         <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
         <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
         <div className="flex justify-between items-baseline border-t-2 border-border pt-3">
@@ -124,14 +158,15 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
         <Row label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - deposit)} />
       </Panel>
 
-      {/* PDF เปิดไม่ได้ = บอกให้ชัดว่าที่เห็นในหน้านี้คือข้อมูลสรุปจากระบบร้าน ยังยืนยันได้ตามปกติ */}
+      {/* ขอลิงก์จาก FA ไม่ได้ = บอกให้ชัดว่าที่เห็นในหน้านี้คือข้อมูลสรุปจากระบบร้าน ยังยืนยันได้ตามปกติ */}
       {pdfError && (
         <Panel className="space-y-1 border-2 border-amber-300 bg-amber-50 text-base text-amber-900">
-          <p className="font-semibold">เอกสารฉบับทางการ (PDF) ยังเปิดไม่ได้ในขณะนี้ นี่คือข้อมูลสรุป</p>
-          <p className="text-sm">รายการและยอดเงินด้านบนตรงกับใบเสนอราคาฉบับทางการ กรุณาลองเปิด PDF อีกครั้งภายหลัง</p>
+          <p className="font-semibold">เอกสารฉบับทางการยังเปิดไม่ได้ในขณะนี้ นี่คือข้อมูลสรุป</p>
+          <p className="text-sm">รายการและยอดเงินด้านบนตรงกับใบเสนอราคาฉบับทางการ กรุณาลองเปิดอีกครั้งภายหลัง</p>
         </Panel>
       )}
-      <DocButton docType="quotations" recordId={q.record_id} label="ดู PDF" onError={setPdfError} />
+      {/* เปิดหน้าแชร์ของ FA ในเบราว์เซอร์ของเครื่อง ลูกค้าดาวน์โหลด PDF จากหน้านั้นเอง */}
+      <DocButton docType="quotations" recordId={q.record_id} label="ดูเอกสาร" onError={setPdfError} />
 
       {/* แจ้งแก้ไขแล้ว รอร้านแก้ = ยังยืนยันไม่ได้ */}
       {!q.confirmed_at && q.change_request && (
@@ -145,15 +180,11 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
       {!q.confirmed_at && !q.change_request && (
         <section className="space-y-3 pt-1">
           {msg && <Panel className="text-red-700 text-base">{msg}</Panel>}
-          {/* ล็อกอยู่ = ปุ่มกดไม่ได้ + บอกเหตุผลใต้ปุ่ม ลูกค้ายังกด "แจ้งแก้ไข" ด้านล่างได้ตามปกติ */}
-          {!asking || confirmLocked ? (
-            <div className="space-y-1.5">
-              <button onClick={() => setAsking(true)} disabled={confirmLocked}
-                className="w-full bg-primary text-primary-foreground rounded-xl py-4 text-lg font-semibold disabled:opacity-50">
-                ยืนยันใบเสนอราคา
-              </button>
-              {confirmLocked && <p className="text-sm text-red-700 text-center">{OFFICIAL_DOC_UNAVAILABLE_MESSAGE}</p>}
-            </div>
+          {!asking ? (
+            <button onClick={() => setAsking(true)}
+              className="w-full bg-primary text-primary-foreground rounded-xl py-4 text-lg font-semibold">
+              ยืนยันใบเสนอราคา
+            </button>
           ) : (
             <Panel className="space-y-3 border-2 border-primary">
               <p className="text-lg font-semibold text-center">ยืนยันใบเสนอราคานี้ ยอด {baht(total)} ?</p>

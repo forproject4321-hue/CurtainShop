@@ -5,7 +5,8 @@ import { currentAdmin, verifySession } from "@/lib/admin-auth";
 import { buyerSnapshot } from "@/lib/documents";
 import { QuotationForm } from "./QuotationForm";
 import {prisma} from "@/lib/prisma";
-import { isAreaUnit, isRailProduct, STANDARD_RAIL } from "@/lib/pricing";
+import { isAreaUnit, isRailProduct } from "@/lib/pricing";
+import { findStandardRail } from "@/lib/quotation";
 
 export default async function NewQuotation({ searchParams }: { searchParams: Promise<{ estimate_id?: string }> }) {
   await verifySession()
@@ -58,12 +59,14 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
     }),
     currentAdmin(), // ผู้จัดทำ = แอดมินที่เข้าสู่ระบบ
   ])
-  // แปลงรายการให้ตรงกับ type Item ของ QuotationForm + เติมแถว "รางมาตรฐาน" ให้เหมือนหน้าใบสรุปราคาใน LIFF
-  //   ทำไมต้องเติม: ตอนลูกค้าส่งใบประเมิน รางมาตรฐานคิดราคารวมในยอดแล้ว แต่ไม่ได้บันทึกเป็นแถว
-  //   (product_id 0 ไม่มีในตาราง product) ถ้าไม่เติม แอดมินจะไม่เห็นรางและยอดใบเสนอราคาจะขาดค่าราง
+  // แปลงรายการให้ตรงกับ type Item ของ QuotationForm + เติมแถว "รางมาตรฐาน" ให้ใบประเมินเก่า
+  //   ทำไมต้องเติม: ใบประเมินก่อน 15 ธ.ค. 2569 ไม่ได้บันทึกรางมาตรฐานเป็นแถว (ตอนนั้นเป็น product_id 0)
+  //   ใบใหม่บันทึกรางเป็นแถวแล้ว → แถวถัดไปเป็นราง → ไม่เติมซ้ำ
+  //   ใช้รางมาตรฐาน (findStandardRail) หาไม่เจอ = ไม่เติม
   //   รู้ได้ยังไงว่าม่านผืนไหนใช้รางมาตรฐาน: LIFF บันทึกรางพิเศษเป็นแถวถัดจากม่านทันที
   //   → ม่านที่แถวถัดไปไม่ใช่ราง (ไม่มี tag "ราง") = ใช้รางมาตรฐาน
   //   เช่น [ม่าน A, รางไม้ B, ม่าน C] → [ม่าน A, รางไม้ B, ม่าน C, รางมาตรฐาน (ของม่าน C)]
+  const standardRail = await findStandardRail();
   const initialItems = [];
   for (let index = 0; index < items.length; index++) {
     const item = items[index];
@@ -83,18 +86,17 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
     const nextItem = items[index + 1];
     const productDetails = nextItem?.product.details as { tags?: unknown } | null | undefined;
     const hasSpecialRail = nextItem !== undefined && isRailProduct(productDetails?.tags);
-    if (hasSpecialRail) continue;
+    if (hasSpecialRail || standardRail === null) continue;
 
-    // แถวรางมาตรฐานไม่มีในฐานข้อมูล จึงไม่มี item_id จริง
-    //   ใช้เลขติดลบของม่าน (เช่น ม่าน item_id 12 → รางมาตรฐาน -12) ไม่ซ้ำกับแถวจริงแน่นอน
-    //   TODO: ตอนทำ API บันทึกใบเสนอราคา ต้องรับแถว item_id ติดลบ (รางมาตรฐาน) ด้วย
+    // แถวที่เติมไม่มีในตาราง price_estimate_item จึงไม่มี item_id จริง
+    //   ใช้เลขติดลบของม่าน (เช่น ม่าน item_id 12 → ราง -12) ไม่ซ้ำกับแถวจริงแน่นอน
     //   กว้าง = กว้างของม่าน / จำนวน = จำนวนบานของม่าน (เหมือน LIFF)
     initialItems.push({
       item_id: -item.item_id,
-      product_id: STANDARD_RAIL.product_id, // 0 = รางมาตรฐาน (ไม่มีในตาราง product)
-      name: STANDARD_RAIL.name,
-      price_unit: STANDARD_RAIL.price_unit,
-      unit_price: STANDARD_RAIL.base_price,
+      product_id: standardRail.product_id, // สินค้าจริง บันทึกได้ตามปกติ
+      name: standardRail.name,
+      price_unit: standardRail.price_unit,
+      unit_price: standardRail.base_price,
       width: Number(item.width),
       height: null,
       quantity: item.quantity,
@@ -130,7 +132,7 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
     unit_price: Number(product.base_price),
     image_url: product.image_url,
     catalog_name: product.catalog.name,
-    category_name: product.catalog.category.name, 
+    category_name: product.catalog.category.name,
  }
 ));
   
@@ -153,7 +155,6 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
         initialItems={initialItems}
         setCount={Number(estimate.set_count) || 1}
         adminName={admin?.full_name}
-        wantTaxInvoice={Boolean(buyer.want_tax_invoice)}
         products={products} 
       />
     </>

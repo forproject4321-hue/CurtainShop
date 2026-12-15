@@ -11,10 +11,10 @@
 - `price_estimate.set_count` = จำนวนชุดที่ลูกค้าส่งมา ใช้เป็นค่าเริ่มต้นตอนสร้างใบเสนอราคา
 
 **ต้องทำตอนพอร์ต:**
-- [ ] หน้าสร้าง / แก้ไขใบเสนอราคา: เพิ่มช่องจำนวนชุด ค่าเริ่มต้น = `price_estimate.set_count`
-- [ ] API สร้าง / แก้ไขใบเสนอราคา: ตรวจค่า 1–`MAX_ROOMS` (`lib/room.ts`) แล้วบันทึกลง `quotation.set_count`
-- [ ] คิดราคาใหม่ด้วย `priceItems(rows, edits, setCount)` (`lib/quotation.ts`) รับจำนวนชุดเป็นตัวแปรอยู่แล้ว
-- [ ] ส่ง FlowAccount ใหม่ด้วยยอดใหม่ (`faQuotationBody` ใช้ `roomCount` ในหมายเหตุ / จำนวนต่อรายการ)
+- [x] หน้าสร้าง / แก้ไขใบเสนอราคา: เพิ่มช่องจำนวนชุด ค่าเริ่มต้น = `price_estimate.set_count` (หน้าแก้ไขใช้ `quotation.set_count`) — 2026-12-15
+- [x] API สร้าง: ตรวจค่า 1–`MAX_ROOMS` (zod ใน `lib/quotation-rules.ts`) แล้วบันทึกลง `quotation.set_count` · API แก้ไข (PUT) ยังไม่มี ฟอร์มส่ง `set_count` ไปแล้ว
+- [x] คิดราคาใหม่ด้วย `priceItems(rows, edits, setCount)` (`lib/quotation.ts`) รับจำนวนชุดเป็นตัวแปรอยู่แล้ว
+- [x] (สร้าง) ส่ง FlowAccount ใหม่ด้วยยอดใหม่ (`faQuotationBody` ใช้ `roomCount` ในหมายเหตุ / จำนวนต่อรายการ)
 
 ## 2. อย่าเก็บจำนวนชุดซ้ำใน JSON
 
@@ -32,7 +32,7 @@ mock ยังใช้ `room_count` / `roomCount` ทุกที่ (เช่
 
 - [ ] จำนวนหน้าต่างต่อรายการ 1–`MAX_QTY` (ตรวจใน `priceItems` แล้ว)
 - [ ] กว้าง / สูง มากกว่า 0 (ตรวจใน `priceItems` แล้ว) · ขนาดสูงสุดยังไม่มี รอถามร้านว่าหน้าต่างใหญ่สุดกี่เมตร
-- [ ] จำนวนชุด 1–`MAX_ROOMS` (ข้อ 1)
+- [x] จำนวนชุด 1–`MAX_ROOMS` (ข้อ 1)
 
 ## 5. สาขาของนิติบุคคล (เปลี่ยน 2026-12-11)
 

@@ -3,8 +3,21 @@
 //   สินค้า ราคาต่อหน่วย (base_price) จำนวนห้อง และมัดจำ 50% ระบบกำหนดเอง
 import "server-only";
 import { contactFields, r2, splitVat, today } from "./documents";
-import { billedQuantity, isAreaUnit, lineTotal, missingSize, usesSize } from "./pricing";
+import { billedQuantity, isAreaUnit, lineTotal, missingSize, STANDARD_RAIL_PRODUCT_ID, usesSize } from "./pricing";
 import { MAX_QTY } from "./quantity";
+import { prisma } from "./prisma";
+import { cleanRoomName } from "./room";
+import type { Buyer } from "@/components/liff/BuyerInfo";
+
+// ช่องใน quotation.details (JSON) · ใช้ type นี้ที่เดียวทุกหน้า (อย่าเขียน type ของ details แยกเอง)
+//   เขียนโดย: POST /api/admin/quotations (สร้าง) · PUT /api/admin/quotations/{id} (แก้) · LIFF request-change (ลูกค้าแจ้งแก้)
+export type QuotationDetails = {
+  customer: Buyer & { fa_contact_id?: number | null };            // ลูกค้าบนเอกสาร (สำเนาตอนออกใบ) + id รายชื่อใน FA
+  project_name?: string | null;                                   // ชื่องาน
+  want_tax_invoice?: boolean;                                     // ลูกค้าขอใบกำกับภาษี
+  revised_at?: string;                                            // แก้ไขล่าสุดเมื่อ (ISO) ไม่มี = ยังไม่เคยแก้
+  change_request?: { note: string; requested_at: string } | null; // ลูกค้าแจ้งแก้ไข · null / ไม่มี = ไม่มีเรื่องค้าง
+};
 
 const DEPOSIT_RATE = 0.5; // มัดจำ 50% ของยอดรวม
 
@@ -184,7 +197,7 @@ function faDescription(item: PricedItem, setCount: number): string {
 
 // body ใบเสนอราคาของ FlowAccount (สร้าง = SimpleDocument, แก้ไข = UpdateSimpleDocument + recordId)
 export function faQuotationBody(p: {
-  recordId?: number; customer: Record<string, string | null>; projectName: string | null; reference: string;
+  recordId?: number; customer: Record<string, unknown>; projectName: string | null; reference: string; // customer = details.customer (มี fa_contact_id เป็นตัวเลข / want_tax_invoice เป็น boolean)
   roomCount: number; items: PricedItem[]; roomSubTotal: number; vatAmount: number; grandTotal: number;
 }) {
   return {
@@ -215,5 +228,87 @@ export function faQuotationBody(p: {
       pricePerUnit: i.unit_price,
       total: i.total,
     })),
+  };
+}
+
+// ============================================================
+// คิดราคาจากการ์ดในฟอร์มแอดมิน (ใช้ใน PUT /api/admin/quotations/{id})
+// ============================================================
+//   formItems = การ์ดที่หน้าเว็บส่งมา [{ product_id, width, height, quantity, room_name }]
+//   ราคาต่อหน่วยดึงจากตาราง product เสมอ ไม่รับจากหน้าเว็บ
+// ได้กลับไป
+//   สินค้าบางตัวไม่มีใน DB / ขนาดไม่ครบ → { error: "ข้อความ" }
+//   ครบ → ผลของ priceItems + itemRows (แถวที่พร้อมบันทึกลง quotation_item)
+type FormItem = { product_id: number; width: number | null; height: number | null; quantity: number; room_name: string | null };
+
+export async function priceFormItems(formItems: FormItem[], setCount: number) {
+  // ขั้น 1: ดึงสินค้าทุกตัวในฟอร์ม ต้องเจอครบ
+  const productIds = formItems.map((item) => item.product_id);
+  const products = await prisma.product.findMany({ where: { product_id: { in: productIds } } });
+  const productById = new Map(products.map((product) => [product.product_id, product]));
+
+  // ขั้น 2: รวมขนาดจากฟอร์ม + ชื่อ/ราคา/หน่วยจาก DB เป็นแถวเดียว
+  const rows: SourceRow[] = [];
+  for (let index = 0; index < formItems.length; index++) {
+    const item = formItems[index];
+    const product = productById.get(item.product_id);
+    if (product === undefined) {
+      return { error: "ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่" };
+    }
+    rows.push({
+      id: index, // ลำดับการ์ด ไว้หยิบ room_name คืนตอนสร้าง itemRows
+      product_id: item.product_id,
+      width: item.width,
+      height: item.height,
+      quantity: item.quantity,
+      name: product.name,
+      base_price: Number(product.base_price), // Decimal → number
+      price_unit: product.price_unit,
+      product_details: product.details as Record<string, unknown> | null,
+      room_name: cleanRoomName(item.room_name),
+    });
+  }
+
+  // ขั้น 3: คิดราคา (สูตรเดียวกับทุกที่)
+  const priced = priceItems(rows, new Map(), setCount);
+  if (priced.error !== null) {
+    return { error: priced.error };
+  }
+
+  // ขั้น 4: แถวที่จะบันทึกลง quotation_item
+  //   เช่น [{ product_id: 12, width: 2, height: 2.5, quantity: 1, unit_price: 500, room_name: "ห้องนอน" }]
+  const itemRows = [];
+  for (const item of priced.items) {
+    itemRows.push({
+      product_id: item.product_id,
+      width: item.width,
+      height: item.height,
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      room_name: cleanRoomName(formItems[item.id].room_name),
+    });
+  }
+  return { ...priced, error: null, itemRows: itemRows };
+}
+
+// ============================================================
+// รางมาตรฐาน (ฝั่ง server) = สินค้า STANDARD_RAIL_PRODUCT_ID (lib/pricing.ts)
+// ============================================================
+//   คืนหน้าตาเดียวกับสินค้า 1 แถว (คิดราคาด้วย priceItems ได้เลย)
+//   แอดมินเผลอลบ / ซ่อนแคตตาล็อกของรางนี้ → null (คนเรียกตอบ error)
+//   เช่น { product_id: 94, name: "RL-02 รางม่านอลูมิเนียม...", base_price: 950, price_unit: "เมตร", product_details: {...} }
+export async function findStandardRail() {
+  const product = await prisma.product.findFirst({
+    where: { product_id: STANDARD_RAIL_PRODUCT_ID, catalog: { is_visible: true } },
+    select: { product_id: true, name: true, base_price: true, price_unit: true, details: true },
+  });
+  if (product === null) return null;
+
+  return {
+    product_id: product.product_id,
+    name: product.name,
+    base_price: Number(product.base_price), // Decimal → number
+    price_unit: product.price_unit,
+    product_details: product.details as Record<string, unknown> | null,
   };
 }

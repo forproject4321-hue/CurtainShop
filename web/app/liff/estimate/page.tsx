@@ -13,7 +13,7 @@ import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { useCart, type CartItem } from "@/components/liff/CartProvider";
 import { Panel } from "@/components/liff/ui";
 import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerErrors, estimateBuyerFrom, estimateBuyerProblem, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
-import { isAreaUnit, lineArea, lineTotal, missingSize, STANDARD_RAIL } from "@/lib/pricing";
+import { isAreaUnit, lineArea, lineTotal, missingSize, STANDARD_RAIL_PRODUCT_ID } from "@/lib/pricing";
 import { r2, splitVat } from "@/lib/documents";
 import { MAX_ROOMS } from "@/lib/room";
 
@@ -46,6 +46,7 @@ type Item = {
 //   รางพิเศษที่ร้านปิดไปแล้ว → ใช้รางมาตรฐานแทน
 function joinCart(cart: CartItem[], products: Product[]): Item[] {
   const byId = new Map(products.map((p) => [p.product_id, p]));
+  const standardRail = byId.get(STANDARD_RAIL_PRODUCT_ID); // รางมาตรฐาน (lib/pricing.ts)
   const items: Item[] = [];
   for (const c of cart) {
     const p = byId.get(c.product_id);
@@ -58,13 +59,14 @@ function joinCart(cart: CartItem[], products: Product[]): Item[] {
     items.push(curtain);
 
     if (!isAreaUnit(p.price_unit) || missingSize(curtain, p.price_unit)) continue;
-    let rail: Product = STANDARD_RAIL;
+    let rail = standardRail;
     const special = c.rail_id === undefined ? undefined : byId.get(c.rail_id);
     if (special) {
       rail = special;
       curtain.rail_id = special.product_id;
       curtain.rail_qty = c.rail_qty ?? null;
     }
+    if (rail === undefined) continue; // หารางมาตรฐานไม่เจอ → server แจ้ง "ไม่พบรางมาตรฐาน" ตอนส่ง
     // จำนวนของแถวราง: รางชุดที่ลูกค้ากรอกจำนวนมา = ใช้จำนวนนั้น / อื่นๆ = จำนวนบานเดียวกับผ้าม่าน
     let railQuantity = c.quantity;
     if (curtain.rail_qty !== null) {

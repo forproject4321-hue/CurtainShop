@@ -57,7 +57,7 @@ export function Sidebar() {
           <Scissors size={15} className="text-white" />
         </div>
         <div>
-          <p className="font-serif font-bold text-sm leading-tight">ร้านผ้าม่าน</p>
+          <p className="font-serif font-bold text-sm leading-tight">พีดี ดีไซน์</p>
           <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Admin Dashboard</p>
         </div>
       </div>

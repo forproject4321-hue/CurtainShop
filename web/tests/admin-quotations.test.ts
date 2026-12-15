@@ -57,6 +57,7 @@ const PRODUCTS = [
 const BODY = {
   estimate_id: 46,
   project_name: "บ้านคุณทิง",
+  set_count: 1, // จำนวนชุด (ฟอร์มส่งมาทุกครั้ง)
   items: [
     { product_id: 14, width: 1, height: 1, quantity: 1, room_name: "ห้องนอน" },
     { product_id: 94, width: 2, height: null, quantity: 1, room_name: null },
@@ -245,7 +246,7 @@ describe("สร้างใบเสนอราคา: ไม่ผ่าน",
     steps: ["POST /api/admin/quotations", "ตรวจ status และข้อความ", "ตรวจว่าไม่บันทึก"],
     expected: "400 \"ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ\" และไม่บันทึก",
   }, async () => {
-    const { status, data } = await callPost({ estimate_id: 46, items: [] });
+    const { status, data } = await callPost({ estimate_id: 46, set_count: 1, items: [] });
     expect(status).toBe(400);
     expect(data.error).toBe("ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ");
     expect(createQuotation).not.toHaveBeenCalled();

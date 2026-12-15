@@ -1,55 +1,76 @@
 // รายละเอียดใบเสนอราคา
 // ตัวหนังสือใหญ่ อ่านง่าย
 import { notFound } from "next/navigation";
-import { MapPin, Phone } from "lucide-react";
-import { pool } from "@/lib/db";
-import { lineArea, lineTotal } from "@/lib/pricing";
-import { splitVat } from "@/lib/documents";
+import { prisma } from "@/lib/prisma";
+import type { QuotationDetails } from "@/lib/quotation";
+import { lineTotal } from "@/lib/pricing";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { DocLinks } from "@/components/admin/DocLinks";
-import { Badge, baht, ButtonLink, Card, PageHeader, Table, thDate } from "@/components/admin/ui";
+import { CustomerCard, ItemTable, SummaryCard, type ItemRow } from "@/components/admin/DocDetail";
+import { Badge, baht, ButtonLink, Card, PageHeader, thDate } from "@/components/admin/ui";
+
 
 export default async function QuotationDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const q = await pool.query(
-    `select q.*, a.full_name as admin_name from quotation q join admin a using (admin_id) where quotation_id = $1`, [id]);
-  const quotation = q.rows[0];
-  if (!quotation) notFound();
+  if (!/^\d+$/.test(id)) notFound(); // เช่น /admin/quotations/abc
 
-  const [items, invoices, job] = await Promise.all([
-    pool.query(`select qi.*, p.name, p.price_unit from quotation_item qi join product p using (product_id)
-                where quotation_id = $1 order by quotation_item_id`, [id]),
-    pool.query(`select type from invoice where quotation_id = $1`, [id]),
-    pool.query(`select status from job where quotation_id = $1`, [id]),
-  ]);
-  const hasInvoice = (type: string) => invoices.rows.some((i) => i.type === type);
+  // ใบเสนอราคา + แอดมินที่ทำ + รายการสินค้า + ใบแจ้งหนี้ + งาน (query เดียว)
+  const quotation = await prisma.quotation.findUnique({
+    where: { quotation_id: Number(id) },
+    include: {
+      admin: { select: { full_name: true } },
+      quotation_item: {
+        orderBy: { quotation_item_id: "asc" },
+        include: { product: { select: { name: true, price_unit: true } } },
+      },
+      invoice: { select: { type: true } },
+      job: { select: { status: true } },
+    },
+  });
+  if (!quotation) notFound();
+  const details = quotation.details as QuotationDetails;
+
+  // รายการสินค้า แปลงให้แบน (Decimal → number)
+  const items: ItemRow[] = [];
+  for (const row of quotation.quotation_item) {
+    items.push({
+      id: row.quotation_item_id,
+      name: row.product.name,
+      price_unit: row.product.price_unit,
+      width: row.width === null ? null : Number(row.width),
+      height: row.height === null ? null : Number(row.height),
+      quantity: row.quantity,
+      unit_price: Number(row.unit_price),
+      room_name: row.room_name,
+    });
+  }
+
+  const hasInvoice = (type: string) => quotation.invoice.some((i) => i.type === type);
   // ออกใบแจ้งหนี้: มัดจำหลังลูกค้ายืนยัน (Activity Diagram 3-4), คงเหลือหลังงานเสร็จสิ้น (Activity Diagram 3-5)
   const canDeposit = !!quotation.confirmed_at && !hasInvoice("deposit");
-  const canBalance = hasInvoice("deposit") && !hasInvoice("balance") && ["completed", "closed"].includes(job.rows[0]?.status);
+  const canBalance = hasInvoice("deposit") && !hasInvoice("balance") && ["completed", "closed"].includes(quotation.job?.status ?? "");
 
-  const c = quotation.details.customer;
+  const c = details.customer;
   // รายการเก็บเป็นยอดต่อ 1 ชุด ยอดรวม = รวมต่อชุด x ติดเหมือนกันกี่ชุด (ราคาร้านรวม VAT แล้ว)
-  const roomSubTotal = items.rows.reduce((s, i) => s + lineTotal(i, i.price_unit), 0);
+  const roomSubTotal = items.reduce((s, i) => s + lineTotal(i, i.price_unit), 0);
   const rooms = Number(quotation.set_count) || 1; // ติดเหมือนกันกี่ชุด (quotation.set_count)
   const total = Number(quotation.total_amount);
-  const { beforeVat, vat } = splitVat(total); // แยก VAT ออกจากยอดรวมไว้โชว์
   const deposit = Number(quotation.deposit_amount);
   // แก้ไขได้เฉพาะเมื่อลูกค้าแจ้งแก้ไขมา ก่อนลูกค้ายืนยันและก่อนออกใบแจ้งหนี้ (Use Case 15 Alternate Flow)
-  const waiting = !quotation.confirmed_at && !invoices.rows.length;
-  const changeRequest = waiting ? quotation.details.change_request : null;
+  const waiting = !quotation.confirmed_at && !quotation.invoice.length;
+  const changeRequest = waiting ? details.change_request : null;
 
   return (
     <>
       <PageHeader title={`ใบเสนอราคา ${quotation.flowaccount_serial ?? `#${quotation.quotation_id}`}`}
-        sub={`จัดทำโดย ${quotation.admin_name} · ${thDate(quotation.created_at)}`}>
+        sub={`จัดทำโดย ${quotation.admin.full_name} · ${thDate(quotation.created_at)}`}>
         <div className="flex flex-wrap items-center gap-2">
-          <DocLinks docType="quotations" recordId={quotation.flowaccount_record_id} serial={quotation.flowaccount_serial} size="lg" />
-          {quotation.details.want_tax_invoice && <Badge color="purple" size="lg">ขอใบกำกับภาษี</Badge>}
+          <DocLinks docType="quotations" recordId={quotation.flowaccount_record_id === null ? null : String(quotation.flowaccount_record_id)} serial={quotation.flowaccount_serial} size="lg" />
           {/* สถานะของใบเสนอราคาเท่านั้น (quotation.confirmed_at) */}
           {quotation.confirmed_at
             ? <Badge color="emerald" size="lg">ลูกค้ายืนยันแล้ว {thDate(quotation.confirmed_at)}</Badge>
             : <Badge color="amber" size="lg">รอลูกค้ายืนยัน</Badge>}
-          {quotation.details.revised_at && <Badge color="gray" size="lg">แก้ไขล่าสุด {thDate(quotation.details.revised_at, true)}</Badge>}
+          {details.revised_at && <Badge color="gray" size="lg">แก้ไขล่าสุด {thDate(details.revised_at, true)}</Badge>}
         </div>
       </PageHeader>
 
@@ -81,74 +102,16 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card title={rooms > 1 ? `รายการสินค้าต่อ 1 ชุด (ติดเหมือนกัน ${rooms} ชุด)` : "รายการสินค้า"} className="lg:col-span-2" size="lg">
-          <Table size="lg" headers={["สินค้า", "ขนาด (กว้าง × สูง)", "จำนวน", "ราคา/หน่วย", "รวม"]}>
-            {items.rows.map((i) => {
-              const area = lineArea(i, i.price_unit);
-              return (
-                <tr key={i.quotation_item_id}>
-                  <td>
-                    <span className="font-medium">{i.name}</span>
-                    {/* ห้องที่ติด (ช่องรายละเอียดเหมือนใบ FA) ไม่ระบุห้อง = ไม่โชว์ */}
-                    {i.room_name && <span className="block text-sm text-muted-foreground">{i.room_name}</span>}
-                  </td>
-                  <td>{i.width && i.height ? `${Number(i.width)} × ${Number(i.height)} ม.` : "-"}</td>
-                  <td>
-                    {area === null ? `${i.quantity} ${i.price_unit}` : (
-                      <>
-                        {i.quantity} หน้าต่าง
-                        <span className="block text-sm text-muted-foreground">{area.toFixed(2)} ตร.ม.</span>
-                      </>
-                    )}
-                  </td>
-                  <td className="font-mono whitespace-nowrap">{baht(i.unit_price)}<span className="text-sm text-muted-foreground"> / {i.price_unit}</span></td>
-                  <td className="font-mono font-semibold whitespace-nowrap">{baht(lineTotal(i, i.price_unit))}</td>
-                </tr>
-              );
-            })}
-          </Table>
+          <ItemTable items={items} />
         </Card>
 
         <div className="space-y-4">
-          <Card title="ลูกค้า" size="lg">
-            <div className="px-5 pb-5 space-y-2 text-base">
-              <p className="text-xl font-semibold">{c.name}</p>
-              {c.phone && (
-                <a href={`tel:${c.phone}`} className="flex items-center gap-2 text-primary font-medium hover:underline">
-                  <Phone size={17} /> {c.phone}
-                </a>
-              )}
-              {c.address && <p className="flex items-start gap-2"><MapPin size={17} className="text-muted-foreground mt-1 shrink-0" /> {c.address}</p>}
-              {c.tax_id && <p>เลขผู้เสียภาษี <span className="font-mono">{c.tax_id}</span></p>}
-              {quotation.details.project_name && <p className="text-muted-foreground">ชื่องาน: {quotation.details.project_name}</p>}
-            </div>
-          </Card>
+          <CustomerCard name={c.name ?? ""} phone={c.phone} address={c.address} taxId={c.tax_id} projectName={details.project_name} />
 
-          <Card title="สรุปยอดเงิน" size="lg">
-            <div className="px-5 pb-5 space-y-2 text-base">
-              {rooms > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
-              {rooms > 1 && <Row label="ติดเหมือนกัน" value={`× ${rooms} ชุด`} />}
-              <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
-              <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
-              <div className="flex justify-between items-baseline border-t-2 border-border pt-3 mt-1">
-                <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
-                <span className="text-2xl font-bold font-mono text-primary">{baht(total)}</span>
-              </div>
-              <Row label="มัดจำ (ชำระก่อน)" value={baht(deposit)} />
-              <Row label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - deposit)} />
-            </div>
-          </Card>
+          <SummaryCard title="สรุปยอดเงิน" total={total} sets={rooms} perSet={roomSubTotal} deposit={deposit} />
         </div>
       </div>
 
     </>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <span>{label}</span>
-      <span className="font-mono">{value}</span>
-    </div>
   );
 }

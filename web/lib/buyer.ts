@@ -4,7 +4,7 @@
 //   parseEstimateBuyer          = ใบประเมินราคา (POST /api/liff/estimates) เก็บใน price_estimate.details.billing
 //   กฎตรวจทั้งหมด (กรอกครบไหม, เบอร์, อีเมล, เลขผู้เสียภาษี ...) อยู่ใน lib/buyer-rules.ts ใช้ร่วมกับหน้าเว็บ
 import "server-only";
-import { pool } from "./db";
+import { prisma } from "./prisma";
 import { asObject, estimateBuyerSchema, firstError, profileSchema, type ProfileValues } from "./buyer-rules";
 import type { Customer } from "./liff-auth";
 
@@ -43,11 +43,12 @@ export async function saveProfile(c: Customer, b: ProfileValues) {
   } else {
     delete details.zip_code;
   }
-  const r = await pool.query(
-    `update customer set full_name = $1, phone = $2, address = $3, email = $4, details = $5 where customer_id = $6 returning *`,
-    [b.name, b.phone, b.address, email, details, c.customer_id],
-  );
-  return r.rows[0] as Customer;
+  const row = await prisma.customer.update({
+    where: { customer_id: c.customer_id },
+    data: { full_name: b.name, phone: b.phone, address: b.address, email: email, details: details },
+  });
+  // details เป็น jsonb Prisma ให้ type กว้างๆ แต่เราเก็บ { ชื่อช่อง: ข้อความ } เสมอ (เหมือน toCustomer ใน lib/liff-auth.ts)
+  return { ...row, details: row.details as Record<string, string> } as Customer;
 }
 
 // ---------- ใบประเมินราคา ----------
