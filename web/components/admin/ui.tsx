@@ -120,11 +120,12 @@ export function Tabs({ tabs, active, basePath }: {
 
 // ปุ่มลิงก์ขนาดใหญ่ สำหรับคำสั่งหลักของแต่ละรายการ
 export function ButtonLink({ href, children, variant = "primary" }: {
-  href: string; children: React.ReactNode; variant?: "primary" | "outline";
+  href: string; children: React.ReactNode; variant?: "primary" | "outline" | "plain";
 }) {
-  const style = variant === "primary"
-    ? "bg-primary text-primary-foreground hover:opacity-90"
-    : "border-2 border-primary text-primary hover:bg-primary/10";
+  // primary = ปุ่มทึบ (คำสั่งหลัก) · outline = ขอบน้ำตาล · plain = ขอบเทา (ปุ่มรอง เช่น ดูรายละเอียด ไม่ให้แย่งสายตาปุ่มหลัก)
+  let style = "bg-primary text-primary-foreground hover:opacity-90";
+  if (variant === "outline") style = "border-2 border-primary text-primary hover:bg-primary/10";
+  if (variant === "plain") style = "border-2 border-border text-foreground hover:bg-muted";
   return (
     <Link href={href} className={`inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl text-base font-semibold whitespace-nowrap ${style}`}>
       {children}

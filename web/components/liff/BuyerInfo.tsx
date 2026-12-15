@@ -169,17 +169,21 @@ export function estimateBuyerErrors(b: EstimateBuyer) {
   return errors;
 }
 
+// สลับประเภทผู้ซื้อ: ชื่อคนเดิมย้ายไปเป็นผู้ติดต่อ / ผู้ติดต่อกลับมาเป็นชื่อ (ใช้ทั้งฟอร์ม LIFF และฟอร์มแอดมิน)
+//   { person, name: "สมชาย" } → company → { company, name: "", contact_person: "สมชาย", branch: "สำนักงานใหญ่" }
+export function switchBuyerGroup(b: EstimateBuyer, g: EstimateBuyer["contact_group"]): EstimateBuyer {
+  if (g === b.contact_group) return b;
+  if (g === "company") {
+    return { ...b, contact_group: g, contact_person: b.contact_person || b.name, name: "", branch: b.branch || HQ };
+  }
+  return { ...b, contact_group: g, name: b.contact_person || b.name };
+}
+
 // errors = error แยกตามช่อง (จาก estimateBuyerErrors) · ไม่ส่งมา = ไม่แสดงตัวแดง
 export function EstimateBuyerForm({ value: b, onChange, errors = {} }: { value: EstimateBuyer; onChange: (b: EstimateBuyer) => void; errors?: Record<string, string> }) {
   const company = b.contact_group === "company";
   const set = (key: Exclude<keyof EstimateBuyer, "want_tax_invoice">) => (v: string) => onChange({ ...b, [key]: v });
-  // สลับประเภท: ชื่อคนเดิมย้ายไปเป็นผู้ติดต่อ / ผู้ติดต่อกลับมาเป็นชื่อ
-  const switchGroup = (g: EstimateBuyer["contact_group"]) => {
-    if (g === b.contact_group) return;
-    onChange(g === "company"
-      ? { ...b, contact_group: g, contact_person: b.contact_person || b.name, name: "", branch: b.branch || HQ }
-      : { ...b, contact_group: g, name: b.contact_person || b.name });
-  };
+  const switchGroup = (g: EstimateBuyer["contact_group"]) => onChange(switchBuyerGroup(b, g));
   const choice = (on: boolean) => `rounded-xl py-2 text-base font-semibold border-2 ${on ? "border-primary bg-primary/10 text-primary" : "border-border text-muted-foreground"}`;
   const isHQ = b.branch === HQ;
   return (

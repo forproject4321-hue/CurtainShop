@@ -284,7 +284,7 @@ describe("createQuotationSchema", () => {
     steps: ["createQuotationSchema.safeParse()"],
     expected: "success = true",
   }, () => {
-    expect(createQuotationSchema.safeParse({ estimate_id: 46, items: [ITEM] }).success).toBe(true);
+    expect(createQuotationSchema.safeParse({ estimate_id: 46, set_count: 1, items: [ITEM] }).success).toBe(true);
   });
 
   testCase(UC12, {
@@ -296,7 +296,7 @@ describe("createQuotationSchema", () => {
     steps: ["createQuotationSchema.safeParse()"],
     expected: "success = false",
   }, () => {
-    expect(createQuotationSchema.safeParse({ estimate_id: 46, items: [] }).success).toBe(false);
+    expect(createQuotationSchema.safeParse({ estimate_id: 46, set_count: 1, items: [] }).success).toBe(false);
   });
 
   testCase(UC12, {
@@ -309,7 +309,7 @@ describe("createQuotationSchema", () => {
     expected: "success = false",
   }, () => {
     const longRoom = { ...ITEM, room_name: "ก".repeat(101) };
-    expect(createQuotationSchema.safeParse({ estimate_id: 46, items: [longRoom] }).success).toBe(false);
+    expect(createQuotationSchema.safeParse({ estimate_id: 46, set_count: 1, items: [longRoom] }).success).toBe(false);
   });
 
   testCase(UC12, {
@@ -321,7 +321,7 @@ describe("createQuotationSchema", () => {
     steps: ["createQuotationSchema.safeParse()", "ตรวจรายการที่ได้"],
     expected: "ผ่าน แต่ไม่มี unit_price (server ไม่รับราคาจากหน้าเว็บ)",
   }, () => {
-    const result = createQuotationSchema.safeParse({ estimate_id: 46, items: [{ ...ITEM, unit_price: 1 }] });
+    const result = createQuotationSchema.safeParse({ estimate_id: 46, set_count: 1, items: [{ ...ITEM, unit_price: 1 }] });
     expect(result.success).toBe(true);
     expect(result.data?.items[0]).not.toHaveProperty("unit_price");
   });

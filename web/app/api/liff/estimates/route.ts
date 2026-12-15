@@ -10,8 +10,8 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { currentCustomer, unauthorized } from "@/lib/liff-auth";
-import { priceItems, type SourceRow } from "@/lib/quotation";
-import { isAreaUnit, isRailProduct, STANDARD_RAIL } from "@/lib/pricing";
+import { findStandardRail, priceItems, type SourceRow } from "@/lib/quotation";
+import { isAreaUnit, isRailProduct } from "@/lib/pricing";
 import { parseEstimateBuyer } from "@/lib/buyer";
 import { MAX_ROOM_NAME, MAX_ROOMS, cleanRoomName } from "@/lib/room";
 
@@ -88,6 +88,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "รางเลือกได้ตอนกรอกขนาดผ้าม่าน กรุณาลบรางที่ใส่แยกออกจากใบสรุปราคา" }, { status: 400 });
     }
 
+    // รางมาตรฐาน (lib/quotation.ts) · หาไม่เจอ = แอดมินเผลอลบ/ซ่อน → 400 กันใบที่ไม่มีค่ารางหลุดเข้าระบบ
+    const standardRail = await findStandardRail();
+    const hasCurtain = input.some((i) => isAreaUnit(byId.get(Number(i.product_id))?.price_unit));
+    if (hasCurtain && standardRail === null) {
+      return NextResponse.json({ error: "ไม่พบรางมาตรฐาน กรุณาติดต่อร้าน" }, { status: 400 });
+    }
+
     // สร้างแถวที่จะคิดราคา: สินค้าที่ลูกค้าส่งมา + แถวรางต่อท้ายผ้าม่านแต่ละรายการ
     //   rowRooms[แถว] = ชื่อห้องของแถวนั้น (แถวรางใช้ห้องเดียวกับผ้าม่าน)
     const rows: SourceRow[] = [];
@@ -102,8 +109,8 @@ export async function POST(req: Request) {
       });
       rowRooms.push(roomNames[idx]);
 
-      if (!isAreaUnit(product.price_unit)) continue; // รางมีเฉพาะผ้าม่าน
-      let rail: ProductRow = { ...STANDARD_RAIL, product_details: null };
+      if (!isAreaUnit(product.price_unit) || standardRail === null) continue; // รางมีเฉพาะผ้าม่าน (null เช็กไปแล้วข้างบน)
+      let rail: ProductRow = standardRail;
       // จำนวนราง: รางพิเศษที่ส่งจำนวนมา = ใช้ตามนั้น / อื่นๆ = จำนวนบานเดียวกับผ้าม่าน
       //   ตรวจ 1–MAX_QTY ใน priceItems เหมือนจำนวนของทุกแถว (ส่ง 0 / 1.5 / "abc" มา = error)
       let railQuantity = Number(item.quantity ?? 1);
@@ -140,9 +147,7 @@ export async function POST(req: Request) {
       // แถวที่จะบันทึกลง price_estimate_item
       const itemRows = [];
       for (const i of priced.items) {
-        // รางมาตรฐานไม่มีในตาราง product จึงบันทึกเป็นแถวไม่ได้ (ยอดรวมนับให้แล้ว)
-        //   TODO: แอดมินยังไม่เห็นรางมาตรฐานเป็นแถวในใบประเมินราคา รอถามร้านเรื่องรางก่อนค่อยตัดสินใจ
-        if (i.product_id === STANDARD_RAIL.product_id) continue;
+        // รางมาตรฐานเป็นสินค้าจริงแล้ว → บันทึกเป็นแถวเหมือนรางพิเศษ (แอดมินเห็นในใบประเมิน)
         // width / height ในตารางห้ามว่าง: อุปกรณ์ (ชุด/ชิ้น) เก็บเป็น 0
         // i.id = ลำดับใน rows (ตั้งไว้ตอนสร้าง rows) จึงหยิบชื่อห้องของแถวเดียวกันได้
         itemRows.push({

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
-import { STANDARD_RAIL } from "@/lib/pricing";
 import { cleanRoomName} from "@/lib/room";
 import { createQuotationSchema } from "@/lib/quotation-rules";
 import { asObject, firstError  } from "@/lib/buyer-rules";
@@ -41,8 +40,7 @@ export async function POST(req: Request) {
             return NextResponse.json({error: "ลูกค้ายังไม่มีชื่อบนเอกสาร"}, {status: 400})
     }
   // บล็อก 4: ดึงสินค้าจากตาราง product → 400
-  const productIds = input.items.map((item) => item.product_id)
-  .filter((productId) => productId !== STANDARD_RAIL.product_id) //ถ้าเปนตารางมาตรฐานจะให้ผ่านไปก่อน 0 คือ รางมาตรฐาน ถ้าตกลงกับร้านได้จะมาแก้
+  const productIds = input.items.map((item) => item.product_id) // รางมาตรฐานเป็นสินค้าจริงแล้ว ดึงพร้อมกันได้
   
   const products = await prisma.product.findMany({
     where: {product_id: 
@@ -53,31 +51,24 @@ export async function POST(req: Request) {
   })
         //เอาสินค้าที่ดึงมา มา map หาด้วยไอดีสินค้า
         const productById = new Map(products.map((product) => [product.product_id, product]));
-        // ทุกรายการ (ยกเว้นรางมาตรฐาน) ต้องเจอใน Map
-        const missing = input.items.some((item) => item.product_id !== STANDARD_RAIL.product_id && !productById.has(item.product_id)
-        );
+        // ทุกรายการต้องเจอใน Map
+        const missing = input.items.some((item) => !productById.has(item.product_id));
         if (missing) {
         return NextResponse.json({ error: "ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่" }, { status: 400 })
         };
   // บล็อก 5: คิดราคาด้วย priceItems → 400
-  // รวมขนาดจากหน้าเว็บ + ชื่อ/ราคา/หน่วยจาก DB เป็นแถวเดียว (ราคามาจาก DB หรือ STANDARD_RAIL เท่านั้น)
-  //***อาจจะต้องแก้ในอนาคต
+  // รวมขนาดจากหน้าเว็บ + ชื่อ/ราคา/หน่วยจาก DB เป็นแถวเดียว (ราคามาจาก DB เท่านั้น)
   const rows: SourceRow[] = [];
   for (let index = 0; index < input.items.length; index++) {
     const item = input.items[index];
 
-    // ชื่อ ราคา หน่วย: รางมาตรฐานใช้ค่าคงที่ / ตัวอื่นใช้ของ DB
-    let name = STANDARD_RAIL.name;
-    let basePrice = STANDARD_RAIL.base_price;
-    let priceUnit = STANDARD_RAIL.price_unit;
-    let productDetails = null;
+    // ชื่อ ราคา หน่วย จาก DB (บล็อก 4 เช็กแล้วว่าเจอครบ)
     const product = productById.get(item.product_id);
-    if (product !== undefined) {
-      name = product.name;
-      basePrice = Number(product.base_price); // Decimal → number
-      priceUnit = product.price_unit;
-      productDetails = product.details as Record<string, unknown> | null;
-    }
+    if (product === undefined) continue; // ไม่เกิดจริง (เช็กไปแล้ว) แค่บอก TypeScript
+    const name = product.name;
+    const basePrice = Number(product.base_price); // Decimal → number
+    const priceUnit = product.price_unit;
+    const productDetails = product.details as Record<string, unknown> | null;
 
     rows.push({
       id: index, // ลำดับรายการ ไว้หยิบ room_name ของแถวนี้คืนตอนบันทึก (บล็อก 6)
@@ -93,7 +84,7 @@ export async function POST(req: Request) {
     });
   }
   // คิดราคาทั้งใบ (สูตรเดียวกับหน้า LIFF) ข้อมูลไม่ครบ = 400 เพราะไม่เชื่อหน้าบ้าน total 
-  const priced = priceItems(rows, new Map(), estimate.set_count);
+  const priced = priceItems(rows, new Map(), input.set_count);
   if (priced.error !== null) {
     return NextResponse.json({ error: priced.error }, { status: 400 });
   }
@@ -106,8 +97,6 @@ export async function POST(req: Request) {
   // แถวสินค้าที่จะบันทึก เช่น [{ product_id: 12, width: 2, height: 2.5, quantity: 1, unit_price: 500, room_name: "ห้องนอน" }]
   const itemRows = [];
   for (const item of priced.items) {
-    //***รางมาตรฐานไม่มีในตาราง product → ไม่บันทึก (รอตกลงกับร้านเรื่องราง)
-    if (item.product_id === STANDARD_RAIL.product_id) continue;
     itemRows.push({
       product_id: item.product_id,
       width: item.width,
@@ -124,7 +113,7 @@ export async function POST(req: Request) {
       admin_id: session.admin_id,
       total_amount: priced.grandTotal,
       deposit_amount: priced.depositAmount,
-      set_count: estimate.set_count,
+      set_count: input.set_count, // จำนวนชุดจากฟอร์ม (แอดมินแก้ได้)
       details: {
         project_name: input.project_name ?? null,
         want_tax_invoice: Boolean(buyer.want_tax_invoice),
@@ -142,7 +131,7 @@ export async function POST(req: Request) {
       customer: customer,
       projectName: input.project_name ?? null,
       reference: `Q${quotation.quotation_id}`,
-      roomCount: estimate.set_count,
+      roomCount: input.set_count,
       ...priced,
     }));
     doc = faDoc(res);

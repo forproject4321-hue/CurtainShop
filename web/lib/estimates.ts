@@ -10,6 +10,14 @@ import { prisma } from "@/lib/prisma";
 
 export type Stage = "new" | "contacted" | "quoted";
 
+// หน้าตาของแต่ละขั้นตอน (หน้ารายการ + หน้ารายละเอียด ใช้ร่วมกัน)
+//   stripe = แถบสีซ้ายของการ์ด · label = ข้อความป้าย · color = สีป้าย
+export const STAGE_STYLE: Record<Stage, { stripe: string; label: string; color: "amber" | "blue" | "emerald" }> = {
+  new: { stripe: "border-l-amber-500", label: "ยังไม่ได้ติดต่อ", color: "amber" },
+  contacted: { stripe: "border-l-blue-500", label: "ติดต่อแล้ว · รอวัดหน้างาน", color: "blue" },
+  quoted: { stripe: "border-l-emerald-500", label: "ทำใบเสนอราคาแล้ว", color: "emerald" },
+};
+
 // แท็บในหน้า: todo = ยังไม่ได้ติดต่อ · contacted = ติดต่อแล้ว · done = ทำใบเสนอราคาแล้ว · all = ทั้งหมด
 export const TABS = ["todo", "contacted", "done", "all"] as const;
 export type Tab = (typeof TABS)[number];

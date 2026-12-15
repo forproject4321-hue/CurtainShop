@@ -5,7 +5,7 @@ import { useLiffData } from "@/components/liff/LiffProvider";
 import { useCart } from "@/components/liff/CartProvider";
 import { PageHeader } from "@/components/liff/PageHeader";
 import { Plus, Trash2 } from "lucide-react";
-import { isAreaUnit, isRailProduct, lineTotal, lineArea, missingSize, priceMode, STANDARD_RAIL } from "@/lib/pricing";
+import { isAreaUnit, isRailProduct, lineTotal, lineArea, missingSize, priceMode, STANDARD_RAIL_PRODUCT_ID } from "@/lib/pricing";
 import { MAX_QTY } from "@/lib/quantity";
 import { RoomBar } from "@/components/liff/RoomPicker";
 import { railPickHref, saveDraft, takeDraft } from "@/components/liff/rail-pick";
@@ -27,13 +27,13 @@ type Win = {
   w: string;   // กว้าง (เมตร)
   h: string;   // สูง (เมตร)
   qty: string; // จำนวนบาน
-  railId: number; // รางที่เลือก (ผ้าม่านเท่านั้น) 0 = รางมาตรฐาน / อื่นๆ = product_id ของรางพิเศษ
+  railId: number; // รางที่เลือก (ผ้าม่านเท่านั้น) = product_id ของราง · เริ่มที่รางมาตรฐาน (STANDARD_RAIL_PRODUCT_ID)
   railQty: string; // จำนวนราง (เฉพาะรางที่ขายเป็นชุด ลูกค้ากรอกเอง ดูความยาวต่อชุดในหน้ารายละเอียดราง)
 };
 
 // สร้างกล่องใหม่: กว้าง/สูงยังว่าง จำนวนเริ่มที่ 1 รางเริ่มที่รางมาตรฐาน
 function newWin(id: number): Win {
-  return { id: id, w: "", h: "", qty: "1", railId: STANDARD_RAIL.product_id, railQty: "1" };
+  return { id: id, w: "", h: "", qty: "1", railId: STANDARD_RAIL_PRODUCT_ID, railQty: "1" };
 }
 
 // กลับมาจากหน้าเลือกราง → กล่องที่จำไว้ + ใส่รางที่เลือกให้กล่องนั้น / ไม่มีอะไรต้องทำ = null
@@ -147,16 +147,27 @@ function winTotal(win: Win, product: Product): number {
   return lineTotal(line, product.price_unit);
 }
 
+// รางมาตรฐาน (STANDARD_RAIL_PRODUCT_ID ใน lib/pricing.ts) จากรายการราง
+//   หาไม่เจอไม่เกิดจริง: หน้าเช็กไว้ก่อนแสดงกล่อง (บล็อก 4)
+function standardRailOf(rails: Product[]): Product {
+  for (const rail of rails) {
+    if (rail.product_id === STANDARD_RAIL_PRODUCT_ID) {
+      return rail;
+    }
+  }
+  throw new Error("ไม่พบรางมาตรฐาน");
+}
+
 // รางที่กล่องนี้เลือก
-//   railId 0  → รางมาตรฐาน
-//   railId 95 → รางพิเศษ product_id 95 / หาไม่เจอ (ร้านเพิ่งปิดสินค้า) → รางมาตรฐาน
+//   railId 94 → รางมาตรฐาน · railId 95 → รางพิเศษ product_id 95
+//   หาไม่เจอ (ร้านเพิ่งปิดสินค้า) → รางมาตรฐาน
 function winRail(win: Win, rails: Product[]): Product {
   for (const rail of rails) {
     if (rail.product_id === win.railId) {
       return rail;
     }
   }
-  return STANDARD_RAIL;
+  return standardRailOf(rails);
 }
 
 // รางที่ขายเป็นชุด/ชิ้น (ไม่ได้คิดตามความยาว) → ลูกค้ากรอกจำนวนชุดเอง
@@ -180,7 +191,7 @@ function railQtyError(win: Win, rails: Product[]): string | null {
 
 // ราคารางของกล่อง (บาท)
 //   สินค้าที่ไม่ใช่ผ้าม่าน หรือกรอกยังไม่ครบ → 0
-//   รางเมตร (รวมรางมาตรฐาน) = กว้าง × จำนวนบาน × ราคา   กว้าง 2 ม. × 1 บาน × ฿250 → 500
+//   รางเมตร (รวมรางมาตรฐาน) = กว้าง × จำนวนบาน × ราคา   กว้าง 2 ม. × 1 บาน × ฿950 → 1900
 //   รางชุด = จำนวนชุดที่ลูกค้ากรอก × ราคา              2 ชุด × ฿1,800 → 3600
 function railTotal(win: Win, product: Product, rails: Product[]): number {
   if (!isAreaUnit(product.price_unit) || winError(win, product.price_unit) || railQtyError(win, rails)) {
@@ -261,6 +272,11 @@ export default function MeasurePage({ params, searchParams }: {
   const allProducts = catalog.data?.products ?? [];
   const rails = allProducts.filter((product) => isRailProduct(product.tags));
 
+  // ผ้าม่านต้องมีรางมาตรฐาน · รอแคตตาล็อกโหลด / หาไม่เจอ (แอดมินเผลอลบ/ซ่อน) → ไม่แสดงกล่อง
+  const hasStandardRail = rails.some((rail) => rail.product_id === STANDARD_RAIL_PRODUCT_ID);
+  if (showRail && !catalog.data) return <p className="py-16 text-center text-stone-400">กำลังโหลด...</p>;
+  if (showRail && !hasStandardRail) return <p className="py-16 text-center text-stone-500">ไม่พบรางมาตรฐาน กรุณาติดต่อร้าน</p>;
+
   // ชื่อบรรทัดสรุปขนาดในกล่อง
   let sizeLabel = "ความยาวรวม"; // เมตร
   if (mode === "yard") {
@@ -312,7 +328,7 @@ export default function MeasurePage({ params, searchParams }: {
       if (win.id !== winId) {
         return win;
       }
-      return { ...win, railId: STANDARD_RAIL.product_id };
+      return { ...win, railId: STANDARD_RAIL_PRODUCT_ID };
     });
     setWins(newWins);
   }
@@ -367,7 +383,7 @@ export default function MeasurePage({ params, searchParams }: {
       // รางมาตรฐานไม่ต้องเก็บ (ไม่มี rail_id = รางมาตรฐาน)
       let railId: number | undefined = undefined;
       let railQty: number | undefined = undefined; // จำนวนราง เฉพาะรางชุด (รางเมตรคิดจากความกว้าง)
-      if (showRail && win.railId !== STANDARD_RAIL.product_id) {
+      if (showRail && win.railId !== STANDARD_RAIL_PRODUCT_ID) {
         railId = win.railId;
         if (isSetRail(winRail(win, rails))) {
           railQty = Number(win.railQty);
@@ -454,13 +470,13 @@ export default function MeasurePage({ params, searchParams }: {
               {showRail && (
                 <fieldset className="space-y-2">
                   <legend className="mb-1 text-sm text-stone-500">ราง</legend>
-                  <label className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${x.railId === STANDARD_RAIL.product_id ? "border-primary bg-primary/5" : "border-stone-300"}`}>
-                    <input type="radio" name={`rail-${x.id}`} checked={x.railId === STANDARD_RAIL.product_id}
+                  <label className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${x.railId === STANDARD_RAIL_PRODUCT_ID ? "border-primary bg-primary/5" : "border-stone-300"}`}>
+                    <input type="radio" name={`rail-${x.id}`} checked={x.railId === STANDARD_RAIL_PRODUCT_ID}
                       onChange={() => chooseStandardRail(x.id)} className="accent-[var(--primary)]" />
-                    <span className="flex-1">{STANDARD_RAIL.name}</span>
-                    <span className="tabular-nums text-stone-500">{baht(STANDARD_RAIL.base_price)}/{STANDARD_RAIL.price_unit}</span>
+                    <span className="flex-1">รางมาตรฐาน ({standardRailOf(rails).name})</span>
+                    <span className="tabular-nums text-stone-500">{baht(standardRailOf(rails).base_price)}/{standardRailOf(rails).price_unit}</span>
                   </label>
-                  {x.railId === STANDARD_RAIL.product_id ? (
+                  {x.railId === STANDARD_RAIL_PRODUCT_ID ? (
                     <button type="button" onClick={() => pickSpecialRail(x.id)}
                       className="flex w-full items-center gap-2 rounded-xl border border-stone-300 px-3 py-2.5 text-left text-sm">
                       <input type="radio" readOnly checked={false} tabIndex={-1} aria-hidden="true" className="accent-[var(--primary)]" />
@@ -478,7 +494,7 @@ export default function MeasurePage({ params, searchParams }: {
                     </div>
                   )}
                   {/* รางชุด: ลูกค้ากรอกจำนวนชุดเอง (หน้าต่างกว้างกว่า 1 ชุด อาจต้องใช้หลายชุด) */}
-                  {x.railId !== STANDARD_RAIL.product_id && isSetRail(winRail(x, rails)) && (
+                  {x.railId !== STANDARD_RAIL_PRODUCT_ID && isSetRail(winRail(x, rails)) && (
                     <label className="block">
                       <span className="mb-1 block text-sm text-stone-500">จำนวนราง ({winRail(x, rails).price_unit})</span>
                       <input type="text" inputMode="numeric" placeholder="1" value={x.railQty}

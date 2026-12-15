@@ -43,7 +43,8 @@ export function AdminAuthForm() {
 
       {/* บล็อก 1: รูปผ้าม่าน */}
       <section className="relative hidden overflow-hidden text-white lg:block">
-        <Image src="/login-curtain.webp" alt="" fill priority sizes="56vw" className="object-cover" />
+        {/* รูปเก่า /login-curtain.webp ยังเก็บไว้ใน public เผื่อเปลี่ยนกลับ */}
+        <Image src="/login-desk.webp" alt="" fill priority sizes="56vw" className="object-cover" />
         {/* ไล่สีเข้มด้านบนและด้านล่าง ให้ตัวหนังสือสีขาวบนรูปอ่านออก */}
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(20,14,8,0.4)_0%,rgba(20,14,8,0)_28%,rgba(20,14,8,0.15)_55%,rgba(20,14,8,0.88)_100%)]" />
 

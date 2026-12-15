@@ -2,23 +2,17 @@
 //   ไล่ตาม Activity Diagram (ภาพที่ 3-4): ยังไม่ได้ติดต่อ → ติดต่อแล้ว (รอวัดหน้างาน) → ทำใบเสนอราคาแล้ว
 //   ?tab=todo | contacted | done | all  ไม่ส่งมา = ยังไม่ได้ติดต่อ
 //   ข้อมูลทั้งหมดดึงจาก lib/estimates.ts 
-import { CalendarDays, Check, ChevronRight, Clock, Home, Phone, Ruler } from "lucide-react";
+import { CalendarDays, Check, ChevronRight, Clock, Layers, Phone, Ruler } from "lucide-react";
 import { verifySession } from "@/lib/admin-auth";
-import { countByTab, listEstimates, stageOf, TABS, type Stage, type Tab } from "@/lib/estimates";
+import { countByTab, listEstimates, STAGE_STYLE, stageOf, TABS, type Tab } from "@/lib/estimates";
 import { CARD_PAGE_SIZE, pageRange, parsePage } from "@/lib/pagination";
 import { Badge, baht, ButtonLink, EmptyState, PageHeader, Tabs, thDate } from "@/components/admin/ui";
 import { EstimateContactControl } from "@/components/admin/EstimateContactControl";
 import { Pagination } from "@/components/admin/Pagination";
 
 // ============================================================
-// บล็อก 1: หน้าตาของแต่ละขั้นตอน
+// บล็อก 1: ลูกค้ารอมานานแค่ไหน (สีแต่ละขั้นตอน STAGE_STYLE อยู่ใน lib/estimates.ts ใช้ร่วมกับหน้ารายละเอียด)
 // ============================================================
-const STAGE_STYLE: Record<Stage, { stripe: string; label: string; color: "amber" | "blue" | "emerald" }> = {
-  new: { stripe: "border-l-amber-500", label: "ยังไม่ได้ติดต่อ", color: "amber" },
-  contacted: { stripe: "border-l-blue-500", label: "ติดต่อแล้ว · รอวัดหน้างาน", color: "blue" },
-  quoted: { stripe: "border-l-emerald-500", label: "ทำใบเสนอราคาแล้ว", color: "emerald" },
-};
-
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // ลูกค้ารอมานานแค่ไหน: ส่งมาวันนี้ → "ส่งมาวันนี้" · 3 วันก่อน → "รอมาแล้ว 3 วัน"
@@ -87,9 +81,8 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
               {/* รายละเอียด */}
               <div className="space-y-1.5 text-base">
                 <p className="flex items-center gap-2"><Ruler size={17} className="text-muted-foreground" /> {estimate.item_count} รายการ</p>
-                <p className="flex items-center gap-2"><Home size={17} className="text-muted-foreground" /> {estimate.set_count} ห้อง</p>
+                <p className="flex items-center gap-2"><Layers size={17} className="text-muted-foreground" /> {estimate.set_count} ชุด</p>
                 <p className="flex items-center gap-2"><CalendarDays size={17} className="text-muted-foreground" /> {thDate(estimate.created_at)}</p>
-                {estimate.method === "ai" ? <Badge color="purple">AI วัดจากรูป</Badge> : <Badge>ลูกค้ากรอกขนาดเอง</Badge>}
               </div>
 
               {/* ขั้นตอนตอนนี้ */}
@@ -119,23 +112,28 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
                   <p className="text-sm text-muted-foreground">ราคาประเมินเบื้องต้น</p>
                   <p className="text-2xl font-bold font-mono">{baht(estimate.total_price)}</p>
                 </div>
-                {stage === "new" && (
-                  // ปุ่มสีเทากดไม่ได้ จนกว่าจะเปลี่ยนสถานะเป็น "ติดต่อแล้ว" ตามลำดับใน Activity Diagram
-                  <span aria-disabled="true"
-                    className="inline-flex cursor-not-allowed select-none items-center justify-center gap-1.5 px-5 py-3 rounded-xl text-base font-semibold whitespace-nowrap bg-muted text-muted-foreground opacity-60">
-                    ทำใบเสนอราคา <ChevronRight size={18} />
-                  </span>
-                )}
-                {stage === "contacted" && (
-                  <ButtonLink href={`/admin/quotations/new?estimate_id=${estimate.estimate_id}`}>
-                    ทำใบเสนอราคา <ChevronRight size={18} />
-                  </ButtonLink>
-                )}
-                {stage === "quoted" && (
-                  <ButtonLink href={`/admin/quotations/${estimate.quotation_id}`} variant="outline">
-                    ดูใบเสนอราคา <ChevronRight size={18} />
-                  </ButtonLink>
-                )}
+                {/* 2 ปุ่มกว้างเท่ากัน (grid 2 ช่อง ปุ่มยืดเต็มช่อง) จะได้ไม่ดูเบียด */}
+                <div className="grid w-full grid-cols-2 gap-3 sm:w-96">
+                  {/* ดูรายละเอียดได้ทุกขั้นตอน (หน้า /admin/estimates/{id}) */}
+                  <ButtonLink href={`/admin/estimates/${estimate.estimate_id}`} variant="plain">ดูรายละเอียด</ButtonLink>
+                  {stage === "new" && (
+                    // ปุ่มสีเทากดไม่ได้ จนกว่าจะเปลี่ยนสถานะเป็น "ติดต่อแล้ว" ตามลำดับใน Activity Diagram
+                    <span aria-disabled="true"
+                      className="inline-flex cursor-not-allowed select-none items-center justify-center gap-1.5 px-5 py-3 rounded-xl text-base font-semibold whitespace-nowrap bg-muted text-muted-foreground opacity-60">
+                      ทำใบเสนอราคา <ChevronRight size={18} />
+                    </span>
+                  )}
+                  {stage === "contacted" && (
+                    <ButtonLink href={`/admin/quotations/new?estimate_id=${estimate.estimate_id}`}>
+                      ทำใบเสนอราคา <ChevronRight size={18} />
+                    </ButtonLink>
+                  )}
+                  {stage === "quoted" && (
+                    <ButtonLink href={`/admin/quotations/${estimate.quotation_id}`} variant="outline">
+                      ดูใบเสนอราคา <ChevronRight size={18} />
+                    </ButtonLink>
+                  )}
+                </div>
               </div>
             </div>
           );

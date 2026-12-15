@@ -2,26 +2,73 @@
 //   ตอบ { products: [{ product_id, name, base_price, price_unit, image_url, category, catalog, code, light_filter, colors, tags, pattern_type, orders }] }
 //   orders = จำนวนครั้งที่สินค้าถูกใส่ในใบประเมินราคา + ใบเสนอราคา (ใช้จัด "ยอดนิยม")
 import { NextResponse } from "next/server";
-import { pool } from "@/lib/db";
+import { prisma } from "@/lib/prisma";
 import { currentCustomer, unauthorized } from "@/lib/liff-auth";
 
+// ช่องใน product.details ที่หน้าแคตตาล็อกใช้ (ไม่มี = ช่องนั้นว่าง)
+type ProductDetails = {
+  code?: string;
+  light_filter?: string;
+  pattern_type?: string;
+  colors?: unknown[];
+  tags?: unknown[];
+};
+
 export async function GET(req: Request) {
+  // บล็อก 1: ต้อง login LINE → 401
   const c = await currentCustomer(req);
   if (!c) return unauthorized();
 
-  const { rows } = await pool.query(
-    `select p.product_id, p.name, p.base_price::float as base_price, p.price_unit, p.image_url, cg.name as category, ct.name as catalog,
-            coalesce(p.details->>'code', p.description->>'code') as code,
-            p.details->>'light_filter' as light_filter,
-            p.details->>'pattern_type' as pattern_type,
-            coalesce(p.details->'colors', '[]'::jsonb) as colors,
-            coalesce(p.details->'tags', '[]'::jsonb) as tags,
-            (select count(*) from price_estimate_item i where i.product_id = p.product_id)::int
-              + (select count(*) from quotation_item i where i.product_id = p.product_id)::int as orders
-       from product p
-       join catalog ct on ct.catalog_id = p.catalog_id and ct.is_visible
-       join category cg on cg.category_id = ct.category_id
-      order by p.product_id`,
-  );
-  return NextResponse.json({ products: rows });
+  try {
+    // บล็อก 2: สินค้าในแคตตาล็อกที่เปิดอยู่ + ชื่อแคตตาล็อก/หมวด + นับว่าถูกสั่งกี่ครั้ง
+    const rows = await prisma.product.findMany({
+      where: { catalog: { is_visible: true } },
+      orderBy: { product_id: "asc" },
+      select: {
+        product_id: true,
+        name: true,
+        base_price: true,
+        price_unit: true,
+        image_url: true,
+        description: true,
+        details: true,
+        catalog: { select: { name: true, category: { select: { name: true } } } },
+        _count: { select: { price_estimate_item: true, quotation_item: true } },
+      },
+    });
+
+    // บล็อก 3: แปลงให้แบน หน้าตาเดียวกับที่หน้าเว็บใช้
+    //   { catalog: { name: "ผ้าม่านเด็ก", category: { name: "ผ้าม่าน" } } } → { catalog: "ผ้าม่านเด็ก", category: "ผ้าม่าน" }
+    const products = [];
+    for (const row of rows) {
+      const details = (row.details ?? {}) as ProductDetails;
+
+      // รหัสสินค้า: อยู่ใน details / แถวเก่าบางแถวเก็บใน description
+      let code = details.code ?? null;
+      if (code === null && typeof row.description === "object" && row.description !== null && !Array.isArray(row.description)) {
+        code = (row.description as { code?: string }).code ?? null;
+      }
+
+      products.push({
+        product_id: row.product_id,
+        name: row.name,
+        base_price: Number(row.base_price), // Decimal → number
+        price_unit: row.price_unit,
+        image_url: row.image_url,
+        category: row.catalog.category.name,
+        catalog: row.catalog.name,
+        code: code,
+        light_filter: details.light_filter ?? null,
+        pattern_type: details.pattern_type ?? null,
+        colors: details.colors ?? [],
+        tags: details.tags ?? [],
+        orders: row._count.price_estimate_item + row._count.quotation_item,
+      });
+    }
+
+    return NextResponse.json({ products });
+  } catch (e) {
+    // error ไม่คาดคิด (DB ล่ม) → 500
+    return NextResponse.json({ error: (e as Error).message }, { status: 500 });
+  }
 }
