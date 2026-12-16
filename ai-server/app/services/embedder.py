@@ -52,4 +52,3 @@ if __name__ == "__main__":
     print(f"คำค้น vs ทึบแสง:   {score_blackout:.3f}")
     print(f"คำค้น vs โปร่งแสง: {score_sheer:.3f}")
 
-    #รอรหัสDB
