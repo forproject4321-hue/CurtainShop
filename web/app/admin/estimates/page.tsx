@@ -87,7 +87,7 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
               {/* รายละเอียด */}
               <div className="space-y-1.5 text-base">
                 <p className="flex items-center gap-2"><Ruler size={17} className="text-muted-foreground" /> {estimate.item_count} รายการ</p>
-                <p className="flex items-center gap-2"><Home size={17} className="text-muted-foreground" /> {estimate.room_count} ห้อง</p>
+                <p className="flex items-center gap-2"><Home size={17} className="text-muted-foreground" /> {estimate.set_count} ห้อง</p>
                 <p className="flex items-center gap-2"><CalendarDays size={17} className="text-muted-foreground" /> {thDate(estimate.created_at)}</p>
                 {estimate.method === "ai" ? <Badge color="purple">AI วัดจากรูป</Badge> : <Badge>ลูกค้ากรอกขนาดเอง</Badge>}
               </div>

@@ -4,8 +4,7 @@
 //   currentAdmin   ใช้ในหน้าเว็บ: ได้ข้อมูลแอดมิน (ชื่อ) จากตาราง admin
 //   token ใน cookie สร้างด้วย lib/session.ts ตัวจริง / ตาราง admin จำลองด้วย jest.fn()
 
-// ไฟล์นี้ไม่มี import บนสุด → ใส่ export {} ให้ TypeScript มองเป็นไฟล์แยก (ชื่อตัวแปรไม่ชนกับไฟล์เทสอื่น)
-export {};
+import { testCase } from "./test-case";
 
 // cookie ที่เบราว์เซอร์ส่งมา: เปลี่ยนค่าได้ในแต่ละเทส (undefined = ไม่มี cookie)
 let cookieValue: string | undefined;
@@ -56,21 +55,49 @@ beforeEach(() => {
   findAdmin.mockResolvedValue(ADMIN_ROW);
 });
 
+
+// เทสในไฟล์นี้ไม่มี UC ตรงๆ (การกันสิทธิ์หน้าแอดมิน) → Additional Test
+const AUTH = { code: "ADD-AUTH", ref: "-", verified: true };
+
 // ============================================================
 // บล็อก 1: getSession (ใช้ใน API)
 // ============================================================
 describe("getSession (ใช้ใน API)", () => {
-  test("TC-A01 มี cookie ถูกต้องของ admin 2 → { admin_id: 2 }", async () => {
+  testCase(AUTH, {
+    no: "01",
+    category: "Authorization",
+    scenario: "API: มี cookie ถูกต้องของ admin 2 → ได้ session",
+    prerequisites: "cookie admin_session ที่สร้างให้ admin_id 2",
+    data: "token ถูกต้องของ admin_id 2",
+    steps: ["เรียก getSession()", "ตรวจค่าที่ได้"],
+    expected: "{ admin_id: 2 }",
+  }, async () => {
     cookieValue = await validToken(2);
     expect(await auth.getSession()).toEqual({ admin_id: 2 });
   });
 
-  test("TC-A02 ไม่มี cookie → null (ไม่ redirect)", async () => {
+  testCase(AUTH, {
+    no: "02",
+    category: "Authorization",
+    scenario: "API: ไม่มี cookie → null (ไม่ redirect)",
+    prerequisites: "ไม่ได้ login",
+    data: "ไม่มี cookie",
+    steps: ["เรียก getSession()", "ตรวจค่าที่ได้", "ตรวจว่าไม่ redirect"],
+    expected: "null และไม่ redirect (ให้ API ตอบ 401 เอง)",
+  }, async () => {
     expect(await auth.getSession()).toBeNull();
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
-  test("TC-A03 cookie ปลอม → null", async () => {
+  testCase(AUTH, {
+    no: "03",
+    category: "Security",
+    scenario: "API: cookie ปลอม → null",
+    prerequisites: "-",
+    data: "cookie = \"not-a-real-token\"",
+    steps: ["เรียก getSession()", "ตรวจค่าที่ได้"],
+    expected: "null",
+  }, async () => {
     cookieValue = "not-a-real-token";
     expect(await auth.getSession()).toBeNull();
   });
@@ -80,18 +107,42 @@ describe("getSession (ใช้ใน API)", () => {
 // บล็อก 2: verifySession (ใช้ในหน้าเว็บ)
 // ============================================================
 describe("verifySession (ใช้ในหน้าเว็บ)", () => {
-  test("TC-A04 มี cookie ถูกต้อง → ได้ admin_id และไม่ redirect", async () => {
+  testCase(AUTH, {
+    no: "04",
+    category: "Authorization",
+    scenario: "หน้าเว็บ: มี cookie ถูกต้อง → ได้ admin_id และไม่ redirect",
+    prerequisites: "cookie admin_session ของ admin_id 2",
+    data: "token ถูกต้องของ admin_id 2",
+    steps: ["เรียก verifySession()", "ตรวจ admin_id", "ตรวจว่าไม่ redirect"],
+    expected: "admin_id = 2 และไม่ redirect",
+  }, async () => {
     cookieValue = await validToken(2);
     const result = await auth.verifySession();
     expect(result.admin_id).toBe(2);
     expect(redirectMock).not.toHaveBeenCalled();
   });
 
-  test("TC-A05 ไม่มี cookie → redirect ไป /admin/login", async () => {
+  testCase(AUTH, {
+    no: "05",
+    category: "Authorization",
+    scenario: "หน้าเว็บ: ไม่มี cookie → redirect ไปหน้า login",
+    prerequisites: "ไม่ได้ login",
+    data: "ไม่มี cookie",
+    steps: ["เรียก verifySession()", "ตรวจปลายทาง redirect"],
+    expected: "redirect ไป /admin/login",
+  }, async () => {
     await expect(auth.verifySession()).rejects.toThrow("REDIRECT:/admin/login");
   });
 
-  test("TC-A06 cookie ปลอม → redirect ไป /admin/login", async () => {
+  testCase(AUTH, {
+    no: "06",
+    category: "Security",
+    scenario: "หน้าเว็บ: cookie ปลอม → redirect ไปหน้า login",
+    prerequisites: "-",
+    data: "cookie = \"not-a-real-token\"",
+    steps: ["เรียก verifySession()", "ตรวจปลายทาง redirect"],
+    expected: "redirect ไป /admin/login",
+  }, async () => {
     cookieValue = "not-a-real-token";
     await expect(auth.verifySession()).rejects.toThrow("REDIRECT:/admin/login");
   });
@@ -101,20 +152,45 @@ describe("verifySession (ใช้ในหน้าเว็บ)", () => {
 // บล็อก 3: currentAdmin (ข้อมูลแอดมินที่ login อยู่ ใช้ใน AdminAvatar / หน้าแดชบอร์ด)
 // ============================================================
 describe("currentAdmin", () => {
-  test("TC-A07 login อยู่ → ได้ข้อมูลแอดมิน (ชื่อ \"แอดมินทดสอบ\")", async () => {
+  testCase(AUTH, {
+    no: "07",
+    category: "Authorization",
+    scenario: "login อยู่ → ได้ข้อมูลแอดมินพร้อมบทบาท",
+    prerequisites: "cookie ของ admin_id 2 · ตาราง admin มีแถว admin_id 2",
+    data: "admin_id 2 (ไม่อยู่ในรายชื่อพนักงาน)",
+    steps: ["เรียก currentAdmin()", "ตรวจข้อมูลที่ได้"],
+    expected: "{ admin_id: 2, username: \"admin\", full_name: \"แอดมินทดสอบ\", role: \"owner\" }",
+  }, async () => {
     cookieValue = await validToken(2);
     const admin = await auth.currentAdmin();
-    expect(admin).toEqual(ADMIN_ROW);
+    // admin_id 2 ไม่อยู่ในรายชื่อพนักงาน (STAFF_ADMIN_IDS) → role = "owner"
+    expect(admin).toEqual({ ...ADMIN_ROW, role: "owner" });
   });
 
-  test("TC-A08 ค้นตาราง admin ด้วย admin_id จาก session (2) ไม่ใช่ค่าอื่น", async () => {
+  testCase(AUTH, {
+    no: "08",
+    category: "Authorization",
+    scenario: "ค้นตาราง admin ด้วย admin_id จาก session ไม่ใช่ค่าอื่น",
+    prerequisites: "cookie ของ admin_id 2",
+    data: "token ของ admin_id 2",
+    steps: ["เรียก currentAdmin()", "ตรวจเงื่อนไข where ที่ใช้ค้น"],
+    expected: "ค้น 1 ครั้งด้วย where { admin_id: 2 }",
+  }, async () => {
     cookieValue = await validToken(2);
     await auth.currentAdmin();
     expect(findAdmin).toHaveBeenCalledTimes(1);
     expect(findAdmin.mock.calls[0][0].where).toEqual({ admin_id: 2 });
   });
 
-  test("TC-A09 ไม่ดึง password_hash ออกมา (เลือกแค่ admin_id, username, full_name)", async () => {
+  testCase(AUTH, {
+    no: "09",
+    category: "Security",
+    scenario: "ไม่ดึง password_hash ออกมา",
+    prerequisites: "cookie ของ admin_id 2",
+    data: "token ของ admin_id 2",
+    steps: ["เรียก currentAdmin()", "ตรวจคอลัมน์ที่ select"],
+    expected: "select แค่ admin_id, username, full_name ไม่มี password_hash",
+  }, async () => {
     cookieValue = await validToken(2);
     await auth.currentAdmin();
     const select = findAdmin.mock.calls[0][0].select;
@@ -122,12 +198,28 @@ describe("currentAdmin", () => {
     expect(select.password_hash).toBeUndefined();
   });
 
-  test("TC-A10 ไม่ได้ login → redirect ไป /admin/login และไม่ค้นฐานข้อมูล", async () => {
+  testCase(AUTH, {
+    no: "10",
+    category: "Authorization",
+    scenario: "ไม่ได้ login → redirect และไม่ค้นฐานข้อมูล",
+    prerequisites: "ไม่ได้ login",
+    data: "ไม่มี cookie",
+    steps: ["เรียก currentAdmin()", "ตรวจปลายทาง redirect", "ตรวจว่าไม่ค้นตาราง admin"],
+    expected: "redirect ไป /admin/login และไม่ค้นฐานข้อมูล",
+  }, async () => {
     await expect(auth.currentAdmin()).rejects.toThrow("REDIRECT:/admin/login");
     expect(findAdmin).not.toHaveBeenCalled();
   });
 
-  test("TC-A11 ฐานข้อมูล error → null (หน้าไม่พัง)", async () => {
+  testCase(AUTH, {
+    no: "11",
+    category: "Error Handling",
+    scenario: "ฐานข้อมูล error → null (หน้าไม่พัง)",
+    prerequisites: "cookie ของ admin_id 2 · ฐานข้อมูลล่ม",
+    data: "findUnique throw \"db down\"",
+    steps: ["เรียก currentAdmin()", "ตรวจค่าที่ได้"],
+    expected: "null",
+  }, async () => {
     cookieValue = await validToken(2);
     findAdmin.mockRejectedValue(new Error("db down"));
     expect(await auth.currentAdmin()).toBeNull();

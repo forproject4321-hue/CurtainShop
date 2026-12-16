@@ -3,16 +3,17 @@
 //   ข้อมูลถูกต้อง = กดยืนยัน -> ร้านออกใบแจ้งหนี้มัดจำต่อ
 //   ข้อมูลไม่ถูกต้อง = กดแจ้งแก้ไข ร้านจึงแก้ไขใบเสนอราคาได้ (Use Case 15 Alternate Flow)
 import { use, useState } from "react";
-import { CheckCircle2, Download, PencilLine } from "lucide-react";
+import { CheckCircle2, PencilLine } from "lucide-react";
 import { baht, thDate } from "@/components/admin/ui";
 import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { DocButton } from "@/components/liff/DocButton";
 import { PageTitle, Panel, Tag } from "@/components/liff/ui";
 import { BuyerGrid, type Buyer } from "@/components/liff/BuyerInfo";
 import { lineArea, lineTotal } from "@/lib/pricing";
+import { splitVat } from "@/lib/documents";
 import { OFFICIAL_DOC_UNAVAILABLE_MESSAGE } from "@/lib/confirm-rules";
 
-type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; deposit_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; room_count: number; change_request: { note: string; requested_at: string } | null; buyer: Buyer | null };
+type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; deposit_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; set_count: number; change_request: { note: string; requested_at: string } | null; buyer: Buyer | null };
 type Item = { quotation_item_id: number; name: string; price_unit: string; width: string | null; height: string | null; quantity: number; unit_price: string };
 
 export default function QuotationDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -52,10 +53,10 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
   if (!data) return <Panel className="text-center text-muted-foreground">กำลังโหลด...</Panel>;
 
   const { quotation: q, items } = data;
-  const rooms = q.room_count || 1;
+  const rooms = q.set_count || 1;
   const roomSubTotal = items.reduce((s, i) => s + lineTotal(i, i.price_unit), 0);
-  const subTotal = Math.round(roomSubTotal * rooms * 100) / 100;
-  const total = Number(q.total_amount);
+  const total = Number(q.total_amount); // ราคาร้านรวม VAT แล้ว
+  const { beforeVat, vat } = splitVat(total); // แยก VAT ออกจากยอดรวมไว้โชว์
   const deposit = Number(q.deposit_amount);
   // ล็อกปุ่มยืนยันเมื่อเปิดเอกสารฉบับทางการไม่ได้ทั้งลิงก์และ PDF (เปิดใช้ด้วยสวิตช์ใน lib/confirm-rules.ts)
   const confirmLocked = !data.official_doc_available;
@@ -87,11 +88,11 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
         </Panel>
       )}
 
-      {/* รายการสินค้า (ราคาต่อ 1 ห้อง) */}
+      {/* รายการสินค้า (ราคาต่อ 1 ชุด) */}
       <section className="space-y-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-lg font-semibold">รายการสินค้า{rooms > 1 ? " (ต่อ 1 ห้อง)" : ""}</h2>
-          {rooms > 1 && <Tag tone="blue">{rooms} ห้อง</Tag>}
+          <h2 className="text-lg font-semibold">รายการสินค้า{rooms > 1 ? " (ต่อ 1 ชุด)" : ""}</h2>
+          {rooms > 1 && <Tag tone="blue">ติดเหมือนกัน {rooms} ชุด</Tag>}
         </div>
         {items.map((i) => {
           const area = lineArea(i, i.price_unit);
@@ -111,12 +112,12 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
 
       {/* สรุปยอด */}
       <Panel className="space-y-2 text-base">
-        {rooms > 1 && <Row label="รวมต่อ 1 ห้อง" value={baht(roomSubTotal)} />}
-        {rooms > 1 && <Row label="จำนวนห้อง" value={`× ${rooms}`} />}
-        <Row label="ยอดก่อน VAT" value={baht(subTotal)} />
-        <Row label="VAT 7%" value={baht(total - subTotal)} />
+        {rooms > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
+        {rooms > 1 && <Row label="ติดเหมือนกัน" value={`× ${rooms} ชุด`} />}
+        <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
+        <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
         <div className="flex justify-between items-baseline border-t-2 border-border pt-3">
-          <span className="text-lg font-semibold">รวมทั้งสิ้น</span>
+          <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
           <span className="text-2xl font-bold font-mono text-primary">{baht(total)}</span>
         </div>
         <Row label="มัดจำ (ชำระก่อนติดตั้ง)" value={baht(deposit)} />
@@ -130,14 +131,7 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
           <p className="text-sm">รายการและยอดเงินด้านบนตรงกับใบเสนอราคาฉบับทางการ กรุณาลองเปิด PDF อีกครั้งภายหลัง</p>
         </Panel>
       )}
-      <div className="grid grid-cols-2 gap-3">
-        {/* บันทึกเป็นรูปภาพ ยังไม่ได้ทำ: แสดงปุ่มไว้ก่อน กดแล้วยังไม่มีผล */}
-        <button type="button"
-          className="w-full flex items-center justify-center gap-2 bg-card border-2 border-primary/60 text-primary shadow-sm rounded-xl py-2.5 text-base font-semibold active:bg-primary/10">
-          <Download size={18} /> บันทึกรูป
-        </button>
-        <DocButton docType="quotations" recordId={q.record_id} label="ดู PDF" onError={setPdfError} />
-      </div>
+      <DocButton docType="quotations" recordId={q.record_id} label="ดู PDF" onError={setPdfError} />
 
       {/* แจ้งแก้ไขแล้ว รอร้านแก้ = ยังยืนยันไม่ได้ */}
       {!q.confirmed_at && q.change_request && (

@@ -11,7 +11,7 @@ import { DocButton } from "@/components/liff/DocButton";
 import { ContractCard, type Contract } from "@/components/liff/ContractCard";
 import { Empty, invoiceLabel, PageTitle, Panel, Tag } from "@/components/liff/ui";
 
-type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; room_count: number };
+type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; set_count: number };
 type Invoice = { invoice_id: number; type: string; amount: string; due_date: string; flowaccount_serial: string | null; qt_serial: string | null; is_paid: boolean; flowaccount_record_id?: string | null };
 type Paper = { serial: string | null; record_id: string | null; created_at: string; amount: string; type: string; qt_serial: string | null };
 type Docs = { quotations: Quotation[]; invoices: Invoice[]; tax_invoices: (Paper & { tax_invoice_id: number })[]; receipts: (Paper & { receipt_id: number })[]; contracts: Contract[] };
@@ -65,7 +65,7 @@ export default function LiffDocuments() {
                 <div>
                   <p className="text-lg font-semibold">ใบเสนอราคา {q.serial ?? `#${q.quotation_id}`}</p>
                   <p className="text-sm text-muted-foreground">
-                    {thDate(q.created_at)}{q.room_count > 1 ? ` · ${q.room_count} ห้อง` : ""}{q.project_name ? ` · ${q.project_name}` : ""}
+                    {thDate(q.created_at)}{q.set_count > 1 ? ` · ${q.set_count} ห้อง` : ""}{q.project_name ? ` · ${q.project_name}` : ""}
                   </p>
                 </div>
                 {q.confirmed_at ? <Tag tone="emerald">ยืนยันแล้ว</Tag> : <Tag tone="amber">รอยืนยัน</Tag>}

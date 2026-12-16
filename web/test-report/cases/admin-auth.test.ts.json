@@ -1,0 +1,181 @@
+[
+  {
+    "no": "01",
+    "category": "Authorization",
+    "scenario": "API: มี cookie ถูกต้องของ admin 2 → ได้ session",
+    "prerequisites": "cookie admin_session ที่สร้างให้ admin_id 2",
+    "data": "token ถูกต้องของ admin_id 2",
+    "steps": [
+      "เรียก getSession()",
+      "ตรวจค่าที่ได้"
+    ],
+    "expected": "{ admin_id: 2 }",
+    "id": "TC-ADD-AUTH-01",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Authorization",
+    "scenario": "API: ไม่มี cookie → null (ไม่ redirect)",
+    "prerequisites": "ไม่ได้ login",
+    "data": "ไม่มี cookie",
+    "steps": [
+      "เรียก getSession()",
+      "ตรวจค่าที่ได้",
+      "ตรวจว่าไม่ redirect"
+    ],
+    "expected": "null และไม่ redirect (ให้ API ตอบ 401 เอง)",
+    "id": "TC-ADD-AUTH-02",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Security",
+    "scenario": "API: cookie ปลอม → null",
+    "prerequisites": "-",
+    "data": "cookie = \"not-a-real-token\"",
+    "steps": [
+      "เรียก getSession()",
+      "ตรวจค่าที่ได้"
+    ],
+    "expected": "null",
+    "id": "TC-ADD-AUTH-03",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Authorization",
+    "scenario": "หน้าเว็บ: มี cookie ถูกต้อง → ได้ admin_id และไม่ redirect",
+    "prerequisites": "cookie admin_session ของ admin_id 2",
+    "data": "token ถูกต้องของ admin_id 2",
+    "steps": [
+      "เรียก verifySession()",
+      "ตรวจ admin_id",
+      "ตรวจว่าไม่ redirect"
+    ],
+    "expected": "admin_id = 2 และไม่ redirect",
+    "id": "TC-ADD-AUTH-04",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Authorization",
+    "scenario": "หน้าเว็บ: ไม่มี cookie → redirect ไปหน้า login",
+    "prerequisites": "ไม่ได้ login",
+    "data": "ไม่มี cookie",
+    "steps": [
+      "เรียก verifySession()",
+      "ตรวจปลายทาง redirect"
+    ],
+    "expected": "redirect ไป /admin/login",
+    "id": "TC-ADD-AUTH-05",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Security",
+    "scenario": "หน้าเว็บ: cookie ปลอม → redirect ไปหน้า login",
+    "prerequisites": "-",
+    "data": "cookie = \"not-a-real-token\"",
+    "steps": [
+      "เรียก verifySession()",
+      "ตรวจปลายทาง redirect"
+    ],
+    "expected": "redirect ไป /admin/login",
+    "id": "TC-ADD-AUTH-06",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Authorization",
+    "scenario": "login อยู่ → ได้ข้อมูลแอดมินพร้อมบทบาท",
+    "prerequisites": "cookie ของ admin_id 2 · ตาราง admin มีแถว admin_id 2",
+    "data": "admin_id 2 (ไม่อยู่ในรายชื่อพนักงาน)",
+    "steps": [
+      "เรียก currentAdmin()",
+      "ตรวจข้อมูลที่ได้"
+    ],
+    "expected": "{ admin_id: 2, username: \"admin\", full_name: \"แอดมินทดสอบ\", role: \"owner\" }",
+    "id": "TC-ADD-AUTH-07",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "08",
+    "category": "Authorization",
+    "scenario": "ค้นตาราง admin ด้วย admin_id จาก session ไม่ใช่ค่าอื่น",
+    "prerequisites": "cookie ของ admin_id 2",
+    "data": "token ของ admin_id 2",
+    "steps": [
+      "เรียก currentAdmin()",
+      "ตรวจเงื่อนไข where ที่ใช้ค้น"
+    ],
+    "expected": "ค้น 1 ครั้งด้วย where { admin_id: 2 }",
+    "id": "TC-ADD-AUTH-08",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "09",
+    "category": "Security",
+    "scenario": "ไม่ดึง password_hash ออกมา",
+    "prerequisites": "cookie ของ admin_id 2",
+    "data": "token ของ admin_id 2",
+    "steps": [
+      "เรียก currentAdmin()",
+      "ตรวจคอลัมน์ที่ select"
+    ],
+    "expected": "select แค่ admin_id, username, full_name ไม่มี password_hash",
+    "id": "TC-ADD-AUTH-09",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "10",
+    "category": "Authorization",
+    "scenario": "ไม่ได้ login → redirect และไม่ค้นฐานข้อมูล",
+    "prerequisites": "ไม่ได้ login",
+    "data": "ไม่มี cookie",
+    "steps": [
+      "เรียก currentAdmin()",
+      "ตรวจปลายทาง redirect",
+      "ตรวจว่าไม่ค้นตาราง admin"
+    ],
+    "expected": "redirect ไป /admin/login และไม่ค้นฐานข้อมูล",
+    "id": "TC-ADD-AUTH-10",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  },
+  {
+    "no": "11",
+    "category": "Error Handling",
+    "scenario": "ฐานข้อมูล error → null (หน้าไม่พัง)",
+    "prerequisites": "cookie ของ admin_id 2 · ฐานข้อมูลล่ม",
+    "data": "findUnique throw \"db down\"",
+    "steps": [
+      "เรียก currentAdmin()",
+      "ตรวจค่าที่ได้"
+    ],
+    "expected": "null",
+    "id": "TC-ADD-AUTH-11",
+    "ref": "-",
+    "verified": true,
+    "file": "tests/admin-auth.test.ts"
+  }
+]

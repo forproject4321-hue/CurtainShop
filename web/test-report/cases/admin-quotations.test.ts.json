@@ -1,0 +1,346 @@
+[
+  {
+    "no": "01",
+    "category": "Quotation",
+    "scenario": "ข้อมูลครบ → สร้างใบเสนอราคาสำเร็จ",
+    "prerequisites": "login อยู่ (admin_id 2) · ใบประเมิน 46 ยังไม่มีใบเสนอราคา · สินค้า 14, 94 มีใน DB",
+    "data": "ผ้า 14 (1 × 1 ม. ห้องนอน) + ราง 94 (2 ม.)",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status และ body"
+    ],
+    "expected": "201 { quotation: { quotation_id: 30 } }",
+    "id": "TC-UC12-01",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "02",
+    "category": "Pricing",
+    "scenario": "ยอดที่บันทึกคิดจากราคาใน DB",
+    "prerequisites": "เหมือน TC-UC12-01 · ผ้า ฿1,750/ตร.ม. · ราง ฿950/ม.",
+    "data": "ผ้า 1 × 1 ม. + ราง 2 ม.",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจยอดที่สั่งบันทึก"
+    ],
+    "expected": "รวม ฿3,650 · มัดจำ ฿1,825 · ผู้จัดทำ admin_id 2",
+    "id": "TC-UC12-02",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "03",
+    "category": "Quotation",
+    "scenario": "บันทึกรายการสินค้าพร้อมราคาต่อหน่วยจาก DB และชื่อห้อง",
+    "prerequisites": "เหมือน TC-UC12-01",
+    "data": "ผ้า 14 ห้องนอน + ราง 94 ไม่ระบุห้อง",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจแถว quotation_item ที่สั่งบันทึก"
+    ],
+    "expected": "2 แถว: ผ้า ฿1,750 ห้องนอน · ราง ฿950 ไม่มีห้อง",
+    "id": "TC-UC12-03",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "04",
+    "category": "Quotation",
+    "scenario": "เก็บสำเนาข้อมูลลูกค้าพร้อม id รายชื่อใน FlowAccount",
+    "prerequisites": "เหมือน TC-UC12-01 · รายชื่อลูกค้าใน FA = 123",
+    "data": "ลูกค้า \"ทิง นอง\", project_name \"บ้านคุณทิง\"",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ details ที่สั่งบันทึก"
+    ],
+    "expected": "details.customer.name = \"ทิง นอง\", fa_contact_id = 123, project_name = \"บ้านคุณทิง\"",
+    "id": "TC-UC12-04",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "05",
+    "category": "Integration (FlowAccount)",
+    "scenario": "ส่งใบเสนอราคาเข้า FlowAccount แบบราคารวม VAT",
+    "prerequisites": "เหมือน TC-UC12-01",
+    "data": "ใบ 30 ยอด ฿3,650",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจคำขอที่ส่ง FA"
+    ],
+    "expected": "POST /quotations 1 ครั้ง · isVatInclusive · grandTotal 3,650 · reference \"Q30\" · contactId 123 · รายละเอียด \"ห้องนอน: 1 ม. x 1 ม. x 1 หน้าต่าง\"",
+    "id": "TC-UC12-05",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "06",
+    "category": "Integration (FlowAccount)",
+    "scenario": "FA รับแล้ว → เก็บเลขเอกสาร FA ลงใบเสนอราคา",
+    "prerequisites": "เหมือน TC-UC12-01 · FA ตอบเลข QT202612140002",
+    "data": "ใบ 30",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจคำสั่งอัปเดตใบ 30"
+    ],
+    "expected": "บันทึก flowaccount_record_id 45054971 และ flowaccount_serial \"QT202612140002\"",
+    "id": "TC-UC12-06",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "07",
+    "category": "Security",
+    "scenario": "แนบราคามาเอง → ไม่สนใจ ใช้ราคาจาก DB",
+    "prerequisites": "เหมือน TC-UC12-01",
+    "data": "ทุกรายการแนบ unit_price: 1",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจยอดที่สั่งบันทึก"
+    ],
+    "expected": "รวม ฿3,650 (ไม่ใช่ ฿2)",
+    "id": "TC-UC12-07",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "08",
+    "category": "Authorization",
+    "scenario": "ไม่ได้ login → 401",
+    "prerequisites": "ไม่ได้ login",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status",
+      "ตรวจว่าไม่บันทึก"
+    ],
+    "expected": "401 และไม่บันทึก",
+    "id": "TC-UC12-08",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "09",
+    "category": "Validation",
+    "scenario": "ไม่มีรายการสินค้า → 400",
+    "prerequisites": "login อยู่",
+    "data": "estimate_id 46, items: []",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status และข้อความ",
+      "ตรวจว่าไม่บันทึก"
+    ],
+    "expected": "400 \"ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ\" และไม่บันทึก",
+    "id": "TC-UC12-09",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "10",
+    "category": "Error Handling",
+    "scenario": "ไม่พบใบประเมิน → 404",
+    "prerequisites": "login อยู่ · ไม่มีใบประเมิน 46",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status"
+    ],
+    "expected": "404",
+    "id": "TC-UC12-10",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "11",
+    "category": "Business Logic",
+    "scenario": "ใบประเมินนี้มีใบเสนอราคาแล้ว → 409",
+    "prerequisites": "login อยู่ · ใบประเมิน 46 มีใบเสนอราคา 29 แล้ว",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status",
+      "ตรวจว่าไม่บันทึก"
+    ],
+    "expected": "409 และไม่บันทึกใบใหม่",
+    "id": "TC-UC12-11",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "12",
+    "category": "Validation",
+    "scenario": "ลูกค้ายังไม่มีชื่อ → 400",
+    "prerequisites": "login อยู่ · ลูกค้าของใบ 46 ไม่มี full_name",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status"
+    ],
+    "expected": "400",
+    "id": "TC-UC12-12",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "13",
+    "category": "Validation",
+    "scenario": "สินค้าบางตัวไม่มีใน DB (ถูกลบไปแล้ว) → 400",
+    "prerequisites": "login อยู่ · DB มีแค่สินค้า 14 (ไม่มี 94)",
+    "data": "ผ้า 14 + ราง 94",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status และข้อความ"
+    ],
+    "expected": "400 \"ไม่พบสินค้าบางรายการ กรุณาเลือกใหม่\"",
+    "id": "TC-UC12-13",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "14",
+    "category": "Validation",
+    "scenario": "ผ้าม่านไม่กรอกสูง → 400 ขอขนาดให้ครบ",
+    "prerequisites": "login อยู่",
+    "data": "ผ้า 14 กว้าง 1, สูง null",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status และข้อความ",
+      "ตรวจว่าไม่บันทึก"
+    ],
+    "expected": "400 ข้อความมี \"กรุณากรอกขนาดให้ครบ\" และไม่บันทึก",
+    "id": "TC-UC12-14",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "15",
+    "category": "Integration (FlowAccount)",
+    "scenario": "FA ตอบ error → 502 และลบใบที่เพิ่งบันทึกทิ้ง",
+    "prerequisites": "login อยู่ · FA ตอบ 400",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status",
+      "ตรวจการลบใบ 30"
+    ],
+    "expected": "502 · ลบใบ 30 · ไม่บันทึกเลขเอกสาร FA",
+    "id": "TC-UC12-15",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "16",
+    "category": "Integration (FlowAccount)",
+    "scenario": "ขอ token ไม่ได้ / เน็ตหลุด → 502 และลบใบที่เพิ่งบันทึกทิ้ง",
+    "prerequisites": "login อยู่ · เรียก FA แล้ว throw error",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status",
+      "ตรวจการลบใบ 30"
+    ],
+    "expected": "502 และลบใบ 30",
+    "id": "TC-UC12-16",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "17",
+    "category": "Integration (FlowAccount)",
+    "scenario": "สร้างรายชื่อลูกค้าใน FA ไม่ได้ → ยังออกใบได้ แค่ไม่ผูกรายชื่อ",
+    "prerequisites": "login อยู่ · faContactId คืน null",
+    "data": "ข้อมูลครบเหมือน TC-UC12-01",
+    "steps": [
+      "POST /api/admin/quotations",
+      "ตรวจ status",
+      "ตรวจ contactId ที่ส่ง FA"
+    ],
+    "expected": "201 และไม่ส่ง contactId",
+    "id": "TC-UC12-17",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "18",
+    "category": "Integration (FlowAccount)",
+    "scenario": "กดดูเอกสาร → พาไปหน้าเอกสาร FA",
+    "prerequisites": "login อยู่ · FA ให้ลิงก์ https://share.flowaccount.com/abc",
+    "data": "docType=quotations, id=45054971",
+    "steps": [
+      "GET /api/admin/flowaccount/quotations/45054971/link",
+      "ตรวจ status และปลายทาง"
+    ],
+    "expected": "307 redirect ไป https://share.flowaccount.com/abc",
+    "id": "TC-UC12-18",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "19",
+    "category": "Authorization",
+    "scenario": "ไม่ได้ login → 401 และไม่ขอลิงก์จาก FA",
+    "prerequisites": "ไม่ได้ login",
+    "data": "docType=quotations, id=45054971",
+    "steps": [
+      "GET .../link",
+      "ตรวจ status",
+      "ตรวจว่าไม่เรียก FA"
+    ],
+    "expected": "401 และไม่ขอลิงก์",
+    "id": "TC-UC12-19",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "20",
+    "category": "Validation",
+    "scenario": "ชนิดเอกสารไม่มีจริง → 404",
+    "prerequisites": "login อยู่",
+    "data": "docType=abc, id=1",
+    "steps": [
+      "GET /api/admin/flowaccount/abc/1/link",
+      "ตรวจ status"
+    ],
+    "expected": "404",
+    "id": "TC-UC12-20",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  },
+  {
+    "no": "21",
+    "category": "Integration (FlowAccount)",
+    "scenario": "FA ไม่ให้ลิงก์ → 502",
+    "prerequisites": "login อยู่ · shareLink คืน null",
+    "data": "docType=quotations, id=45054971",
+    "steps": [
+      "GET .../link",
+      "ตรวจ status"
+    ],
+    "expected": "502",
+    "id": "TC-UC12-21",
+    "ref": "UC 12",
+    "verified": true,
+    "file": "tests/admin-quotations.test.ts"
+  }
+]
