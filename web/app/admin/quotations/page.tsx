@@ -4,10 +4,12 @@ import type { QuotationDetails } from "@/lib/quotation";
 import { Badge, baht, ButtonLink, EmptyState, PageHeader, Tabs, thDate } from "@/components/admin/ui";
 import { Pagination } from "@/components/admin/Pagination";
 import { CARD_PAGE_SIZE, pageRange, parsePage } from "@/lib/pagination";
+import { verifySession } from "@/lib/admin-auth";
 
 const TABS = ["all", "change", "waiting", "confirmed"] as const;
 
 export default async function Quotations({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string }> }) {
+  await verifySession(); // ยังไม่ login → ไปหน้า login (กันซ้ำเผื่อ proxy พลาด)
   const { tab: tabParam, page: pageParam } = await searchParams;
   const tab = TABS.find((t) => t === tabParam) ?? "all";
 

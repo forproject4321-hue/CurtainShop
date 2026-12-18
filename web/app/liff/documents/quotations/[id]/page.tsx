@@ -158,7 +158,10 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
         <Row label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - deposit)} />
       </Panel>
 
-      {/* ขอลิงก์จาก FA ไม่ได้ = บอกให้ชัดว่าที่เห็นในหน้านี้คือข้อมูลสรุปจากระบบร้าน ยังยืนยันได้ตามปกติ */}
+      {/* ขอลิงก์จาก FA ไม่ได้ = บอกให้ชัดว่าที่เห็นในหน้านี้คือข้อมูลสรุปจากระบบร้าน
+          TODO: ตอนนี้ยังยืนยันได้ตามปกติ ต้องเปลี่ยนเป็น ห้ามยืนยัน ถ้าลิงก์เสีย หรือใบสัญญาแอดมินยังไม่ได้ตรวจ
+            pdfError มีค่าเฉพาะตอนกด "ดูเอกสาร" แล้วเปิดไม่ได้ → ต้องเช็กสถานะลิงก์ตั้งแต่เปิดหน้า
+            ต้องเช็กที่ API confirm ด้วย (ดู TODO ใน app/api/liff/quotations/[id]/confirm/route.ts) */}
       {pdfError && (
         <Panel className="space-y-1 border-2 border-amber-300 bg-amber-50 text-base text-amber-900">
           <p className="font-semibold">เอกสารฉบับทางการยังเปิดไม่ได้ในขณะนี้ นี่คือข้อมูลสรุป</p>
@@ -180,6 +183,7 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
       {!q.confirmed_at && !q.change_request && (
         <section className="space-y-3 pt-1">
           {msg && <Panel className="text-red-700 text-base">{msg}</Panel>}
+          {/* TODO: ลิงก์เสีย หรือใบสัญญาแอดมินยังไม่ได้ตรวจ → ปิดปุ่มนี้ (disabled) แล้วบอกเหตุผล */}
           {!asking ? (
             <button onClick={() => setAsking(true)}
               className="w-full bg-primary text-primary-foreground rounded-xl py-4 text-lg font-semibold">
@@ -207,7 +211,7 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
             <Panel className="space-y-3 border-2 border-amber-300">
               <p className="text-lg font-semibold">ต้องแก้ไขอะไร?</p>
               <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={3}
-                placeholder="เช่น ห้องนอนกว้าง 2.2 เมตร ไม่ใช่ 2 เมตร"
+                placeholder="เช่น เขียนชื่อในใบเสนอราคาผิด"
                 className="w-full border-2 border-border rounded-xl p-3 text-base" />
               <div className="grid grid-cols-2 gap-3">
                 <button onClick={() => setReporting(false)} disabled={busy}

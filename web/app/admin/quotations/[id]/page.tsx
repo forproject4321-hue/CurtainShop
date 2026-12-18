@@ -8,9 +8,11 @@ import { ActionButton } from "@/components/admin/ActionButton";
 import { DocLinks } from "@/components/admin/DocLinks";
 import { CustomerCard, ItemTable, SummaryCard, type ItemRow } from "@/components/admin/DocDetail";
 import { Badge, baht, ButtonLink, Card, PageHeader, thDate } from "@/components/admin/ui";
+import { verifySession } from "@/lib/admin-auth";
 
 
 export default async function QuotationDetail({ params }: { params: Promise<{ id: string }> }) {
+  await verifySession(); // ยังไม่ login → ไปหน้า login (กันซ้ำเผื่อ proxy พลาด)
   const { id } = await params;
   if (!/^\d+$/.test(id)) notFound(); // เช่น /admin/quotations/abc
 

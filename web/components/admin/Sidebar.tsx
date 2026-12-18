@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  BookOpen, Calculator, ClipboardList, FileSignature, FileText, HelpCircle, History, LayoutDashboard, LogOut, Receipt, Scissors, Wrench,
+  BookOpen, Calculator, ClipboardList, FileSignature, FileText, HelpCircle, History, LayoutDashboard, LogOut, Menu, Receipt, Scissors, Wrench, X,
 } from "lucide-react";
 
 export const NAV = [
@@ -21,6 +21,13 @@ export const NAV = [
 export function Sidebar() {
   const path = usePathname();
   const isActive = (href: string) => (href === "/admin" ? path === href : path.startsWith(href));
+
+  // เมนูหุบ/กาง (จอเล็กกว่า 1280px เช่น iPad)
+  //   หุบ = แถบไอคอนแคบ 64px ให้เนื้อหาได้พื้นที่ · กด ☰ = กางทับเนื้อหา · กดเมนู / พื้นหลังมืด = หุบกลับ
+  //   จอคอม (xl ขึ้นไป) กางเต็มตลอด ไม่มีปุ่ม ☰
+  const [open, setOpen] = useState(false);
+  // ข้อความที่ซ่อนตอนหุบ (ชื่อเมนู, ชื่อร้าน) · กางอยู่ หรือจอคอม = โชว์
+  const showWhenOpen = open ? "" : "hidden xl:inline";
 
   // กล่องยืนยันออกจากระบบ
   const [confirmOpen, setConfirmOpen] = useState(false); // เปิดกล่องอยู่ไหม
@@ -51,38 +58,58 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="w-56 shrink-0 bg-card border-r border-border flex flex-col">
-      <div className="px-4 py-4 border-b border-border flex items-center gap-2.5">
-        <div className="w-8 h-8 bg-primary rounded-xl flex items-center justify-center">
+    // กล่องนอก = จองที่ในหน้าไว้ (มือถือ 0 / iPad 64px / จอคอม 224px) ตอนกางทับ เนื้อหาเลยไม่ขยับ
+    //   มือถือ: ไม่จองที่ เมนูหุบเหลือปุ่ม ☰ อยู่มุมบนซ้ายในแถบหัว (ตำแหน่งเดียวกับ iPad) เนื้อหาได้เต็มจอ
+    <div className="w-0 sm:w-16 xl:w-56 shrink-0">
+      {/* พื้นหลังมืดตอนกางบน iPad: กด = หุบ */}
+      {open && <div className="fixed inset-0 z-30 bg-black/30 xl:hidden" onClick={() => setOpen(false)} />}
+      {/* กาง = แผงเมนูทึบ · หุบบนมือถือ = เหลือแค่ปุ่ม ☰ ใส ไม่มีกรอบ · หุบบน iPad = แถบไอคอน 64px */}
+      <aside className={`${open ? "fixed inset-y-0 left-0 z-40 w-56 shadow-xl bg-card border-r" : "fixed top-3 left-3 z-40 h-10 w-10 sm:static sm:h-full sm:w-16 sm:bg-card sm:border-r"} xl:static xl:h-full xl:w-56 xl:shadow-none xl:bg-card xl:border-r border-border flex flex-col`}>
+      {/* หัวเมนู: มือถือตอนหุบ = เหลือแค่ปุ่ม ☰ เต็มกล่องลอย */}
+      <div className={`${open ? "px-4 py-4 border-b" : "h-full justify-center sm:h-auto sm:justify-start sm:px-4 sm:py-4 sm:border-b"} border-border flex items-center gap-2.5`}>
+        {/* โลโก้: หุบอยู่ = ซ่อน (ที่ไม่พอ เหลือแค่ปุ่ม ☰) */}
+        <div className={`${open ? "flex" : "hidden xl:flex"} w-8 h-8 shrink-0 bg-primary rounded-xl items-center justify-center`}>
           <Scissors size={15} className="text-white" />
         </div>
-        <div>
+        <div className={`${showWhenOpen} flex-1`}>
           <p className="font-serif font-bold text-sm leading-tight">พีดี ดีไซน์</p>
           <p className="text-[10px] text-muted-foreground uppercase tracking-wide">Admin Dashboard</p>
         </div>
+        {/* ปุ่ม ☰ / ✕ เฉพาะจอเล็ก */}
+        <button
+          type="button"
+          onClick={() => setOpen(!open)}
+          aria-label={open ? "หุบเมนู" : "กางเมนู"}
+          className="xl:hidden mx-auto flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted"
+        >
+          {open ? <X size={18} /> : <Menu size={18} />}
+        </button>
       </div>
-      <nav className="flex-1 px-2.5 py-3 space-y-0.5">
+      <nav className={`${open ? "" : "hidden sm:block"} flex-1 min-h-0 px-2.5 py-3 space-y-0.5 overflow-y-auto`}>
         {NAV.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}
+            title={label}
+            onClick={() => setOpen(false)}
             className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
               isActive(href) ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
           >
-            <Icon size={15} />
-            {label}
+            <Icon size={15} className="shrink-0" />
+            <span className={showWhenOpen}>{label}</span>
           </Link>
         ))}
       </nav>
-      <div className="border-t border-border p-3 print:hidden">
+      <div className={`${open ? "" : "hidden sm:block"} border-t border-border p-2.5 print:hidden`}>
         <button
           type="button"
           onClick={openConfirm}
+          title="ออกจากระบบ"
           className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-muted-foreground transition hover:bg-red-50 hover:text-red-700"
         >
-          <LogOut size={15} />
-          ออกจากระบบ
+          <LogOut size={15} className="shrink-0" />
+          <span className={showWhenOpen}>ออกจากระบบ</span>
         </button>
       </div>
 
@@ -138,6 +165,7 @@ export function Sidebar() {
           </div>
         </div>
       )}
-    </aside>
+      </aside>
+    </div>
   );
 }
