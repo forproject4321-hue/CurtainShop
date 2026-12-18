@@ -51,11 +51,11 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
 
     return (
         // พื้นหลังมืดเต็มจอ + กล่องตรงกลาง (หน้าต่างลอย)
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-            <div className="flex max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-card shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-2 sm:p-4">
+            <div className="flex max-h-[92vh] sm:max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-card shadow-xl">
 
                 {/* บล็อก 1: หัว + ปุ่มปิด */}
-                <div className="flex items-start justify-between gap-4 px-6 pt-6">
+                <div className="flex items-start justify-between gap-4 px-4 pt-4 sm:px-6 sm:pt-6">
                     <div>
                         {/* หน้าต่างเดียวใช้ทั้งเพิ่มและเปลี่ยน (design-mockups/quotation-new-v2 ภาพที่ 2) */}
                         <h2 className="text-xl font-semibold">
@@ -73,7 +73,7 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                 </div>
 
                 {/* บล็อก 2: ช่องค้นหา */}
-                <div className="px-6 pt-4">
+                <div className="px-4 pt-3 sm:px-6 sm:pt-4">
                     <label className="flex items-center gap-2 rounded-xl border-2 border-primary px-4 py-3">
                         <Search size={18} className="text-muted-foreground" />
                         {/* พิมพ์แล้วกลับไปหน้า 1 ให้เห็นผลแรกๆ ก่อน (setPage ต้องอยู่ใน onChange ถ้าเรียกตรงๆ ตอนวาด = วนไม่จบ) */}
@@ -87,7 +87,7 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                 </div>
 
                 {/* บล็อก 3: ปุ่มกรองหมวด · เปลี่ยนหมวดแล้วกลับหน้า 1 (เหตุผลเดียวกับช่องค้นหา) */}
-                <div className="flex flex-wrap gap-2 px-6 py-4">
+                <div className="flex flex-wrap gap-2 px-4 py-3 sm:px-6 sm:py-4">
                     <button type="button"
                         className={category === null ? ACTIVE_CHIP : IDLE_CHIP}
                         onClick={() => { setCategory(null); setPage(1); }}>
@@ -105,7 +105,7 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                 {/* บล็อก 4: รายการสินค้า (เลื่อนได้ในกล่อง) */}
                 <div className="flex-1 divide-y divide-border overflow-y-auto border-t border-border">
                     {showProducts.map((product) => (
-                        <div key={product.product_id} className="flex items-center gap-4 px-6 py-3">
+                        <div key={product.product_id} className="flex flex-wrap items-center gap-3 px-4 py-3 sm:flex-nowrap sm:gap-4 sm:px-6">
                             {/* มีรูป = โชว์รูป / ไม่มี = กล่อง "ไม่มีรูป" */}
                             {product.image_url ? (
                                 // eslint-disable-next-line @next/next/no-img-element -- รูปจาก R2 ยังไม่ได้ตั้ง next/image remotePatterns (เหมือนหน้า LIFF)
@@ -114,11 +114,11 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                             ) : (
                                 <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-muted text-xs text-muted-foreground">ไม่มีรูป</div>
                             )}
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 basis-40 sm:basis-0">
                                 <p className="font-semibold">{product.name}</p>
                                 <p className="text-sm text-muted-foreground">{product.catalog_name}</p>
                             </div>
-                            <div className="text-right">
+                            <div className="ml-auto text-right sm:ml-0">
                                 <p className="font-mono font-semibold">{baht(product.unit_price)}</p>
                                 <p className="text-sm text-muted-foreground">/ {product.price_unit}</p>
                             </div>
@@ -134,7 +134,7 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
 
                 {/* บล็อก 5: จำนวนที่เจอ (ซ้าย) + เปลี่ยนหน้า (ขวา) */}
                 {/* ในหน้าต่างเล็ก ใช้แค่ ‹ หน้า 3 / 4 › ไม่โชว์เลขหน้าเรียงยาว (หาของด้วยการพิมพ์ค้นหาอยู่แล้ว) */}
-                <div className="flex items-center justify-between gap-4 border-t border-border bg-muted/40 px-6 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-muted/40 px-4 py-3 sm:gap-4 sm:px-6">
                     {/* "แสดง 31–60 จาก 100 รายการ" · ไม่เจอเลย → "ไม่พบสินค้า" */}
                     <p className="text-sm text-muted-foreground">
                         {matched.length === 0 ? "ไม่พบสินค้า" : (

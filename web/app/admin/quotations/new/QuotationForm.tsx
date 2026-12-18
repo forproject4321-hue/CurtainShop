@@ -220,14 +220,14 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
       {/* ข้อมูลลูกค้าบนเอกสาร (หน้าแก้ไขเท่านั้น) แก้แค่สำเนาในใบนี้ ไม่กระทบโปรไฟล์ลูกค้า */}
       {buyer !== null && (
         <Card title="ข้อมูลลูกค้าบนเอกสาร" size="lg">
-          <div className="px-5 pb-5">
+          <div className="px-3 pb-3 sm:px-5 sm:pb-5">
             <BuyerFields value={buyer} onChange={setBuyer} errors={buyerErrors} />
           </div>
         </Card>
       )}
 
       <Card title={setCount > 1 ? `รายการสินค้าต่อ 1 ชุด · ติดเหมือนกัน ${setCount} ชุด` : "รายการสินค้า"} size="lg">
-        <div className="px-5 pb-5 space-y-3">
+        <div className="px-3 pb-3 sm:px-5 sm:pb-5 space-y-3">
           {items.map((it, idx) => {
             // มีรายการไหนระบุห้อง = โชว์หัวข้อห้อง ตอนที่ห้องเปลี่ยนจากการ์ดก่อนหน้า (items เรียงตามห้องไว้แล้ว)
             //   ไม่มีเลย = การ์ดเรียงต่อกันแบบเดิม ไม่มีหัวข้อ
@@ -251,7 +251,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                   <MapPin size={16} />{it.room_name ?? "ไม่ระบุห้อง"}
                 </p>
               )}
-              <div className={`rounded-xl border-2 p-4 ${cardBorder(it, sizeError)}`}>
+              <div className={`rounded-xl border-2 p-3 sm:p-4 ${cardBorder(it, sizeError)}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                   <div>
                     <p className="text-lg font-semibold">
@@ -263,7 +263,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                     </p>
                     <p className="text-sm text-muted-foreground">ราคา {baht(it.unit_price)} / {it.price_unit}</p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button type="button" disabled={saving}
                       className="flex items-center gap-1.5 border border-border text-foreground py-2 px-4 rounded-xl font-semibold cursor-pointer transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={() => setPickingIndex(idx)}><ArrowRightLeft size={16} />เปลี่ยนสินค้า</button>
@@ -303,7 +303,8 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                     onCancel={() => setDeletingIndex(null)}
                   />
                 )}
-                <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
+                {/* ช่องกรอก: มือถือ 1 / iPad แนวตั้ง 2 / iPad แนวนอนขึ้นไป 3 */}
+                <div className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
                   {hasWidth && (
                     <label className="block">
                       <span className="text-base font-medium">กว้าง (เมตร)</span>
@@ -332,7 +333,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                 </div>
 
                 {/* บรรทัดราคา: วิธีคิดเป็นประโยค + ราคารวมของรายการ */}
-                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 bg-muted/50 rounded-lg px-4 py-3">
+                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 bg-muted/50 rounded-lg px-3 py-2 sm:px-4 sm:py-3">
                   <p className="text-base text-muted-foreground">
                     {priceSentence(it)}
                   </p>
@@ -366,9 +367,10 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
         </div>
       </Card>
 
+      {/* ข้อมูลเอกสาร + สรุปยอดเงิน: iPad แนวตั้ง ซ้อนกัน · iPad แนวนอน / จอคอม วางคู่กัน */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card title="ข้อมูลเอกสาร" size="lg">
-          <div className="px-5 pb-5 space-y-4 text-base">
+          <div className="px-3 pb-3 sm:px-5 sm:pb-5 space-y-4 text-base">
             {!editing && <div>
               <span className="font-medium">ผู้จัดทำ</span>
               <p className="text-lg">{adminName ?? "-"}</p>
@@ -389,7 +391,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
         </Card>
 
         <Card title="สรุปยอดเงิน" size="lg">
-          <div className="px-5 pb-5 space-y-2 text-base">
+          <div className="px-3 pb-3 sm:px-5 sm:pb-5 space-y-2 text-base">
             {setCount > 1 && <Row label="รวมต่อ 1 ชุด" value={baht(roomSubTotal)} />}
             {setCount > 1 && <Row label="ติดเหมือนกัน" value={`× ${setCount} ชุด`} />}
             {/* ราคาเต็ม → ส่วนลด → VAT / ยอดรวมด้านล่างเป็นยอดหลังลด (แอดมินเห็นยอดเปลี่ยนทันทีตอนพิมพ์) */}
@@ -404,7 +406,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
             {badDiscount && <p className="text-base text-red-600">ส่วนลดต้องตั้งแต่ 0 และน้อยกว่าราคาเต็ม {baht(fullTotal)}</p>}
             <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
             <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
-            <div className="flex justify-between items-baseline border-t-2 border-border pt-3 mt-1">
+            <div className="flex flex-wrap justify-between items-baseline gap-x-3 border-t-2 border-border pt-3 mt-1">
               <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
               <span className="text-3xl font-bold font-mono text-primary">{baht(total)}</span>
             </div>
