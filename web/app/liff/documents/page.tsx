@@ -65,7 +65,7 @@ export default function LiffDocuments() {
                 <div>
                   <p className="text-lg font-semibold">ใบเสนอราคา {q.serial ?? `#${q.quotation_id}`}</p>
                   <p className="text-sm text-muted-foreground">
-                    {thDate(q.created_at)}{q.set_count > 1 ? ` · ${q.set_count} ห้อง` : ""}{q.project_name ? ` · ${q.project_name}` : ""}
+                    {thDate(q.created_at)}{q.set_count > 1 ? ` · ${q.set_count} ชุด` : ""}{q.project_name ? ` · ${q.project_name}` : ""}
                   </p>
                 </div>
                 {q.confirmed_at ? <Tag tone="emerald">ยืนยันแล้ว</Tag> : <Tag tone="amber">รอยืนยัน</Tag>}

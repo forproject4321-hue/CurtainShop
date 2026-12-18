@@ -6,8 +6,8 @@ type Props = {
     editing: boolean;       // true = แก้ไขใบเดิม / false = สร้างใบใหม่ (ข้อความต่างกัน)
     total: number;          // รวมทั้งสิ้น (รวม VAT) ให้แอดมินดูอีกรอบก่อนกด
     deposit: number;        // มัดจำ
-    onConfirm: () => void;  // บอกแม่ว่ากดยืนยัน
-    onCancel: () => void;   // บอกแม่ว่ากดยกเลิก / กดพื้นหลังมืด
+    onConfirm: () => void;  // กดยืนยัน
+    onCancel: () => void;   // กดยกเลิก / กดพื้นหลังมืด
 }
 
 export function SaveQuotationConfirm({ editing, total, deposit, onConfirm, onCancel }: Props) {

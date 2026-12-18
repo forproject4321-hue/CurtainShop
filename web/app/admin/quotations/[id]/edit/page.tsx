@@ -8,8 +8,10 @@ import { QuotationForm } from "../../new/QuotationForm";
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
 import type { EstimateBuyer } from "@/components/liff/BuyerInfo";
+import { verifySession } from "@/lib/admin-auth";
 
 export default async function EditQuotation({ params }: { params: Promise<{ id: string }> }) {
+  await verifySession(); // ยังไม่ login → ไปหน้า login 
   const { id } = await params;
   const quotationId = Number(id);
   if (!Number.isInteger(quotationId)) notFound(); // เช่น /admin/quotations/abc/edit
