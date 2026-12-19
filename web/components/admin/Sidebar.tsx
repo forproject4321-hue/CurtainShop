@@ -58,8 +58,6 @@ export function Sidebar() {
   }
 
   return (
-    // กล่องนอก = จองที่ในหน้าไว้ (มือถือ 0 / iPad 64px / จอคอม 224px) ตอนกางทับ เนื้อหาเลยไม่ขยับ
-    //   มือถือ: ไม่จองที่ เมนูหุบเหลือปุ่ม ☰ อยู่มุมบนซ้ายในแถบหัว (ตำแหน่งเดียวกับ iPad) เนื้อหาได้เต็มจอ
     <div className="w-0 sm:w-16 xl:w-56 shrink-0">
       {/* พื้นหลังมืดตอนกางบน iPad: กด = หุบ */}
       {open && <div className="fixed inset-0 z-30 bg-black/30 xl:hidden" onClick={() => setOpen(false)} />}
