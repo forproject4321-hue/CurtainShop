@@ -4,7 +4,7 @@
 import { MapPin, Phone } from "lucide-react";
 import { isAreaUnit, lineArea, lineTotal } from "@/lib/pricing";
 import { splitVat } from "@/lib/documents";
-import { baht, Card, Table } from "@/components/admin/ui";
+import { baht, Card } from "@/components/admin/ui";
 
 // ============================================================
 // บล็อก 1: ตารางรายการสินค้า
@@ -21,34 +21,79 @@ export type ItemRow = {
   room_name: string | null; // ห้องที่ติด ไม่ระบุ = null
 };
 
+// ขนาดหน้าต่าง: (2, 1.5) → "2 × 1.5 ม." · ไม่มีขนาด (ราง/อุปกรณ์) → "-"
+function sizeText(item: ItemRow) {
+  if (item.width === null || item.height === null) return "-";
+  return `${item.width} × ${item.height} ม.`;
+}
+
+// จำนวน: ผ้าม่าน = กี่หน้าต่าง + จำนวนที่คิดเงิน · อย่างอื่น = จำนวน + หน่วย
+//   ผ้าม่าน 1 หน้าต่าง 11 ตร.ม. → "1 หน้าต่าง" + บรรทัดเล็ก "11.00 ตร.ม." · ราง 2 เมตร → "2 เมตร"
+function QuantityText({ item }: { item: ItemRow }) {
+  const billed = lineArea(item, item.price_unit) ?? item.quantity; // จำนวนที่คิดเงิน เช่น 3.00 ตร.ม. / 2.00 เมตร / ชุด = จำนวนชิ้น
+  if (!isAreaUnit(item.price_unit)) return <>{billed} {item.price_unit}</>;
+  return (
+    <>
+      {item.quantity} หน้าต่าง
+      <span className="block text-sm text-muted-foreground">{billed.toFixed(2)} {item.price_unit}</span>
+    </>
+  );
+}
+
+// ตารางรายการสินค้า: iPad + คอม = ตาราง · มือถือ = การ์ดทีละรายการ (ตาราง 5 คอลัมน์แคบเกินบนมือถือ)
 export function ItemTable({ items }: { items: ItemRow[] }) {
   return (
-    <Table size="lg" headers={["สินค้า", "ขนาด (กว้าง × สูง)", "จำนวน", "ราคา/หน่วย", "รวม"]}>
-      {items.map((item) => {
-        const isCurtain = isAreaUnit(item.price_unit);                // ผ้าม่าน (ตร.ม. / หลา)
-        const billed = lineArea(item, item.price_unit) ?? item.quantity; // จำนวนที่คิดเงิน เช่น 3.00 ตร.ม. / 2.00 เมตร / ชุด = จำนวนชิ้น
-        return (
-          <tr key={item.id}>
-            <td>
-              <span className="font-medium">{item.name}</span>
-              {/* ห้องที่ติด (ช่องรายละเอียดเหมือนใบ FA) ไม่ระบุห้อง = ไม่โชว์ */}
-              {item.room_name && <span className="block text-sm text-muted-foreground">{item.room_name}</span>}
-            </td>
-            <td>{item.width !== null && item.height !== null ? `${item.width} × ${item.height} ม.` : "-"}</td>
-            <td>
-              {isCurtain ? (
-                <>
-                  {item.quantity} หน้าต่าง
-                  <span className="block text-sm text-muted-foreground">{billed.toFixed(2)} {item.price_unit}</span>
-                </>
-              ) : `${billed} ${item.price_unit}`}
-            </td>
-            <td className="font-mono whitespace-nowrap">{baht(item.unit_price)}<span className="text-sm text-muted-foreground"> / {item.price_unit}</span></td>
-            <td className="font-mono font-semibold whitespace-nowrap">{baht(lineTotal(item, item.price_unit))}</td>
-          </tr>
-        );
-      })}
-    </Table>
+    <>
+      <div className="hidden md:block overflow-x-auto px-5">
+        <table className="w-full text-base">
+          <thead>
+            <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
+              <th className="py-3 pr-4 font-medium">สินค้า</th>
+              <th className="py-3 pr-4 font-medium whitespace-nowrap">ขนาด (กว้าง × สูง)</th>
+              <th className="py-3 pr-4 font-medium">จำนวน</th>
+              <th className="py-3 pr-4 font-medium text-right">ราคา/หน่วย</th>
+              <th className="py-3 font-medium text-right">รวม</th>
+            </tr>
+          </thead>
+          <tbody>
+            {items.map((item) => (
+              <tr key={item.id} className="border-b border-soft-line last:border-0">
+                <td className="py-4 pr-4">
+                  <span className="font-medium">{item.name}</span>
+                  {/* ห้องที่ติด (ช่องรายละเอียดเหมือนใบ FA) ไม่ระบุห้อง = ไม่โชว์ */}
+                  {item.room_name && <span className="block text-sm text-muted-foreground">{item.room_name}</span>}
+                </td>
+                <td className="py-4 pr-4 whitespace-nowrap tabular-nums">{sizeText(item)}</td>
+                <td className="py-4 pr-4 whitespace-nowrap tabular-nums"><QuantityText item={item} /></td>
+                <td className="py-4 pr-4 text-right whitespace-nowrap tabular-nums">
+                  {baht(item.unit_price)}
+                  <span className="block text-sm text-muted-foreground">ต่อ {item.price_unit}</span>
+                </td>
+                <td className="py-4 text-right font-semibold whitespace-nowrap tabular-nums">{baht(lineTotal(item, item.price_unit))}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="md:hidden px-5">
+        {items.map((item) => (
+          <div key={item.id} className="border-b border-soft-line py-4 last:border-0">
+            <div className="flex items-start justify-between gap-3">
+              <span>
+                <span className="font-medium">{item.name}</span>
+                {item.room_name && <span className="block text-sm text-muted-foreground">{item.room_name}</span>}
+              </span>
+              <span className="font-semibold whitespace-nowrap tabular-nums">{baht(lineTotal(item, item.price_unit))}</span>
+            </div>
+            <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+              {sizeText(item) !== "-" && <>{sizeText(item)} · </>}
+              <QuantityText item={item} /> · {baht(item.unit_price)} ต่อ {item.price_unit}
+            </p>
+          </div>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -74,7 +119,7 @@ export function CustomerCard({ name, lineName, phone, address, taxId, projectNam
           </a>
         )}
         {address && <p className="flex items-start gap-2"><MapPin size={17} className="text-muted-foreground mt-1 shrink-0" /> {address}</p>}
-        {taxId && <p>เลขผู้เสียภาษี <span className="font-mono">{taxId}</span></p>}
+        {taxId && <p>เลขผู้เสียภาษี <span className="tabular-nums">{taxId}</span></p>}
         {projectName && <p className="text-muted-foreground">ชื่องาน: {projectName}</p>}
       </div>
     </Card>
@@ -100,12 +145,17 @@ export function SummaryCard({ title, total, sets, perSet, deposit }: {
         {sets > 1 && <SummaryRow label="ติดเหมือนกัน" value={`× ${sets} ชุด`} />}
         <SummaryRow label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
         <SummaryRow label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
-        <div className="flex justify-between items-baseline border-t-2 border-border pt-3 mt-1">
+        <div className="flex justify-between items-baseline gap-3 border-t border-soft-line pt-3 mt-1">
           <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
-          <span className="text-2xl font-bold font-mono text-primary">{baht(total)}</span>
+          <span className="text-2xl font-bold tabular-nums text-primary">{baht(total)}</span>
         </div>
-        {deposit !== undefined && <SummaryRow label="มัดจำ (ชำระก่อน)" value={baht(deposit)} />}
-        {deposit !== undefined && <SummaryRow label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - deposit)} />}
+        {/* มัดจำ/คงเหลือ = แบ่งจ่ายจากยอดรวม แยกเป็นกล่องพื้นจาง ให้เห็นว่าไม่ใช่เงินบวกเพิ่ม */}
+        {deposit !== undefined && (
+          <div className="mt-2 space-y-2 rounded-xl bg-admin-background px-4 py-3">
+            <SummaryRow label="มัดจำ (ชำระก่อน)" value={baht(deposit)} />
+            <SummaryRow label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - deposit)} />
+          </div>
+        )}
       </div>
     </Card>
   );
@@ -114,8 +164,8 @@ export function SummaryCard({ title, total, sets, perSet, deposit }: {
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <span>{label}</span>
-      <span className="font-mono">{value}</span>
+      <span className="text-muted-foreground">{label}</span>
+      <span className="tabular-nums">{value}</span>
     </div>
   );
 }

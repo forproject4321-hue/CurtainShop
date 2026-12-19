@@ -89,7 +89,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: priced.error }, { status: 400 });
   }
   // รายชื่อลูกค้าใน FA: เคยสร้างแล้วใช้ id เดิม / ยังไม่มีสร้างให้ (lib/flowaccount.ts บล็อก 5)
-  //   เก็บ id ไว้ในสำเนาลูกค้า → ใบนี้และเอกสารที่ออกต่อ (ใบวางบิล / ใบกำกับภาษี) ใช้รายชื่อเดียวกัน
+  //   เก็บ id ไว้ในสำเนาลูกค้า → ใบนี้และเอกสารที่ออกต่อ (ใบแจ้งหนี้ / ใบกำกับภาษี) ใช้รายชื่อเดียวกัน
   const faContact = await faContactId(estimate.customer_id, buyer);
   const customer = { ...buyer, fa_contact_id: faContact };
 
@@ -145,7 +145,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "ส่งใบเสนอราคาไป FlowAccount ไม่สำเร็จ กรุณาลองใหม่" }, { status: 502 });
   }
 
-  // เก็บเลขเอกสารของ FA ไว้ ใช้เปิด PDF / ออกใบวางบิล/ใบแจ้งหนี้ ต่อ
+  // เก็บเลขเอกสารของ FA ไว้ ใช้เปิด PDF / ออกใบแจ้งหนี้ ต่อ
   await prisma.quotation.update({
     where: { quotation_id: quotation.quotation_id },
     data: {

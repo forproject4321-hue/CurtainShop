@@ -1,13 +1,15 @@
 // รายละเอียดใบเสนอราคา
 // ตัวหนังสือใหญ่ อ่านง่าย
 import { notFound } from "next/navigation";
+import { Info, MessageSquareWarning } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
 import { lineTotal } from "@/lib/pricing";
 import { ActionButton } from "@/components/admin/ActionButton";
 import { DocLinks } from "@/components/admin/DocLinks";
 import { CustomerCard, ItemTable, SummaryCard, type ItemRow } from "@/components/admin/DocDetail";
-import { Badge, baht, ButtonLink, Card, PageHeader, thDate } from "@/components/admin/ui";
+import { Pill } from "@/components/admin/list-ui";
+import { baht, ButtonLink, Card, PageHeader, thDate } from "@/components/admin/ui";
 import { verifySession } from "@/lib/admin-auth";
 
 
@@ -70,29 +72,33 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
           <DocLinks docType="quotations" recordId={quotation.flowaccount_record_id === null ? null : String(quotation.flowaccount_record_id)} serial={quotation.flowaccount_serial} size="lg" />
           {/* สถานะของใบเสนอราคาเท่านั้น (quotation.confirmed_at) */}
           {quotation.confirmed_at
-            ? <Badge color="emerald" size="lg">ลูกค้ายืนยันแล้ว {thDate(quotation.confirmed_at)}</Badge>
-            : <Badge color="amber" size="lg">รอลูกค้ายืนยัน</Badge>}
-          {details.revised_at && <Badge color="gray" size="lg">แก้ไขล่าสุด {thDate(details.revised_at, true)}</Badge>}
+            ? <Pill color="emerald">ลูกค้ายืนยันแล้ว {thDate(quotation.confirmed_at)}</Pill>
+            : <Pill color="amber">รอลูกค้ายืนยัน</Pill>}
+          {details.revised_at && <Pill color="gray">แก้ไขล่าสุด {thDate(details.revised_at, true)}</Pill>}
         </div>
       </PageHeader>
 
       {/* ลูกค้าแจ้งว่าข้อมูลไม่ถูกต้อง -> แก้ไข แล้วให้ลูกค้าตรวจสอบอีกครั้ง (Activity Diagram 3-4) */}
       {changeRequest ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-amber-50 border-2 border-amber-200 rounded-xl px-5 py-4">
-          <div className="text-base text-amber-900">
-            <p className="font-semibold">ลูกค้าแจ้งแก้ไข {thDate(changeRequest.requested_at, true)}</p>
-            <p>“{changeRequest.note}”</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-50 px-5 py-4 shadow-card">
+          <div className="flex items-start gap-3 text-base text-red-900">
+            <MessageSquareWarning size={20} className="mt-0.5 shrink-0 text-red-600" />
+            <div>
+              <p className="font-semibold">ลูกค้าแจ้งแก้ไข {thDate(changeRequest.requested_at, true)}</p>
+              <p>“{changeRequest.note}”</p>
+            </div>
           </div>
           <ButtonLink href={`/admin/quotations/${quotation.quotation_id}/edit`} variant="outline">แก้ไขใบเสนอราคา</ButtonLink>
         </div>
       ) : waiting && (
-        <div className="bg-amber-50 border-2 border-amber-200 rounded-xl px-5 py-4 text-base text-amber-900">
-          รอลูกค้าตรวจสอบและยืนยันผ่าน LINE · แก้ไขได้เมื่อลูกค้าแจ้งว่าข้อมูลไม่ถูกต้องเท่านั้น
+        <div className="flex items-start gap-3 rounded-2xl bg-card px-5 py-4 text-base text-muted-foreground shadow-card">
+          <Info size={20} className="mt-0.5 shrink-0 text-amber-600" />
+          <p>รอลูกค้าตรวจสอบและยืนยันผ่าน LINE · แก้ไขได้เมื่อลูกค้าแจ้งว่าข้อมูลไม่ถูกต้องเท่านั้น</p>
         </div>
       )}
 
       {(canDeposit || canBalance) && (
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-primary/5 border-2 border-primary/30 rounded-xl px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card px-5 py-4 shadow-card border-l-4 border-primary">
           <p className="text-base text-foreground font-semibold">
             {canDeposit ? `ลูกค้ายืนยันแล้ว · ออกใบแจ้งหนี้มัดจำ ${baht(deposit)}` : `งานเสร็จสิ้นแล้ว · ออกใบแจ้งหนี้ยอดคงเหลือ ${baht(total - deposit)}`}
           </p>

@@ -38,7 +38,7 @@ export async function PUT(req: Request, { params }: Params) {
       return NextResponse.json({ error: "ลูกค้ายืนยันใบเสนอราคาแล้ว แก้ไขไม่ได้" }, { status: 409 });
     }
     if (quotation._count.invoice > 0) {
-      return NextResponse.json({ error: "ออกใบวางบิลแล้ว แก้ไขใบเสนอราคาไม่ได้" }, { status: 409 });
+      return NextResponse.json({ error: "ออกใบแจ้งหนี้แล้ว แก้ไขใบเสนอราคาไม่ได้" }, { status: 409 });
     }
     if (!oldDetails.change_request) {
       return NextResponse.json({ error: "ลูกค้ายังไม่ได้แจ้งแก้ไข แก้ไขไม่ได้" }, { status: 409 });

@@ -29,27 +29,29 @@ import { ClickableRow } from "@/components/admin/ClickableRow";
 const WAIT_WARN_DAYS = 2;
 const WAIT_LATE_DAYS = 4;
 
-// ลิงก์แท็บ: แท็บแรก (todo) = ค่าเริ่มต้น ไม่ต้องมี ?tab
-//   "todo" → "/admin/estimates" · "done" → "/admin/estimates?tab=done"
-function tabHref(tab: Tab): string {
+// ลิงก์แท็บ: แท็บแรก (todo) = ค่าเริ่มต้น ไม่ต้องมี ?tab · คำค้นติดไปด้วย กดเปลี่ยนแท็บแล้วผลค้นไม่หาย
+//   ("todo", "") → "/admin/estimates" · ("done", "สมชาย") → "/admin/estimates?tab=done&q=สมชาย"
+function tabHref(tab: Tab, search: string): string {
   let tabValue: string | undefined = tab;
   if (tab === "todo") tabValue = undefined;
-  return listHref("/admin/estimates", { tab: tabValue });
+  return listHref("/admin/estimates", { tab: tabValue, q: search });
 }
 
 // ============================================================
 // บล็อก 2: หน้าใบประเมินราคา
 // ============================================================
-export default async function Estimates({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string }> }) {
+export default async function Estimates({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; q?: string }> }) {
   await verifySession(); // ยังไม่ login → ไปหน้า login
 
-  const { tab: tabParam, page: pageParam } = await searchParams;
+  const { tab: tabParam, page: pageParam, q: searchParam } = await searchParams;
+  // คำค้นจากช่องค้นหาบนแถบด้านบน (TopBar.tsx) เช่น ?q=สมชาย · ไม่มี = ""
+  const search = (searchParam ?? "").trim();
   const tab: Tab = TABS.find((key) => key === tabParam) ?? "todo";
 
   // ต้องรู้จำนวนทั้งหมดของแท็บก่อน ถึงจะรู้ว่ามีกี่หน้า แล้วค่อยดึงเฉพาะหน้านั้น
-  const counts = await countByTab();
+  const counts = await countByTab(search);
   const range = pageRange(counts[tab], parsePage(pageParam), PAGE_SIZE);
-  const list = await listEstimates(tab, range.skip, range.take);
+  const list = await listEstimates(tab, search, range.skip, range.take);
 
   const now = new Date(); // ใช้นับวันที่ลูกค้ารอ (ทุกแถวใช้เวลาเดียวกัน)
   // คอลัมน์ "รอมาแล้ว" มีเฉพาะแท็บที่มีใบยังไม่ได้ติดต่อ (แท็บติดต่อแล้ว/ทำใบเสนอราคาแล้ว ไม่มีใครรอ)
@@ -61,16 +63,16 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
         <FilterPills
           active={tab}
           tabs={[
-            { key: "todo", label: "ยังไม่ได้ติดต่อ", count: counts.todo, href: tabHref("todo") },
-            { key: "contacted", label: "ติดต่อแล้ว รอทำใบเสนอราคา", count: counts.contacted, href: tabHref("contacted") },
-            { key: "done", label: "ทำใบเสนอราคาแล้ว", count: counts.done, href: tabHref("done") },
-            { key: "all", label: "ทั้งหมด", count: counts.all, href: tabHref("all") },
+            { key: "todo", label: "ยังไม่ได้ติดต่อ", count: counts.todo, href: tabHref("todo", search) },
+            { key: "contacted", label: "ติดต่อแล้ว รอทำใบเสนอราคา", count: counts.contacted, href: tabHref("contacted", search) },
+            { key: "done", label: "ทำใบเสนอราคาแล้ว", count: counts.done, href: tabHref("done", search) },
+            { key: "all", label: "ทั้งหมด", count: counts.all, href: tabHref("all", search) },
           ]}
         />
       </ListHeader>
 
       {list.length === 0 && (
-        <ListEmpty>{tab === "todo" ? "ติดต่อลูกค้าครบทุกรายแล้ว 🎉" : "ไม่มีใบประเมินราคาในหมวดนี้"}</ListEmpty>
+        <ListEmpty><EmptyText tab={tab} search={search} /></ListEmpty>
       )}
 
       {/* iPad + คอม: ตาราง · iPad ตั้ง (md) ซ่อนวันที่ส่ง รอมาแล้ว จำนวนรายการ · iPad นอน (lg) โชว์วันที่ + รอมาแล้ว · คอม (xl) ครบ */}
@@ -79,7 +81,7 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
             <thead>
               <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
                 <th className="py-3 pr-4 font-medium">เลขที่</th>
-                <th className="py-3 pr-4 font-medium">ลูกค้า ({counts[tab]})</th>
+                <th className="py-3 pr-4 font-medium">ลูกค้า</th>
                 <th className="py-3 pr-4 font-medium hidden xl:table-cell">รายการ</th>
                 <th className="py-3 pr-4 font-medium hidden lg:table-cell">วันที่ส่ง</th>
                 {/* pr-10: ตัวเลขชิดขวา ถัดไปเป็นป้ายสถานะชิดซ้าย เว้น 40px ไม่งั้นสองช่องดูติดกัน */}
@@ -195,11 +197,18 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
           from={range.from}
           to={range.to}
           basePath="/admin/estimates"
-          query={{ tab: tab === "todo" ? undefined : tab }}
+          query={{ tab: tab === "todo" ? undefined : tab, q: search || undefined }}
         />
       </ListFooter>
     </ListCard>
   );
+}
+
+// ข้อความตอนไม่มีรายการ: ค้นแล้วไม่เจอ / แท็บยังไม่ได้ติดต่อว่าง (ติดต่อครบแล้ว) / แท็บอื่นว่าง
+function EmptyText({ tab, search }: { tab: Tab; search: string }) {
+  if (search) return <>ไม่พบใบประเมินราคาที่ตรงกับ &quot;{search}&quot;</>;
+  if (tab === "todo") return <>ติดต่อลูกค้าครบทุกรายแล้ว 🎉</>;
+  return <>ไม่มีใบประเมินราคาในหมวดนี้</>;
 }
 
 // ============================================================

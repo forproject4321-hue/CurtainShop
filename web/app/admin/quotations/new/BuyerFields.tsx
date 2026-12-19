@@ -6,7 +6,7 @@ import { HEAD_OFFICE } from "@/lib/buyer-rules";
 import { switchBuyerGroup, type EstimateBuyer } from "@/components/liff/BuyerInfo";
 
 // ช่องกรอกแบบเดียวกับการ์ดสินค้าใน QuotationForm
-const INPUT = "w-full h-12 border-2 border-border rounded-xl px-3 text-lg bg-white focus:outline-none focus:border-primary";
+const INPUT = "w-full h-12 border border-border rounded-xl px-3 text-lg bg-white transition focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/10";
 const INPUT_ERROR = "!border-red-500 bg-red-50";
 
 type Props = {
@@ -68,7 +68,7 @@ export function BuyerFields({ value: buyer, onChange, errors }: Props) {
           {!headOffice && (
             <>
               <Field label="รหัสสาขา" error={errors.branch} span="w-32">
-                <input className={`${inputClass(errors.branch)} font-mono`} inputMode="numeric" maxLength={5} value={buyer.branch}
+                <input className={`${inputClass(errors.branch)} tabular-nums`} inputMode="numeric" maxLength={5} value={buyer.branch}
                   onChange={(e) => set("branch", e.target.value)} placeholder="00001" />
               </Field>
               <Field label="ชื่อสาขา" error={errors.branch_name} span="w-full sm:w-64">
@@ -82,7 +82,7 @@ export function BuyerFields({ value: buyer, onChange, errors }: Props) {
       {/* แถว 4: เบอร์ + ที่อยู่ */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <Field label="เบอร์มือถือ" error={errors.phone}>
-          <input className={`${inputClass(errors.phone)} font-mono`} type="tel" inputMode="tel" value={buyer.phone}
+          <input className={`${inputClass(errors.phone)} tabular-nums`} type="tel" inputMode="tel" value={buyer.phone}
             onChange={(e) => set("phone", e.target.value)} placeholder="0812345678" />
         </Field>
         <Field label="ที่อยู่" error={errors.address} span="sm:col-span-3">
@@ -96,7 +96,7 @@ export function BuyerFields({ value: buyer, onChange, errors }: Props) {
           <input className={inputClass(errors.email)} type="email" inputMode="email" value={buyer.email} onChange={(e) => set("email", e.target.value)} />
         </Field>
         <Field label="รหัสไปรษณีย์ (ไม่บังคับ)" error={errors.zip_code}>
-          <input className={`${inputClass(errors.zip_code)} font-mono`} inputMode="numeric" maxLength={5} value={buyer.zip_code}
+          <input className={`${inputClass(errors.zip_code)} tabular-nums`} inputMode="numeric" maxLength={5} value={buyer.zip_code}
             onChange={(e) => set("zip_code", e.target.value)} />
         </Field>
       </div>
@@ -110,7 +110,7 @@ export function BuyerFields({ value: buyer, onChange, errors }: Props) {
         </label>
         {buyer.want_tax_invoice && (
           <div className="w-full sm:w-80">
-            <input className={`${inputClass(errors.tax_id)} font-mono`} inputMode="numeric" maxLength={13} value={buyer.tax_id}
+            <input className={`${inputClass(errors.tax_id)} tabular-nums`} inputMode="numeric" maxLength={13} value={buyer.tax_id}
               onChange={(e) => set("tax_id", e.target.value)}
               placeholder={company ? "เลขผู้เสียภาษี 13 หลัก" : "เลขบัตรประชาชน 13 หลัก"} aria-label="เลขผู้เสียภาษี" />
             {errors.tax_id && <p className="text-base text-red-600 mt-1">{errors.tax_id}</p>}
@@ -154,7 +154,7 @@ function Segmented({ options, selected, onSelect, subtle = false }: {
     on = "bg-primary/10 text-primary";
   }
   return (
-    <div className="inline-flex rounded-xl border-2 border-border bg-white p-1">
+    <div className="inline-flex rounded-xl border border-border bg-white p-1">
       {options.map((option) => (
         <button key={option.key} type="button" onClick={() => onSelect(option.key)}
           className={`rounded-lg font-semibold cursor-pointer transition-colors ${size} ${

@@ -41,7 +41,7 @@ const flowAccountMock = flowAccount as jest.Mock;
 // ลูกค้า customer_id 1 (login LINE อยู่)
 const CUSTOMER = { customer_id: 1 };
 
-// ใบเสนอราคา 30 ของลูกค้าคนนี้ ยังไม่ยืนยัน ยังไม่แจ้งแก้ ยังไม่มีใบวางบิล (รูปแบบเดียวกับที่ customerQuotation คืน)
+// ใบเสนอราคา 30 ของลูกค้าคนนี้ ยังไม่ยืนยัน ยังไม่แจ้งแก้ ยังไม่มีใบแจ้งหนี้ (รูปแบบเดียวกับที่ customerQuotation คืน)
 const QUOTATION = {
   quotation_id: 30,
   serial: "QT202612140002",
@@ -192,7 +192,7 @@ describe("แจ้งแก้ไขใบเสนอราคา", () => {
     no: "06",
     category: "Quotation",
     scenario: "แจ้งแก้สำเร็จ → บันทึก change_request โดย details เดิมอยู่ครบ",
-    prerequisites: "login LINE อยู่ · ใบ 30 ยังไม่ยืนยัน ยังไม่มีใบวางบิล",
+    prerequisites: "login LINE อยู่ · ใบ 30 ยังไม่ยืนยัน ยังไม่มีใบแจ้งหนี้",
     data: '{ note: "  ห้องนอนกว้าง 2.2 ม.  " }',
     steps: ["POST /api/liff/quotations/30/request-change", "ตรวจสิ่งที่บันทึกลง details"],
     expected: "200 · note ตัดช่องว่างหัวท้าย · project_name และ customer ยังอยู่",
@@ -255,16 +255,16 @@ describe("แจ้งแก้ไขใบเสนอราคา", () => {
   testCase(LQT, {
     no: "10",
     category: "Business Logic",
-    scenario: "ร้านออกใบวางบิลแล้ว → แจ้งแก้ไม่ได้ 409",
-    prerequisites: "login LINE อยู่ · ใบ 30 มีใบวางบิลแล้ว",
+    scenario: "ร้านออกใบแจ้งหนี้แล้ว → แจ้งแก้ไม่ได้ 409",
+    prerequisites: "login LINE อยู่ · ใบ 30 มีใบแจ้งหนี้แล้ว",
     data: '{ note: "ขอแก้" }',
     steps: ["POST /api/liff/quotations/30/request-change"],
-    expected: "409 ร้านออกใบวางบิลแล้ว กรุณาติดต่อร้านทางแชท",
+    expected: "409 ร้านออกใบแจ้งหนี้แล้ว กรุณาติดต่อร้านทางแชท",
   }, async () => {
     customerQuotationMock.mockResolvedValue({ ...QUOTATION, has_invoice: true });
     const { status, data } = await callRequestChange("30", { note: "ขอแก้" });
     expect(status).toBe(409);
-    expect(data.error).toBe("ร้านออกใบวางบิลแล้ว กรุณาติดต่อร้านทางแชท");
+    expect(data.error).toBe("ร้านออกใบแจ้งหนี้แล้ว กรุณาติดต่อร้านทางแชท");
   });
 
   testCase(LQT, {
@@ -291,7 +291,7 @@ describe("ยืนยันใบเสนอราคา", () => {
     no: "12",
     category: "Quotation",
     scenario: "ยืนยันสำเร็จ → FA เปลี่ยนเป็นอนุมัติ + บันทึก confirmed_at",
-    prerequisites: "login LINE อยู่ · ใบ 30 ยังไม่ยืนยัน มี record_id ใน FA ยังไม่มีใบวางบิล",
+    prerequisites: "login LINE อยู่ · ใบ 30 ยังไม่ยืนยัน มี record_id ใน FA ยังไม่มีใบแจ้งหนี้",
     data: "id = 30",
     steps: ["POST /api/liff/quotations/30/confirm", "ตรวจการเรียก FA และการบันทึก"],
     expected: "200 { confirmed_at } · เรียก FA /quotations/45054971/status/approved · บันทึกแบบ confirmed_at: null",
@@ -353,8 +353,8 @@ describe("ยืนยันใบเสนอราคา", () => {
   testCase(LQT, {
     no: "16",
     category: "Business Logic",
-    scenario: "มีใบวางบิลแล้ว → ไม่ยิง FA แต่ยังบันทึก confirmed_at",
-    prerequisites: "login LINE อยู่ · ใบ 30 มีใบวางบิลแล้ว (FA ล็อกใบ)",
+    scenario: "มีใบแจ้งหนี้แล้ว → ไม่ยิง FA แต่ยังบันทึก confirmed_at",
+    prerequisites: "login LINE อยู่ · ใบ 30 มีใบแจ้งหนี้แล้ว (FA ล็อกใบ)",
     data: "id = 30",
     steps: ["POST /api/liff/quotations/30/confirm"],
     expected: "200 · ไม่เรียก FA · บันทึก confirmed_at",

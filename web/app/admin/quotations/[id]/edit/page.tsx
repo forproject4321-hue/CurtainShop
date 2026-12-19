@@ -19,7 +19,7 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
   const quotation = await prisma.quotation.findUnique({
     where: { quotation_id: quotationId },
     include: {
-      // จำนวนใบวางบิลของใบนี้ (มีแล้ว = ล็อก แก้ไม่ได้)
+      // จำนวนใบแจ้งหนี้ของใบนี้ (มีแล้ว = ล็อก แก้ไม่ได้)
       _count: {
         select: { invoice: true },
       },

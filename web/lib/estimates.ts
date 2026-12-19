@@ -30,6 +30,27 @@ const TAB_WHERE: Record<Tab, Prisma.price_estimateWhereInput> = {
   all: {},
 };
 
+// เงื่อนไขค้นหา (ช่องค้นหาบนแถบด้านบน ?q=) ค้นในชื่อลูกค้า ชื่อ LINE เบอร์โทร เลขที่ใบประเมิน
+//   ไม่สนตัวพิมพ์เล็ก/ใหญ่ · ไม่ได้ค้น ("") = ไม่กรอง
+//   "สมชาย" → ชื่อจริงหรือชื่อ LINE มีคำว่าสมชาย · "0812" → เบอร์มี 0812 · "31" หรือ "#31" → ใบเลขที่ 31 ด้วย
+function searchWhere(search: string): Prisma.price_estimateWhereInput {
+  if (search === "") return {};
+
+  let keyword = search;
+  if (keyword.startsWith("#")) keyword = keyword.slice(1); // "#31" → "31" (เลขที่โชว์ในตารางมี # นำหน้า)
+
+  const conditions: Prisma.price_estimateWhereInput[] = [
+    { customer: { full_name: { contains: keyword, mode: "insensitive" } } },
+    { customer: { display_name: { contains: keyword, mode: "insensitive" } } },
+    { customer: { phone: { contains: keyword } } },
+  ];
+  // พิมพ์เป็นตัวเลขล้วน = อาจเป็นเลขที่ใบประเมิน
+  const estimateId = Number(keyword);
+  if (Number.isSafeInteger(estimateId) && estimateId > 0) conditions.push({ estimate_id: estimateId });
+
+  return { OR: conditions };
+}
+
 // ขั้นตอนของใบประเมิน
 //   มีใบเสนอราคาแล้ว → "quoted" · ติดต่อแล้ว → "contacted" · ยังไม่ติดต่อ → "new"
 export function stageOf(estimate: { quotation_id: number | null; is_contacted: boolean }): Stage {
@@ -53,10 +74,10 @@ export type EstimateRow = {
   flowaccount_serial: string | null;
 };
 
-// จำนวนใบในแต่ละแท็บ เช่น { todo: 3, contacted: 1, done: 5, all: 9 }
-export async function countByTab(): Promise<Record<Tab, number>> {
+// จำนวนใบในแต่ละแท็บ เช่น { todo: 3, contacted: 1, done: 5, all: 9 } (นับเฉพาะใบที่ตรงกับคำค้น)
+export async function countByTab(search: string): Promise<Record<Tab, number>> {
   const [todo, contacted, done, all] = await Promise.all(
-    TABS.map((tab) => prisma.price_estimate.count({ where: TAB_WHERE[tab] })),
+    TABS.map((tab) => prisma.price_estimate.count({ where: { AND: [TAB_WHERE[tab], searchWhere(search)] } })),
   );
   return { todo, contacted, done, all };
 }
@@ -64,10 +85,11 @@ export async function countByTab(): Promise<Record<Tab, number>> {
 // รายการใบประเมินของแท็บนั้น ทีละหน้า (skip = ข้ามกี่แถว, take = เอากี่แถว จาก lib/pagination.ts)
 //   แท็บ "ยังไม่ได้ติดต่อ" เรียงเก่าสุดก่อน (ใครรอนานสุดต้องติดต่อก่อน) · แท็บอื่นเรียงใหม่สุดก่อน
 //   เรียงตาม estimate_id ซ้ำอีกชั้น กันใบที่ส่งมาเวลาเดียวกันสลับที่ระหว่างหน้า (โผล่ซ้ำ/หายตอนเปลี่ยนหน้า)
-export async function listEstimates(tab: Tab, skip: number, take: number): Promise<EstimateRow[]> {
+//   search = คำค้น ("" = ไม่กรอง)
+export async function listEstimates(tab: Tab, search: string, skip: number, take: number): Promise<EstimateRow[]> {
   const direction = tab === "todo" ? "asc" : "desc";
   const rows = await prisma.price_estimate.findMany({
-    where: TAB_WHERE[tab],
+    where: { AND: [TAB_WHERE[tab], searchWhere(search)] },
     orderBy: [{ created_at: direction }, { estimate_id: direction }],
     skip,
     take,

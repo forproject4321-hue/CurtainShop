@@ -11,6 +11,7 @@ import { NotificationBell } from "./NotificationBell";
 //   เพิ่มหน้าใหม่: ใส่ path ที่นี่ + ให้หน้านั้นอ่าน searchParams.q
 const SEARCH_PLACEHOLDER: Record<string, string> = {
   "/admin/quotations": "ค้นหาเลขที่ ลูกค้า โครงการ",
+  "/admin/estimates": "ค้นหาชื่อลูกค้า ชื่อ LINE เบอร์โทร เลขที่",
 };
 
 export function TopBar({ avatar }: { avatar: React.ReactNode }) {

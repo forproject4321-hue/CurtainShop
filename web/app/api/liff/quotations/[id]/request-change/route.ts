@@ -34,7 +34,7 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   try {
-    // บล็อก 3: หาใบของลูกค้าคนนี้ → 404 / ยืนยันแล้วหรือออกใบวางบิลแล้ว = แจ้งแก้ไม่ได้ → 409
+    // บล็อก 3: หาใบของลูกค้าคนนี้ → 404 / ยืนยันแล้วหรือออกใบแจ้งหนี้แล้ว = แจ้งแก้ไม่ได้ → 409
     const quotation = await customerQuotation(c.customer_id, quotationId);
     if (!quotation) {
       return NextResponse.json({ error: "ไม่พบใบเสนอราคา" }, { status: 404 });
@@ -43,7 +43,7 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json({ error: "ยืนยันใบเสนอราคานี้แล้ว" }, { status: 409 });
     }
     if (quotation.has_invoice) {
-      return NextResponse.json({ error: "ร้านออกใบวางบิลแล้ว กรุณาติดต่อร้านทางแชท" }, { status: 409 });
+      return NextResponse.json({ error: "ร้านออกใบแจ้งหนี้แล้ว กรุณาติดต่อร้านทางแชท" }, { status: 409 });
     }
 
     // บล็อก 4: เติม change_request ลง details → 200

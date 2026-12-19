@@ -151,6 +151,7 @@ const PILL_COLORS = {
   emerald: "bg-emerald-50 text-emerald-700",
   red: "bg-red-50 text-red-700",
   gray: "bg-muted text-muted-foreground",
+  purple: "bg-purple-50 text-purple-700", // สีครบเท่า BADGE_COLORS ใน ui.tsx → ใช้สีจาก JOB_STATUS กับ Pill ได้เลย
 };
 
 export function Pill({ color, children }: { color: keyof typeof PILL_COLORS; children: React.ReactNode }) {

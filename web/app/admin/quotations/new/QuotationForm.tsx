@@ -103,7 +103,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
   // สีขอบการ์ด: กรอกผิด = แดง / ปกติ = เทา
   function cardBorder(item: Item, sizeError: boolean): string {
     if (sizeError || badQty(item)) return "border-red-300";
-    return "border-border";
+    return "border-soft-line";
   }
 
   // จำนวนชุด: เลขเต็ม 1–MAX_ROOMS (server ตรวจซ้ำใน lib/quotation-rules.ts)
@@ -212,7 +212,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
     });
   }
 
-  const input = "w-full h-12 border-2 border-border rounded-xl px-3 text-lg font-mono bg-white focus:outline-none focus:border-primary";
+  const input = "w-full h-12 border border-border rounded-xl px-3 text-lg tabular-nums bg-white transition focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/10";
   const error = "!border-red-500 bg-red-50";
 
   return (
@@ -251,7 +251,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                   <MapPin size={16} />{it.room_name ?? "ไม่ระบุห้อง"}
                 </p>
               )}
-              <div className={`rounded-xl border-2 p-3 sm:p-4 ${cardBorder(it, sizeError)}`}>
+              <div className={`rounded-2xl border p-3 sm:p-5 ${cardBorder(it, sizeError)}`}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
                   <div>
                     <p className="text-lg font-semibold">
@@ -265,12 +265,12 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <button type="button" disabled={saving}
-                      className="flex items-center gap-1.5 border border-border text-foreground py-2 px-4 rounded-xl font-semibold cursor-pointer transition-colors hover:bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="flex items-center gap-1.5 border border-soft-line bg-card text-foreground py-2 px-4 rounded-xl font-semibold cursor-pointer transition-colors hover:border-primary hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={() => setPickingIndex(idx)}><ArrowRightLeft size={16} />เปลี่ยนสินค้า</button>
                     {/* เหลือการ์ดเดียว = ลบไม่ได้ (ใบเสนอราคาต้องมีอย่างน้อย 1 รายการ) */}
                     <button type="button" disabled={saving || items.length === 1}
                       title={items.length === 1 ? "ต้องมีอย่างน้อย 1 รายการ" : undefined}
-                      className="flex items-center gap-1.5 border border-red-200 text-red-600 py-2 px-4 rounded-xl font-semibold cursor-pointer transition-colors hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="flex items-center gap-1.5 border border-red-100 bg-card text-red-600 py-2 px-4 rounded-xl font-semibold cursor-pointer transition-colors hover:bg-red-50 disabled:opacity-50 disabled:cursor-not-allowed"
                       onClick={() => setDeletingIndex(idx)}><Trash2 size={16} />ลบ</button>
                   </div>
                 </div>
@@ -333,11 +333,11 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
                 </div>
 
                 {/* บรรทัดราคา: วิธีคิดเป็นประโยค + ราคารวมของรายการ */}
-                <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 bg-muted/50 rounded-lg px-3 py-2 sm:px-4 sm:py-3">
+                <div className="mt-4 flex flex-wrap items-baseline justify-between gap-2 bg-admin-background rounded-xl px-3 py-2 sm:px-4 sm:py-3">
                   <p className="text-base text-muted-foreground">
                     {priceSentence(it)}
                   </p>
-                  <p className="text-xl font-bold font-mono">{baht(lineTotal(it, it.price_unit))}</p>
+                  <p className="text-xl font-bold tabular-nums">{baht(lineTotal(it, it.price_unit))}</p>
                 </div>
                 {sizeError && <p className="text-base text-red-600 mt-2">กรุณากรอกกว้างและสูงให้ครบ</p>}
                 {badQty(it) && <p className="text-base text-red-600 mt-2">จำนวนต้องเป็นเลขเต็มตั้งแต่ 1 ขึ้นไป</p>}
@@ -348,7 +348,7 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
           {/* ปุ่มเพิ่มสินค้า: กรอบเส้นประใต้การ์ดสุดท้าย (design-mockups/quotation-new-v2 ข้อ 6)
                 TODO: ยังไม่สวย ปรับตอนทำ redesign หน้าแอดมิน */}
           <button type="button" disabled={saving}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border text-lg font-semibold text-primary cursor-pointer transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary/25 text-lg font-semibold text-primary cursor-pointer transition-colors hover:border-primary hover:bg-primary/5 disabled:opacity-50 disabled:cursor-not-allowed"
             onClick={() => setAdding(true)}>
             <Plus size={20} />เพิ่มสินค้า
           </button>
@@ -400,15 +400,15 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
             <label className="flex items-center justify-between gap-3">
               <span>ส่วนลด (บาท)</span>
               <input type="number" inputMode="decimal" min="0" step="0.01" placeholder="0.00"
-                className={`h-10 w-40 border-2 border-border rounded-lg px-3 text-right font-mono bg-white focus:outline-none focus:border-primary ${badDiscount ? error : ""}`}
+                className={`h-10 w-40 border border-border rounded-lg px-3 text-right tabular-nums bg-white transition focus:outline-none focus:border-primary focus:ring-4 focus:ring-primary/10 ${badDiscount ? error : ""}`}
                 value={discount} onChange={(e) => setDiscount(e.target.value === "" ? 0 : Number(e.target.value))} />
             </label>
             {badDiscount && <p className="text-base text-red-600">ส่วนลดต้องตั้งแต่ 0 และน้อยกว่าราคาเต็ม {baht(fullTotal)}</p>}
             <Row label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
             <Row label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
-            <div className="flex flex-wrap justify-between items-baseline gap-x-3 border-t-2 border-border pt-3 mt-1">
+            <div className="flex flex-wrap justify-between items-baseline gap-x-3 border-t border-soft-line pt-3 mt-1">
               <span className="text-lg font-semibold">รวมทั้งสิ้น (รวม VAT)</span>
-              <span className="text-3xl font-bold font-mono text-primary">{baht(total)}</span>
+              <span className="text-3xl font-bold tabular-nums text-primary">{baht(total)}</span>
             </div>
             <Row label="มัดจำ 50% (ชำระก่อน)" value={baht(depositAmount)} />
             <Row label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - depositAmount)} />
@@ -438,8 +438,8 @@ export function QuotationForm({ mode, initialItems, setCount: initialSetCount, a
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between gap-3">
-      <span>{label}</span>
-      <span className="font-mono">{value}</span>
+      <span className="text-muted-foreground">{label}</span>
+      <span className="tabular-nums">{value}</span>
     </div>
   );
 }

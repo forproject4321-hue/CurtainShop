@@ -119,7 +119,7 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                                 <p className="text-sm text-muted-foreground">{product.catalog_name}</p>
                             </div>
                             <div className="ml-auto text-right sm:ml-0">
-                                <p className="font-mono font-semibold">{baht(product.unit_price)}</p>
+                                <p className="tabular-nums font-semibold">{baht(product.unit_price)}</p>
                                 <p className="text-sm text-muted-foreground">/ {product.price_unit}</p>
                             </div>
                             
@@ -138,7 +138,7 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                     {/* "แสดง 31–60 จาก 100 รายการ" · ไม่เจอเลย → "ไม่พบสินค้า" */}
                     <p className="text-sm text-muted-foreground">
                         {matched.length === 0 ? "ไม่พบสินค้า" : (
-                            <>แสดง <span className="font-mono">{range.from}–{range.to}</span> จาก <span className="font-mono">{matched.length}</span> รายการ</>
+                            <>แสดง <span className="tabular-nums">{range.from}–{range.to}</span> จาก <span className="tabular-nums">{matched.length}</span> รายการ</>
                         )}
                     </p>
 
@@ -152,8 +152,8 @@ export function ProductPicker({ products, rowNumber, currentName, onPick, onClos
                                 <ChevronLeft size={18} />
                             </button>
                             <span className="min-w-20 text-center text-sm">
-                                หน้า <span className="font-mono font-semibold">{range.page}</span>
-                                <span className="text-muted-foreground"> / <span className="font-mono">{range.totalPages}</span></span>
+                                หน้า <span className="tabular-nums font-semibold">{range.page}</span>
+                                <span className="text-muted-foreground"> / <span className="tabular-nums">{range.totalPages}</span></span>
                             </span>
                             {/* หน้าสุดท้าย = ไม่มีหน้าถัดไป กดไม่ได้ */}
                             <button type="button" aria-label="หน้าถัดไป" className={PAGE_BUTTON}

@@ -16,9 +16,10 @@ export const thDate = (d: string | Date | null | undefined, withTime = false) =>
       })
     : "-";
 
+// มือถือจอแคบ: ปุ่ม/ป้ายด้านขวา (children) ตัดลงบรรทัดใหม่ใต้ชื่อหน้า ไม่บีบชื่อ
 export function PageHeader({ title, sub, children }: { title: string; sub?: string; children?: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 className="text-xl font-bold font-serif">{title}</h2>
         {sub && <p className="text-sm text-muted-foreground">{sub}</p>}
@@ -32,7 +33,7 @@ export function Card({ title, children, className = "", size = "sm" }: {
   title?: string; children: React.ReactNode; className?: string; size?: "sm" | "lg";
 }) {
   return (
-    <div className={`bg-card rounded-xl shadow-card overflow-hidden ${className}`}>
+    <div className={`bg-card rounded-2xl shadow-card overflow-hidden ${className}`}>
       {title && <p className={`${size === "lg" ? "text-lg px-5 pt-5 pb-3" : "text-sm px-4 pt-4 pb-2"} font-semibold`}>{title}</p>}
       {children}
     </div>
@@ -87,13 +88,6 @@ export const PAYMENT_STATUS: Record<string, [string, keyof typeof BADGE_COLORS]>
   cancelled: ["ยกเลิก", "gray"],
 };
 
-export function StatusBadge({ map, status, size }: {
-  map: Record<string, [string, keyof typeof BADGE_COLORS]>; status: string; size?: "sm" | "lg";
-}) {
-  const [label, color] = map[status] ?? [status, "gray"];
-  return <Badge color={color} size={size}>{label}</Badge>;
-}
-
 // ปุ่มลิงก์ขนาดใหญ่ สำหรับคำสั่งหลักของแต่ละรายการ
 export function ButtonLink({ href, children, variant = "primary", size = "md" }: {
   href: string;
@@ -117,32 +111,4 @@ export function ButtonLink({ href, children, variant = "primary", size = "md" }:
 // ข้อความว่างพร้อมคำแนะนำ
 export function EmptyState({ children }: { children: React.ReactNode }) {
   return <div className="bg-card border border-dashed border-soft-line rounded-xl py-12 text-center text-base text-muted-foreground">{children}</div>;
-}
-
-// ตารางแบบง่าย: headers + rows
-// scrollHeight = ความสูงสูงสุดของตาราง (คลาส Tailwind เช่น "max-h-72") เกินแล้วเลื่อนในกล่อง หัวตารางค้างอยู่ด้านบน
-//   ไม่ส่ง = ตารางยาวตามจำนวนแถว (แบบเดิม)
-export function Table({ headers, children, empty, size = "sm", scrollHeight }: {
-  headers: string[]; children: React.ReactNode; empty?: boolean; size?: "sm" | "lg"; scrollHeight?: string;
-}) {
-  const lg = size === "lg";
-  // เลื่อนในกล่อง: หัวตารางต้องเป็นสีทึบ ไม่งั้นแถวที่เลื่อนผ่านจะซ้อนทับให้เห็น
-  const headerRowClass = scrollHeight ? "sticky top-0 z-10 bg-muted" : "bg-muted/50";
-  return (
-    <div className={scrollHeight ? `overflow-auto ${scrollHeight}` : "overflow-x-auto"}>
-      <table className={`w-full ${lg ? "text-base" : "text-sm"}`}>
-        <thead>
-          <tr className={`${headerRowClass} border-b border-soft-line ${lg ? "text-sm" : "text-xs"} text-muted-foreground text-left`}>
-            {headers.map((h) => (
-              <th key={h} className={`px-4 ${lg ? "py-3" : "py-2.5"} font-semibold whitespace-nowrap`}>{h}</th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className={`[&>tr]:border-b [&>tr]:border-soft-line [&>tr:last-child]:border-0 [&_td]:px-4 ${lg ? "[&_td]:py-4" : "[&_td]:py-3"}`}>
-          {children}
-        </tbody>
-      </table>
-      {empty && <p className={`text-center ${lg ? "text-base" : "text-sm"} text-muted-foreground py-8`}>ยังไม่มีข้อมูล</p>}
-    </div>
-  );
 }

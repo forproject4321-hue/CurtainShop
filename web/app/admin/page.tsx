@@ -6,7 +6,9 @@ import { Banknote, Calculator, ClipboardCheck, Receipt, ShoppingBag, Timer } fro
 import { currentAdmin } from "@/lib/admin-auth";
 import { getDashboardData, RANGES, type Range } from "@/lib/dashboard";
 import { BarChart } from "@/components/admin/BarChart";
-import { Badge, baht, Card, JOB_STATUS, PageHeader, StatusBadge, Table, thDate } from "@/components/admin/ui";
+import { ClickableRow } from "@/components/admin/ClickableRow";
+import { Pill } from "@/components/admin/list-ui";
+import { baht, JOB_STATUS, thDate } from "@/components/admin/ui";
 
 // ============================================================
 // บล็อก 1: ตัวช่วยแสดงผล
@@ -34,47 +36,89 @@ function duration(hours: number | null) {
   return `${(hours / 24).toFixed(1)} วัน`;
 }
 
-// เปลี่ยนแปลงจากช่วงก่อนหน้า มีลูกศร + ข้อความ (ไม่ใช้สีอย่างเดียว คนตาบอดสีก็อ่านได้)
-//   (1200, 1000) → "▲ 20% จากเดือนก่อน"
-function Growth({ current, previous, label }: { current: number; previous: number; label: string }) {
-  if (previous === 0) {
-    return <span className="text-muted-foreground">{current > 0 ? `ไม่มีข้อมูล${label}ให้เทียบ` : "-"}</span>;
-  }
+// เปลี่ยนแปลงจากช่วงก่อนหน้า มีลูกศร + ตัวเลข (ไม่ใช้สีอย่างเดียว คนตาบอดสีก็อ่านได้)
+//   (1200, 1000) → "▲ 20%" · (800, 1000) → "▼ 20%" · (500, 0) → "-" (ช่วงก่อนไม่มีข้อมูลให้เทียบ)
+//   onDark = อยู่บนการ์ดสีเข้ม ต้องใช้เขียว/แดงสว่างขึ้น ไม่งั้นมองไม่เห็น
+function Growth({ current, previous, onDark = false }: { current: number; previous: number; onDark?: boolean }) {
+  if (previous === 0) return <span>-</span>;
   const percent = ((current - previous) / previous) * 100;
   const up = percent >= 0;
+  let color = up ? "text-emerald-700" : "text-red-700";
+  if (onDark) color = up ? "text-emerald-300" : "text-red-300";
   return (
-    <span className={up ? "text-emerald-700" : "text-red-700"}>
-      {up ? "▲" : "▼"} {Math.abs(percent).toFixed(0)}% จาก{label}
+    <span className={`font-semibold ${color}`}>
+      {up ? "▲" : "▼"} {Math.abs(percent).toFixed(0)}%
     </span>
   );
 }
 
-function Kpi({ icon: Icon, label, value, sub }: {
+// การ์ดตัวเลขสรุป: ชื่อ + ไอคอน · ตัวเลขใหญ่ · บรรทัดล่างเทียบช่วงก่อน (ซ้าย) กับ % (ขวา)
+//   highlight = การ์ดสีเข้มใบเดียว (รายได้) ให้ตาไปที่ตัวเลขสำคัญที่สุดก่อน
+function Kpi({ icon: Icon, label, value, footLeft, footRight, highlight = false }: {
   icon: React.ElementType;
   label: string;
   value: string;
-  sub: React.ReactNode;
+  footLeft: React.ReactNode;  // เช่น "เดือนก่อน ฿156,100.00"
+  footRight?: React.ReactNode; // เช่น <Growth /> ▲ 18%
+  highlight?: boolean;
 }) {
+  let card = "bg-card";
+  let muted = "text-muted-foreground";
+  let iconTile = "bg-primary/10 text-primary";
+  let line = "border-soft-line";
+  if (highlight) {
+    card = "bg-foreground text-background";
+    muted = "text-background/70";
+    iconTile = "bg-background/10 text-amber-300";
+    line = "border-background/15";
+  }
   return (
-    <div className="bg-card rounded-xl shadow-card p-4 h-full">
-      <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Icon size={16} /> {label}</p>
-      <p className="text-2xl font-bold font-mono mt-1">{value}</p>
-      <p className="text-xs mt-1">{sub}</p>
+    <div className={`${card} rounded-2xl shadow-card p-5 h-full flex flex-col`}>
+      <div className="flex items-center justify-between gap-2">
+        <p className={`text-base ${muted}`}>{label}</p>
+        <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${iconTile}`}><Icon size={20} /></span>
+      </div>
+      <p className="mt-2 mb-4 text-2xl 2xl:text-3xl font-bold tabular-nums">{value}</p>
+      <div className={`mt-auto flex items-center justify-between gap-2 border-t ${line} pt-3 text-sm`}>
+        <span className={`${muted} tabular-nums`}>{footLeft}</span>
+        {footRight}
+      </div>
     </div>
   );
 }
 
-// ตารางช่าง: เกินกี่คนถึงให้เลื่อนในกล่อง (ช่างร้านผ้าม่านมีไม่กี่คน ไม่ต้องแบ่งหน้า)
-//   max-h-72 สูงพอดีหัวตาราง + 5 แถว
-const TECHNICIAN_VISIBLE_ROWS = 5;
-const TECHNICIAN_SCROLL_HEIGHT = "max-h-72";
+// กล่องหัวข้อ: ชื่อกล่อง (ซ้าย) + ลิงก์/คำอธิบายเล็ก (ขวา) + เนื้อหา
+function Panel({ title, aside, children, className = "" }: {
+  title: string;
+  aside?: React.ReactNode;    // เช่น ลิงก์ "ดูทั้งหมด ›" · ไม่มีก็ได้
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={`bg-card rounded-2xl shadow-card p-5 ${className}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-lg font-semibold">{title}</h3>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
 
-// สีตามหมวดหมู่ (ลำดับ category_id คงที่): ทอง / น้ำเงิน · หมวดที่เกินมา = เทา
-const SERIES_COLORS = ["#b5831f", "#2a78d6"];
-const OTHER_COLOR = "#a1a1aa";
+// ตัวอักษรแรกของชื่อ ใส่ในวงกลมหน้าชื่อช่าง: "สมชาย" → "ส"
+function initial(name: string) {
+  return name.trim().charAt(0);
+}
+
+// แดชบอร์ดโชว์ช่างแค่ 5 คนแรก ที่เหลือกด "ดูทั้งหมด" ไปหน้าช่าง
+//   ไม่ทำกล่องเลื่อนในหน้า เพราะบนมือถือกล่องเลื่อนซ้อนในหน้าที่เลื่อนได้ ปัดแล้วงงว่าเลื่อนอะไร
+//   ช่าง 10 คน → เห็น 5 คน + ปุ่ม "ดูช่างทั้งหมด 10 คน ›" · ช่าง 3 คน → เห็นครบ ไม่มีปุ่ม
+const TECHNICIAN_VISIBLE_ROWS = 5;
 
 // ============================================================
 // บล็อก 2: หน้าแดชบอร์ด
+//   โครงหน้า (คอม): การ์ดตัวเลข 4 ใบเต็มแถว → ซ้าย = กราฟรายได้ + ใบเสนอราคาล่าสุด · ขวา = รอจัดการ, แยกประเภท, ช่าง, สถานะงาน
+//   iPad: กล่องขวาลงไปอยู่ล่าง วาง 2 คอลัมน์ · มือถือ: เรียงลงทีละกล่อง
 // ============================================================
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
   const admin = await currentAdmin(); // ยังไม่ login → ไปหน้า login
@@ -94,24 +138,30 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   const salesByCategory = money?.salesByCategory ?? [];
   const salesCurrent = salesByCategory.reduce((sum, category) => sum + category.current, 0);
   const salesPrevious = salesByCategory.reduce((sum, category) => sum + category.previous, 0);
-  const salesWithAmount = salesByCategory.filter((category) => category.current > 0);
   const revenueCurrent = money?.revenueCurrent ?? 0;
   const noData = revenueCurrent === 0 && salesCurrent === 0 && data.jobs.created === 0 && data.jobs.done === 0;
   const technicianOverflow = data.technicians.length > TECHNICIAN_VISIBLE_ROWS;
+  // ช่างที่โชว์บนแดชบอร์ด (เรียงตามชื่อจาก lib/dashboard.ts) เช่น 10 คน → 5 คนแรก
+  const visibleTechnicians = data.technicians.slice(0, TECHNICIAN_VISIBLE_ROWS);
 
   return (
     <>
-      <PageHeader title="ภาพรวมธุรกิจ"
-        sub={`ข้อมูล ณ ${thDate(new Date(), true)} · เข้าสู่ระบบเป็น${isOwner ? "เจ้าของร้าน" : "พนักงาน"}`}>
-        <nav className="flex gap-1 bg-muted rounded-xl p-1" aria-label="ช่วงเวลา">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-2xl font-bold font-serif">ภาพรวมธุรกิจ</h2>
+          <p className="text-sm text-muted-foreground">
+            ข้อมูล ณ {thDate(new Date(), true)} · เข้าสู่ระบบเป็น{isOwner ? "เจ้าของร้าน" : "พนักงาน"}
+          </p>
+        </div>
+        <nav className="flex gap-1.5" aria-label="ช่วงเวลา">
           {(Object.keys(RANGES) as Range[]).map((key) => (
             <Link key={key} href={`/admin?range=${key}`} aria-current={key === range ? "page" : undefined}
-              className={`px-4 py-2 rounded-lg text-base font-medium ${key === range ? "bg-card shadow-sm text-foreground" : "text-muted-foreground hover:text-foreground"}`}>
+              className={`rounded-xl border px-4 py-2 text-base font-medium transition-colors ${key === range ? "border-primary bg-primary text-primary-foreground" : "border-soft-line bg-card text-muted-foreground hover:text-foreground"}`}>
               {RANGES[key].label}
             </Link>
           ))}
         </nav>
-      </PageHeader>
+      </div>
 
       {/* UC 14 Alternate Flow */}
       {/*   พนักงาน: ไม่ได้ดึงเงิน (รายได้/ยอดขาย = 0) → noData ขึ้นกับงานอย่างเดียว = ช่วงนี้ไม่มีงานใหม่และงานเสร็จ */}
@@ -122,142 +172,221 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </p>
       )}
 
-      <div className={`grid grid-cols-2 gap-3 ${money ? "lg:grid-cols-4" : "lg:grid-cols-2"}`}>
+      {/* การ์ดตัวเลข: มือถือ 1 คอลัมน์ · iPad 2 · คอม 4 (พนักงานเห็นแค่ 2 ใบเรื่องงาน) */}
+      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${money ? "xl:grid-cols-4" : ""}`}>
         {money && (
           <>
-            <Kpi icon={Banknote} label={`รายได้${R.current}`} value={baht(money.revenueCurrent)}
-              sub={<Growth current={money.revenueCurrent} previous={money.revenuePrevious} label={R.prev} />} />
+            <Kpi highlight icon={Banknote} label={`รายได้${R.current}`} value={baht(money.revenueCurrent)}
+              footLeft={`${R.prev} ${baht(money.revenuePrevious)}`}
+              footRight={<Growth onDark current={money.revenueCurrent} previous={money.revenuePrevious} />} />
             <Kpi icon={ShoppingBag} label={`ยอดขาย${R.current} (ก่อน VAT)`} value={baht(salesCurrent)}
-              sub={<Growth current={salesCurrent} previous={salesPrevious} label={R.prev} />} />
+              footLeft={`${R.prev} ${baht(salesPrevious)}`}
+              footRight={<Growth current={salesCurrent} previous={salesPrevious} />} />
           </>
         )}
         <Kpi icon={ClipboardCheck} label={`งานที่เสร็จ${R.current}`} value={`${data.jobs.done} งาน`}
-          sub={<span className="text-muted-foreground">งานใหม่ {data.jobs.created} งาน · {R.prev} เสร็จ {data.jobs.donePrevious}</span>} />
+          footLeft={`งานใหม่ ${data.jobs.created} งาน`}
+          footRight={<span className="text-muted-foreground">{R.prev} เสร็จ {data.jobs.donePrevious}</span>} />
         <Kpi icon={Timer} label="ระยะเวลาติดตั้งเฉลี่ย" value={duration(data.jobs.avgHours)}
-          sub={<span className="text-muted-foreground">จากเริ่มงานถึงเสร็จ ({R.current})</span>} />
+          footLeft={`จากเริ่มงานถึงเสร็จ (${R.current})`} />
       </div>
 
-      {money && (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title={`รายได้ ${money.trendLabel}`} className="lg:col-span-2">
-          <p className="px-4 -mt-1 pb-3 text-xs text-muted-foreground">
-            เงินที่ได้รับแล้วทั้งเงินสดและ QR ตามวันที่ชำระ
-            {/* บอกว่าก่อนหน้านี้ไม่มีข้อมูลในระบบ กันเข้าใจผิดว่าร้านไม่มีรายได้ */}
-            {range === "year" && money.dataSinceYear !== null && ` · ระบบเริ่มเก็บข้อมูลปี ${money.dataSinceYear + BUDDHIST_YEAR_OFFSET}`}
-          </p>
-          <BarChart data={points} unitLabel="รายได้" />
-        </Card>
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_22rem] gap-4 items-start">
+        {/* ---------- ซ้าย: กราฟ + ใบเสนอราคาล่าสุด ---------- */}
+        <div className="space-y-4 min-w-0">
+          {money && (
+            <Panel title={`รายได้ ${money.trendLabel}`}>
+              <p className="mt-1 mb-4 text-sm text-muted-foreground">
+                เงินที่ได้รับแล้วทั้งเงินสดและ QR ตามวันที่ชำระ
+                {/* บอกว่าก่อนหน้านี้ไม่มีข้อมูลในระบบ กันเข้าใจผิดว่าร้านไม่มีรายได้ */}
+                {range === "year" && money.dataSinceYear !== null && ` · ระบบเริ่มเก็บข้อมูลปี ${money.dataSinceYear + BUDDHIST_YEAR_OFFSET}`}
+              </p>
+              <BarChart data={points} unitLabel="รายได้" />
+            </Panel>
+          )}
 
-        <Card title={`ยอดขายแยกประเภท (${R.current})`}>
-          <div className="px-4 pb-4 space-y-4">
-            {salesCurrent === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">ไม่พบข้อมูลในช่วงเวลานี้</p>
-            ) : (
+          {/* แดชบอร์ดแสดงแค่ 5 ใบล่าสุด รายการทั้งหมด (แบ่งหน้า + ค้นหา) อยู่ในหน้าใบเสนอราคา */}
+          <Panel title="ใบเสนอราคาล่าสุด"
+            aside={<Link href="/admin/quotations" className="text-sm font-semibold text-primary hover:underline">ดูทั้งหมด ›</Link>}>
+            {data.recentQuotations.length === 0 && (
+              <p className="py-8 text-center text-base text-muted-foreground">ยังไม่มีข้อมูล</p>
+            )}
+            {data.recentQuotations.length > 0 && (
               <>
-                {/* แถบสัดส่วน มีช่องว่าง 2px ระหว่างส่วน */}
-                <div className="flex gap-[2px] h-4" role="img"
-                  aria-label={salesByCategory.map((category) => `${category.name} ${baht(category.current)}`).join(", ")}>
-                  {salesWithAmount.map((category) => (
-                    <div key={category.category_id} className="h-full first:rounded-l-[4px] last:rounded-r-[4px]"
-                      style={{
-                        width: `${(category.current / salesCurrent) * 100}%`,
-                        background: SERIES_COLORS[salesByCategory.indexOf(category)] ?? OTHER_COLOR,
-                      }} />
+                {/* iPad + คอม: ตาราง กดทั้งแถวได้ */}
+                <div className="hidden md:block overflow-x-auto mt-2">
+                  <table className="w-full text-base">
+                    <thead>
+                      <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
+                        <th className="py-3 pr-4 font-medium">เลขที่</th>
+                        <th className="py-3 pr-4 font-medium">ลูกค้า</th>
+                        <th className="py-3 pr-4 font-medium text-right">ยอดรวม</th>
+                        <th className="py-3 pr-4 font-medium">วันที่</th>
+                        <th className="py-3 font-medium">สถานะ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.recentQuotations.map((quotation) => (
+                        <ClickableRow key={quotation.quotation_id} href={`/admin/quotations/${quotation.quotation_id}`}>
+                          <td className="py-4 pr-4 whitespace-nowrap tabular-nums">
+                            <Link href={`/admin/quotations/${quotation.quotation_id}`} className="font-medium group-hover:text-primary group-hover:underline">
+                              {quotation.serial ?? `#${quotation.quotation_id}`}
+                            </Link>
+                          </td>
+                          <td className="py-4 pr-4">{quotation.customer}</td>
+                          <td className="py-4 pr-4 text-right tabular-nums whitespace-nowrap">{baht(quotation.total)}</td>
+                          <td className="py-4 pr-4 text-muted-foreground whitespace-nowrap">{thDate(quotation.created_at)}</td>
+                          <td className="py-4"><QuotationStatus confirmed={quotation.confirmed} /></td>
+                        </ClickableRow>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                {/* มือถือ: การ์ดทีละใบ กดได้ทั้งใบ */}
+                <div className="md:hidden mt-2">
+                  {data.recentQuotations.map((quotation) => (
+                    <Link key={quotation.quotation_id} href={`/admin/quotations/${quotation.quotation_id}`}
+                      className="block border-b border-soft-line py-4 last:border-0 active:bg-row-hover">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-medium tabular-nums">{quotation.serial ?? `#${quotation.quotation_id}`}</span>
+                        <QuotationStatus confirmed={quotation.confirmed} />
+                      </div>
+                      <p className="mt-1">{quotation.customer}</p>
+                      <div className="mt-1 flex justify-between text-sm text-muted-foreground">
+                        <span>{thDate(quotation.created_at)}</span>
+                        <span className="font-semibold text-foreground tabular-nums">{baht(quotation.total)}</span>
+                      </div>
+                    </Link>
                   ))}
                 </div>
-                <ul className="space-y-2.5">
-                  {salesByCategory.map((category, index) => (
-                    <li key={category.category_id} className="flex items-center gap-2 text-sm">
-                      <span className="w-3 h-3 rounded-sm shrink-0" style={{ background: SERIES_COLORS[index] ?? OTHER_COLOR }} />
-                      <span className="flex-1">{category.name}</span>
-                      <span className="font-mono font-semibold">{baht(category.current)}</span>
-                      <span className="w-12 text-right text-muted-foreground">{((category.current / salesCurrent) * 100).toFixed(0)}%</span>
-                    </li>
-                  ))}
-                </ul>
               </>
             )}
-            <p className="text-xs text-muted-foreground border-t border-soft-line pt-3">
-              จากใบเสนอราคาที่ลูกค้ายืนยัน{R.current} · {R.prev} {baht(salesPrevious)}
-            </p>
-          </div>
-        </Card>
-      </div>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <Card title={`ผลการทำงานของช่าง (${R.current})`} className="lg:col-span-2">
-          {technicianOverflow && (
-            <p className="px-4 -mt-1 pb-2 text-xs text-muted-foreground">
-              ช่างทั้งหมด {data.technicians.length} คน · เลื่อนในตารางเพื่อดูเพิ่ม
-            </p>
-          )}
-          <Table headers={["ช่าง", `งานเสร็จ${R.current}`, "เวลาติดตั้งเฉลี่ย", "งานเสร็จทั้งหมด", "นัดที่จะถึง"]} empty={!data.technicians.length}
-            scrollHeight={technicianOverflow ? TECHNICIAN_SCROLL_HEIGHT : undefined}>
-            {data.technicians.map((technician) => (
-              <tr key={technician.technician_id}>
-                <td>{technician.name}</td>
-                <td className="font-mono">{technician.done}</td>
-                <td>{duration(technician.avgHours)}</td>
-                <td className="font-mono">{technician.doneAll}</td>
-                <td className="font-mono">{technician.upcoming}</td>
-              </tr>
-            ))}
-          </Table>
-        </Card>
-
-        <Card title="สถานะงานทั้งหมดตอนนี้">
-          <div className="px-4 pb-4 space-y-2">
-            {Object.keys(JOB_STATUS).map((status) => (
-              <div key={status} className="flex items-center justify-between text-sm">
-                <StatusBadge map={JOB_STATUS} status={status} />
-                <span className="font-mono font-bold">{data.statusCount[status] ?? 0}</span>
-              </div>
-            ))}
-          </div>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="grid grid-cols-2 lg:grid-cols-1 gap-3">
-          <Link href="/admin/estimates">
-            <Kpi icon={Calculator} label="ใบประเมินรอติดต่อ" value={`${data.estimatesWaiting} ใบ`}
-              sub={<span className="text-muted-foreground">ลูกค้ารอนัดดูหน้างาน</span>} />
-          </Link>
-          <Link href="/admin/invoices">
-            {/* มูลค่ารวม: เจ้าของร้านเท่านั้น · พนักงานเห็นแค่จำนวนใบ */}
-            <Kpi icon={Receipt} label="ใบวางบิลรอชำระ" value={`${data.unpaidCount} ใบ`}
-              sub={money && <span className="text-muted-foreground">มูลค่า {baht(money.unpaidTotal)}</span>} />
-          </Link>
+          </Panel>
         </div>
-        <Card title="ใบเสนอราคาล่าสุด" className="lg:col-span-2">
-          <Table headers={["เลขที่", "ลูกค้า", "ยอดรวม", "วันที่", "สถานะ"]} empty={!data.recentQuotations.length}>
-            {data.recentQuotations.map((quotation) => (
-              <tr key={quotation.quotation_id} className="hover:bg-muted/30">
-                <td className="font-mono text-xs">
-                  <Link href={`/admin/quotations/${quotation.quotation_id}`} className="text-primary hover:underline">
-                    {quotation.serial ?? `#${quotation.quotation_id}`}
-                  </Link>
-                </td>
-                <td>{quotation.customer}</td>
-                <td className="font-mono">{baht(quotation.total)}</td>
-                <td className="text-muted-foreground">{thDate(quotation.created_at)}</td>
-                <td>
-                  {quotation.confirmed
-                    ? <Badge color="emerald">ลูกค้ายืนยันแล้ว</Badge>
-                    : <Badge color="amber">รอลูกค้ายืนยัน</Badge>}
-                </td>
-              </tr>
-            ))}
-          </Table>
-          {/* แดชบอร์ดแสดงแค่ 5 ใบล่าสุด รายการทั้งหมด (แบ่งหน้า + ค้นหา) อยู่ในหน้าใบเสนอราคา */}
-          <div className="border-t border-soft-line px-4 py-2.5 text-right">
-            <Link href="/admin/quotations" className="text-sm font-medium text-primary hover:underline">
-              ดูใบเสนอราคาทั้งหมด →
-            </Link>
-          </div>
-        </Card>
+
+        {/* ---------- ขวา: รอจัดการ, แยกประเภท, ช่าง, สถานะงาน ---------- */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
+          {/* งานที่ต้องทำต่อ อยู่บนสุด · กดแต่ละแถวไปหน้ารายการนั้น */}
+          <Panel title="รอจัดการ">
+            <ul className="mt-2">
+              <li className="border-b border-soft-line">
+                <Link href="/admin/estimates" className="flex items-center gap-3 py-3 hover:bg-row-hover rounded-lg">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Calculator size={18} /></span>
+                  <span className="flex-1">
+                    ใบประเมินรอติดต่อ
+                    <span className="block text-sm text-muted-foreground">ลูกค้ารอนัดดูหน้างาน</span>
+                  </span>
+                  <WaitingCount count={data.estimatesWaiting} />
+                </Link>
+              </li>
+              <li>
+                <Link href="/admin/invoices" className="flex items-center gap-3 py-3 hover:bg-row-hover rounded-lg">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Receipt size={18} /></span>
+                  <span className="flex-1">
+                    ใบแจ้งหนี้รอชำระ
+                    {/* มูลค่ารวม: เจ้าของร้านเท่านั้น · พนักงานเห็นแค่จำนวนใบ */}
+                    {money && <span className="block text-sm text-muted-foreground tabular-nums">มูลค่า {baht(money.unpaidTotal)}</span>}
+                  </span>
+                  <WaitingCount count={data.unpaidCount} />
+                </Link>
+              </li>
+            </ul>
+          </Panel>
+
+          {money && (
+            <Panel title={`ยอดขายแยกประเภท (${R.current})`}>
+              {salesCurrent === 0 && (
+                <p className="py-6 text-center text-sm text-muted-foreground">ไม่พบข้อมูลในช่วงเวลานี้</p>
+              )}
+              {/* แถบแนวนอนประเภทละแถว: ยาว = ขายได้มาก อ่านง่ายกว่าโดนัท และเพิ่มประเภทได้โดยไม่รก */}
+              {salesCurrent > 0 && (
+                <ul className="mt-3 space-y-4">
+                  {salesByCategory.map((category) => {
+                    const percent = (category.current / salesCurrent) * 100;
+                    return (
+                      <li key={category.category_id}>
+                        <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                          <span>{category.name}</span>
+                          <span className="tabular-nums">
+                            <b>{baht(category.current)}</b> <span className="text-sm text-muted-foreground">{percent.toFixed(0)}%</span>
+                          </span>
+                        </div>
+                        <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                          <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="mt-4 border-t border-soft-line pt-3 text-sm text-muted-foreground">
+                จากใบเสนอราคาที่ลูกค้ายืนยัน{R.current} · {R.prev} {baht(salesPrevious)}
+              </p>
+            </Panel>
+          )}
+
+          <Panel title={`ผลการทำงานของช่าง (${R.current})`}
+            aside={<span className="text-sm text-muted-foreground">งานเสร็จ</span>}>
+            {data.technicians.length === 0 && (
+              <p className="py-6 text-center text-sm text-muted-foreground">ยังไม่มีข้อมูล</p>
+            )}
+            <ul className="mt-2">
+              {visibleTechnicians.map((technician) => (
+                <li key={technician.technician_id} className="flex items-center gap-3 border-b border-soft-line py-3 last:border-0">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 font-semibold text-primary">
+                    {initial(technician.name)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    {technician.name}
+                    <span className="block text-sm text-muted-foreground">
+                      เฉลี่ย {duration(technician.avgHours)} · นัดที่จะถึง {technician.upcoming} · เสร็จทั้งหมด {technician.doneAll}
+                    </span>
+                  </span>
+                  <Pill color={technician.done > 0 ? "emerald" : "gray"}>{technician.done} งาน</Pill>
+                </li>
+              ))}
+            </ul>
+            {/* TODO: หน้า /admin/technicians ยังไม่ได้ทำ (เมนู "ช่างและตารางงาน" ใน Sidebar ชี้ไปที่เดียวกัน) */}
+            {technicianOverflow && (
+              <Link href="/admin/technicians"
+                className="mt-2 block border-t border-soft-line pt-3 text-center text-base font-semibold text-primary hover:underline">
+                ดูช่างทั้งหมด {data.technicians.length} คน ›
+              </Link>
+            )}
+          </Panel>
+
+          <Panel title="สถานะงานทั้งหมดตอนนี้">
+            <ul className="mt-2">
+              {Object.keys(JOB_STATUS).map((status) => {
+                const [label, color] = JOB_STATUS[status];
+                return (
+                  <li key={status} className="flex items-center justify-between border-b border-soft-line py-3 last:border-0">
+                    <Pill color={color}>{label}</Pill>
+                    <b className="text-lg tabular-nums">{data.statusCount[status] ?? 0}</b>
+                  </li>
+                );
+              })}
+            </ul>
+          </Panel>
+        </div>
       </div>
     </>
   );
+}
+
+// ============================================================
+// บล็อก 3: ป้ายเล็กในหน้านี้
+// ============================================================
+
+// สถานะใบเสนอราคา: true → "ลูกค้ายืนยันแล้ว" เขียว · false → "รอลูกค้ายืนยัน" เหลือง
+function QuotationStatus({ confirmed }: { confirmed: boolean }) {
+  if (confirmed) return <Pill color="emerald">ลูกค้ายืนยันแล้ว</Pill>;
+  return <Pill color="amber">รอลูกค้ายืนยัน</Pill>;
+}
+
+// จำนวนที่รอจัดการ: มีงานค้าง = กล่องเหลืองให้สะดุดตา · ไม่มี = เทา
+//   3 → [3] เหลือง · 0 → [0] เทา
+function WaitingCount({ count }: { count: number }) {
+  const style = count > 0 ? "bg-amber-50 text-amber-700" : "bg-muted text-muted-foreground";
+  return <span className={`min-w-11 rounded-xl px-2.5 py-1 text-center text-lg font-bold tabular-nums ${style}`}>{count}</span>;
 }

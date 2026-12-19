@@ -32,11 +32,11 @@ export function SaveQuotationConfirm({ editing, total, deposit, onConfirm, onCan
                 <div className="mt-4 space-y-1 rounded-xl bg-muted/50 px-4 py-3 text-sm">
                     <div className="flex justify-between">
                         <span className="text-muted-foreground">รวมทั้งสิ้น</span>
-                        <span className="font-mono font-semibold">{baht(total)}</span>
+                        <span className="tabular-nums font-semibold">{baht(total)}</span>
                     </div>
                     <div className="flex justify-between">
                         <span className="text-muted-foreground">มัดจำ</span>
-                        <span className="font-mono">{baht(deposit)}</span>
+                        <span className="tabular-nums">{baht(deposit)}</span>
                     </div>
                 </div>
 

@@ -140,7 +140,7 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader title="ทำใบเสนอราคา" sub={`จากใบประเมินราคา #${estimate.estimate_id} · กรอกขนาดที่วัดได้จริงจากหน้างาน`} />
-      <Card title={company ? "ผู้ซื้อ (ออกในนามบริษัท)" : "ข้อมูลลูกค้า"} size="lg">
+      <Card title={company ? "ผู้ซื้อ (นิติบุคคล)" : "ข้อมูลลูกค้า"} size="lg">
         <div className="px-5 pb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-base">
           <Info label={company ? "ชื่อบริษัท" : "ชื่อ-นามสกุล"} value={buyer.name || <span className="text-red-600">ยังไม่มี (ต้องกรอกก่อนออกเอกสาร)</span>} />
           <Info label={company ? "ผู้ติดต่อ" : "ชื่อ LINE"} value={company ? buyer.contact_person || "-" : estimate.customer.display_name} />

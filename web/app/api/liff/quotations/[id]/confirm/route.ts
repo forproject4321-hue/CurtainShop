@@ -1,6 +1,6 @@
 // POST /api/liff/quotations/{quotation_id}/confirm   ลูกค้ายืนยันใบเสนอราคา (Activity Diagram 3-4)
 //   หน้าที่เรียก: ปุ่ม "ยืนยันใบเสนอราคา" ใน app/liff/documents/quotations/[id]/page.tsx (confirm())
-//   ยังไม่แน่ว่าต้องมีไหม: ถ้าใช้ flow ใหม่ (ออกใบวางบิลทันที จ่ายมัดจำ = ยืนยัน) ไม่ต้องทำไฟล์นี้
+//   ยังไม่แน่ว่าต้องมีไหม: ถ้าใช้ flow ใหม่ (ออกใบแจ้งหนี้ทันที จ่ายมัดจำ = ยืนยัน) ไม่ต้องทำไฟล์นี้
 import { NextResponse } from "next/server";
 import { currentCustomer, unauthorized } from "@/lib/liff-auth";
 import { customerQuotation } from "@/lib/customer-data";
@@ -40,7 +40,7 @@ export async function POST(req: Request, { params }: Params) {
 
     // บล็อก 4: เปลี่ยนสถานะใน FA เป็น "อนุมัติ" → 502 ถ้า FA ไม่รับ
     //   ทำก่อนบันทึกฝั่งเรา: FA ไม่รับ = ไม่บันทึกอะไรเลย สองระบบจะได้ตรงกัน
-    //   ข้ามเมื่อ ไม่มี record_id (ใบยังไม่ได้สร้างใน FA) หรือมีใบวางบิลแล้ว (FA ล็อกใบ เปลี่ยนสถานะไม่ได้)
+    //   ข้ามเมื่อ ไม่มี record_id (ใบยังไม่ได้สร้างใน FA) หรือมีใบแจ้งหนี้แล้ว (FA ล็อกใบ เปลี่ยนสถานะไม่ได้)
     if (quotation.record_id && !quotation.has_invoice) {
       const fa = await flowAccount("POST", `/quotations/${quotation.record_id}/status/approved`);
       // FA บอกผลจริงใน data.status ด้วย ได้ 200 อย่างเดียวยังไม่พอ

@@ -103,7 +103,7 @@ export type MoneyData = {
     current: number;                                     // ยอดขายช่วงปัจจุบัน (ก่อน VAT)
     previous: number;                                    // ยอดขายช่วงก่อนหน้า (ก่อน VAT)
   }[];
-  unpaidTotal: number;                                   // ยอดรวมใบวางบิลที่ยังไม่ได้ชำระ
+  unpaidTotal: number;                                   // ยอดรวมใบแจ้งหนี้ที่ยังไม่ได้ชำระ
 };
 
 export type DashboardData = {
@@ -124,7 +124,7 @@ export type DashboardData = {
   }[];
   statusCount: Record<string, number>;                   // จำนวนงานตามสถานะ เช่น { pending: 3 }
   estimatesWaiting: number;                              // ใบประเมินที่ยังไม่ได้ติดต่อ
-  unpaidCount: number;                                   // ใบวางบิลที่ยังไม่ได้ชำระ (จำนวนใบ ไม่ใช่เงิน)
+  unpaidCount: number;                                   // ใบแจ้งหนี้ที่ยังไม่ได้ชำระ (จำนวนใบ ไม่ใช่เงิน)
   recentQuotations: {
     quotation_id: number;
     serial: string | null;                               // เลขที่จาก FlowAccount (ยังไม่มี = null)
@@ -170,7 +170,7 @@ export async function getDashboardData(range: Range, includeMoney: boolean, now:
     return bucketOf(bangkokDate(date), range);
   }
 
-  // ใบวางบิลที่ยังไม่มีการชำระสำเร็จเลย
+  // ใบแจ้งหนี้ที่ยังไม่มีการชำระสำเร็จเลย
   const unpaidWhere = { payment: { none: { status: "paid" } } };
 
   const [payments, categories, quotations, jobs, technicians, statusGroups, estimatesWaiting, unpaidCount, unpaidSum, recent] =

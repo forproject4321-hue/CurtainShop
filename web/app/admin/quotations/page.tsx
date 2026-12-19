@@ -15,9 +15,10 @@ import { verifySession } from "@/lib/admin-auth";
 const TABS = ["all", "change", "waiting", "confirmed"] as const;
 
 // วิธีเรียงตาราง (?sort=) · ตัวแรก = ค่าเริ่มต้น ไม่ต้องมีใน URL
+//   default = ยังไม่ได้เลือกเรียง (แถวเรียงใหม่สุดก่อน แต่หัวคอลัมน์ทุกอันเป็น ⇅ จางๆ ไม่มีอันไหนดูเหมือนถูกกด)
 //   newest = ใหม่สุดก่อน · oldest = เก่าสุดก่อน (แท็บรอลูกค้ายืนยัน = รอนานสุดขึ้นก่อน)
 //   amount_high = ยอดมากสุดก่อน · amount_low = ยอดน้อยสุดก่อน
-const SORTS = ["newest", "oldest", "amount_high", "amount_low"] as const;
+const SORTS = ["default", "newest", "oldest", "amount_high", "amount_low"] as const;
 type Sort = (typeof SORTS)[number];
 
 // ป้าย "รอมาแล้ว" เปลี่ยนสีเมื่อรอลูกค้านานเกินนี้ (วัน)
@@ -34,7 +35,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
   // คำค้นจากช่องค้นหาบนแถบด้านบน (TopBar.tsx) เช่น ?q=สมชาย · ไม่มี = ""
   const search = (searchParam ?? "").trim();
   const tab = TABS.find((t) => t === tabParam) ?? "all";
-  const sort: Sort = SORTS.find((option) => option === sortParam) ?? "newest";
+  const sort: Sort = SORTS.find((option) => option === sortParam) ?? "default";
 
   // ใบเสนอราคาทั้งหมด ใหม่สุดก่อน + ชื่อแอดมินที่ทำ
   const quotations = await prisma.quotation.findMany({
@@ -108,7 +109,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
             <thead>
               <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
                 <th className="py-3 pr-4 font-medium">เลขที่</th>
-                <th className="py-3 pr-4 font-medium">ลูกค้า ({tabRows.length})</th>
+                <th className="py-3 pr-4 font-medium">ลูกค้า</th>
                 <th className="py-3 pr-4 font-medium">สถานะ</th>
                 <th className="py-3 pr-4 font-medium hidden xl:table-cell">ผู้จัดทำ</th>
                 <th className="py-3 pr-4 font-medium hidden lg:table-cell">
@@ -233,7 +234,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
         query={{
           tab: tab === "all" ? undefined : tab,
           q: search || undefined,
-          sort: sort === "newest" ? undefined : sort,
+          sort: sort === "default" ? undefined : sort,
         }}
       />
       </ListFooter>
@@ -270,21 +271,23 @@ function matchesSearch(
 
 // ลิงก์หน้ารายการ พร้อมแท็บ คำค้น วิธีเรียง (ค่าเริ่มต้นไม่ใส่ใน URL ให้ลิงก์สั้น · เปลี่ยนอะไรแล้วกลับหน้า 1)
 //   ("waiting", "สมชาย", "oldest") → "/admin/quotations?tab=waiting&q=สมชาย&sort=oldest"
-//   ("all", "", "newest")          → "/admin/quotations"
+//   ("all", "", "default")         → "/admin/quotations"
 function quotationsHref(tab: string, search: string, sort: Sort): string {
   let tabValue: string | undefined = tab;
   if (tab === "all") tabValue = undefined;
   let sortValue: string | undefined = sort;
-  if (sort === "newest") sortValue = undefined;
+  if (sort === "default") sortValue = undefined;
   return listHref("/admin/quotations", { tab: tabValue, q: search, sort: sortValue });
 }
 
 // ลิงก์ + ลูกศรของหัวคอลัมน์ที่กดเรียงได้ (ส่งเข้า SortHeader)
-//   กดครั้งแรก = มาก→น้อย (down) · กดซ้ำ = สลับเป็นน้อย→มาก (up)
-//   ("newest", "oldest", sort="newest") → { href: ...sort=oldest, direction: "down" }
+//   กดวนได้ 3 จังหวะ: มาก→น้อย (down) → น้อย→มาก (up) → กลับค่าเริ่มต้น (⇅ ทุกคอลัมน์) ทุกคอลัมน์เหมือนกัน
+//   ("amount_high", "amount_low", sort="amount_low") → { href: ลิงก์ไม่มี sort, direction: "up" }
+//   ("newest", "oldest", sort="default")            → { href: ...sort=newest, direction: null }
 function sortLink(down: Sort, up: Sort, sort: Sort, tab: string, search: string) {
   let nextSort = down;
   if (sort === down) nextSort = up;
+  if (sort === up) nextSort = "default";
   let direction: "down" | "up" | null = null;
   if (sort === down) direction = "down";
   if (sort === up) direction = "up";
@@ -292,10 +295,10 @@ function sortLink(down: Sort, up: Sort, sort: Sort, tab: string, search: string)
 }
 
 // เรียงแถวตามวิธีที่เลือก (คืนรายการใหม่ ไม่แก้ของเดิม)
-//   newest: [1 ธ.ค., 5 ธ.ค.] → [5 ธ.ค., 1 ธ.ค.] · amount_high: [฿900, ฿5,000] → [฿5,000, ฿900]
+//   newest / default: [1 ธ.ค., 5 ธ.ค.] → [5 ธ.ค., 1 ธ.ค.] · amount_high: [฿900, ฿5,000] → [฿5,000, ฿900]
 function sortRows<Row extends { created_at: Date; total_amount: number }>(rows: Row[], sort: Sort): Row[] {
   const sorted = [...rows];
-  if (sort === "newest") sorted.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
+  if (sort === "default" || sort === "newest") sorted.sort((a, b) => b.created_at.getTime() - a.created_at.getTime());
   if (sort === "oldest") sorted.sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
   if (sort === "amount_high") sorted.sort((a, b) => b.total_amount - a.total_amount);
   if (sort === "amount_low") sorted.sort((a, b) => a.total_amount - b.total_amount);
