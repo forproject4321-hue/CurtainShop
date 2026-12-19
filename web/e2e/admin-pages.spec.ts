@@ -15,8 +15,8 @@ import { SignJWT } from "jose";
 //   ทำ cookie เหมือนที่ lib/session.ts ทำตอน login สำเร็จ (ลายเซ็นด้วย SESSION_SECRET เดียวกัน)
 //   ไม่ต้องรู้รหัสผ่าน และไม่ต้องกรอกฟอร์ม login ทุกเทส
 // ============================================================
-const OWNER_ADMIN_ID = 1; // แอดมิน ทดสอบ (เจ้าของร้าน เห็นตัวเลขเงิน)
-const STAFF_ADMIN_ID = 3; // พนักงานทดสอบ (ตรงกับ STAFF_ADMIN_IDS ใน lib/admin-auth.ts)
+const OWNER_ADMIN_ID = 1; // แอดมิน ทดสอบ (เจ้าของร้าน role = 'admin' เห็นตัวเลขเงิน)
+const STAFF_ADMIN_ID = 3; // พนักงานทดสอบ (แถวนี้ในตาราง admin ต้องมี role = 'staff')
 const SESSION_HOURS = 8;
 
 async function loginAs(context: BrowserContext, adminId: number) {
@@ -140,17 +140,33 @@ test.describe("เจ้าของร้าน", () => {
     test.skip(href === null, "ยังไม่มีใบเสนอราคาใน DB");
     await checkPage(page, `${href}/edit`, "quotation-edit", testInfo.project.name);
   });
+
+  test("จัดการพนักงาน: admin เห็นเมนูและเข้าหน้าได้", async ({ page }, testInfo) => {
+    await checkPage(page, "/admin/staff", "staff", testInfo.project.name);
+    await expect(page.locator("main h2")).toHaveText("จัดการพนักงาน");
+    // เมนูอยู่ในหน้า (มือถือ/iPad เมนูหุบอยู่ เลยนับลิงก์แทนการเช็กว่ามองเห็น)
+    await expect(page.locator('a[href="/admin/staff"]')).toHaveCount(1);
+  });
 });
 
 // ============================================================
-// บล็อก 4: พนักงาน (ห้ามเห็นตัวเลขเงิน) + ยังไม่ login
+// บล็อก 4: พนักงาน (เห็นแดชบอร์ดเหมือน admin แต่ไม่เห็น / เข้าไม่ได้ หน้าจัดการพนักงาน) + ยังไม่ login
 // ============================================================
-test("พนักงาน: แดชบอร์ดไม่มีตัวเลขเงิน", async ({ page, context }, testInfo) => {
+test("พนักงาน: แดชบอร์ดเห็นเหมือน admin แต่ไม่มีเมนูจัดการพนักงาน", async ({ page, context }, testInfo) => {
   await loginAs(context, STAFF_ADMIN_ID);
   await checkPage(page, "/admin", "dashboard-staff", testInfo.project.name);
+  await expect(page.getByText("รายได้เดือนนี้")).toBeVisible();
   await expect(page.getByText("งานที่เสร็จเดือนนี้")).toBeVisible();
-  await expect(page.getByText("รายได้เดือนนี้")).toHaveCount(0);
-  await expect(page.getByText("ยอดขายแยกประเภท")).toHaveCount(0);
+  await expect(page.locator('a[href="/admin/staff"]')).toHaveCount(0);
+});
+
+test("พนักงาน: พิมพ์ URL /admin/staff เอง → เด้งกลับแดชบอร์ด", async ({ page, context }, testInfo) => {
+  await loginAs(context, STAFF_ADMIN_ID);
+  await page.goto("/admin/staff");
+  await expect(page).toHaveURL(/\/admin$/);
+  await expect(page.locator("main h2")).toHaveText("ภาพรวมธุรกิจ"); // รอแดชบอร์ดโหลดเสร็จก่อนถ่ายรูป
+  await expect(page.getByText("จัดการพนักงาน")).toHaveCount(0);
+  await page.screenshot({ path: `e2e-results/pages/${testInfo.project.name}/staff-blocked.png`, fullPage: true });
 });
 
 test("ยังไม่ login: เข้า /admin แล้วเด้งไปหน้า login", async ({ page }, testInfo) => {

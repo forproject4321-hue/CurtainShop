@@ -4,10 +4,10 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { decrypt, SESSION_COOKIE } from '@/lib/session'
 import {prisma} from '@/lib/prisma'
-
+// บทบาท (RBAC) อ่านจากคอลัมน์ admin.role
+//   admin = เจ้าของร้าน (เห็นทุกอย่าง)  staff = พนักงาน (เห็นได้หมดแต่ลบแคตตาล้อคไม่ได้ ต้องแจ้งแอดมินก่อน)
 
 // ใช้ใน API แอดมิน: เหมือน verifySession แต่ไม่ redirect
-//(บรรทัดแรกของ API แอดมินทุกตัว ยกเว้น login / logout):
 export async function getSession() {
   const cookie = (await cookies()).get(SESSION_COOKIE)?.value
   const session = await decrypt(cookie)
@@ -16,24 +16,17 @@ export async function getSession() {
     return null
   }
 
-  // TODO (ยังไม่มีคอลัมน์ในตาราง admin): เช็กเหมือนใน verifySession แต่ไม่ redirect
-  //   session_version ไม่ตรง → return null (API ตอบ 401)
-  //   must_change_password เป็น true → return null ด้วย ยกเว้น API เปลี่ยนรหัสผ่านเอง
-
-  return { admin_id: Number(session.admin_id) }
-}
-// บทบาท (RBAC): admin, staff
-//   ชั่วคราว : ตาราง admin ยังไม่มีคอลัมน์ role → กำหนดรายชื่อพนักงานไว้ตรงนี้ที่เดียว
-export type Role = 'owner' | 'staff'
-const STAFF_ADMIN_IDS = [3] // 3 = บัญชีทดสอบ staff / staff1234
-
-export function roleOf(admin_id: number): Role {
-  if (STAFF_ADMIN_IDS.includes(admin_id)) return 'staff'
-  return 'owner'
+  const admin = await prisma.admin.findUnique({
+    where: { admin_id: Number(session.admin_id) },
+    select: { admin_id: true, role: true },
+  })
+  return admin
 }
 
-// page 
 
+// ด้านล่างเป็นส่วนส่งหน้าบ้าน page 
+
+//เช็คล็อคอินผ่านคุ้กกี้
 export const verifySession = cache(async () => {
   const cookie = (await cookies()).get(SESSION_COOKIE)?.value   
   const session = await decrypt(cookie)
@@ -42,20 +35,13 @@ export const verifySession = cache(async () => {
     redirect('/admin/login')
   }
 
-  // TODO (ยังไม่มีคอลัมน์ในตาราง admin): เช็ก 2 เรื่องนี้ตรงนี้ เพราะทุกหน้าแอดมินผ่าน verifySession
-  //   (ถ้าเช็กใน currentAdmin อย่างเดียว หน้ายังเปิดได้ แค่รูปมุมขวาบนกลายเป็น "?")
-  //   1. session_version: ดึงจากตาราง admin เทียบกับเลขใน JWT ไม่ตรง → redirect('/admin/login')
-  //      เช่น รีเซตรหัส staff → เลขในตารางเพิ่มจาก 1 เป็น 2 → cookie เก่าที่มีเลข 1 ใช้ไม่ได้ทันที
-  //   2. must_change_password: เป็น true → redirect ไปหน้าเปลี่ยนรหัส
-  //      หน้าเปลี่ยนรหัสห้ามเรียกเช็กข้อนี้ ไม่งั้น redirect วนไม่จบ
-
   return { isAuth: true, admin_id: session.admin_id }
 })
 
-// ใช้ในหน้าที่ owner เปิดได้คนเดียว: staff เปิด → เด้งกลับแดชบอร์ด
-export async function requireOwner() {
+// ใช้ในหน้าที่ admin (เจ้าของร้าน) เปิดได้คนเดียว: staff เปิด → เด้งกลับแดชบอร์ด
+export async function requireAdmin() {
   const admin = await currentAdmin()
-  if (admin?.role !== 'owner') redirect('/admin')
+  if (admin?.role !== 'admin') redirect('/admin')
   return admin
 }
 
@@ -71,11 +57,11 @@ export const currentAdmin = cache(async () => {
         admin_id: true,
         username: true,
         full_name: true,
+        role: true,
       },
     })
-   
-    if (!user) return null
-    return { ...user, role: roleOf(user.admin_id) } // เช่น { admin_id: 3, username: 'staff', full_name: '...', role: 'staff' }
+
+    return user // เช่น { admin_id: 3, username: 'staff', full_name: '...', role: 'staff' } · ไม่เจอ → null
   } catch (error) {
     console.log('Failed to fetch user')
     return null

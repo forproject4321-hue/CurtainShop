@@ -3,9 +3,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  BookOpen, Calculator, ClipboardList, FileSignature, FileText, HelpCircle, History, LayoutDashboard, LogOut, Menu, Receipt, Scissors, Wrench, X,
+  BookOpen, Calculator, ClipboardList, FileSignature, FileText, HelpCircle, History, LayoutDashboard, LogOut, Menu, Receipt, Scissors, UserCog, Wrench, X,
 } from "lucide-react";
 
+// เมนูข้าง · adminOnly = เห็นเฉพาะ role admin (หน้านั้นเช็ก role ซ้ำบน server อีกชั้น ซ่อนเมนูอย่างเดียวไม่พอ)
 export const NAV = [
   { href: "/admin", label: "ภาพรวม", icon: LayoutDashboard },
   { href: "/admin/estimates", label: "ใบประเมินราคา", icon: Calculator },
@@ -14,11 +15,14 @@ export const NAV = [
   { href: "/admin/invoices", label: "ออกบิล / ใบเสร็จ", icon: Receipt },
   { href: "/admin/jobs", label: "งานและสถานะงาน", icon: ClipboardList },
   { href: "/admin/order-history", label: "ประวัติการสั่งซื้อ", icon: History },
+  { href: "/admin/staff", label: "จัดการพนักงาน", icon: UserCog, adminOnly: true },
   { href: "/admin/technicians", label: "ช่างและตารางงาน", icon: Wrench },
   { href: "/admin/catalog", label: "Catalog", icon: BookOpen },
   { href: "/admin/qna", label: "คำถาม-คำตอบ", icon: HelpCircle },
 ];
-export function Sidebar() {
+
+// isAdmin มาจาก app/admin/layout.tsx (อ่าน role จากตาราง admin บน server)
+export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
   const path = usePathname();
   const isActive = (href: string) => (href === "/admin" ? path === href : path.startsWith(href));
 
@@ -28,6 +32,8 @@ export function Sidebar() {
   const [open, setOpen] = useState(false);
   // ข้อความที่ซ่อนตอนหุบ (ชื่อเมนู, ชื่อร้าน) · กางอยู่ หรือจอคอม = โชว์
   const showWhenOpen = open ? "" : "hidden xl:inline";
+  // เมนูที่คนนี้เห็น: staff ไม่เห็นเมนูที่ adminOnly
+  const visibleNav = NAV.filter((item) => isAdmin || !item.adminOnly);
 
   // กล่องยืนยันออกจากระบบ
   const [confirmOpen, setConfirmOpen] = useState(false); // เปิดกล่องอยู่ไหม
@@ -84,7 +90,7 @@ export function Sidebar() {
         </button>
       </div>
       <nav className={`${open ? "" : "hidden sm:block"} flex-1 min-h-0 px-2.5 py-3 space-y-0.5 overflow-y-auto`}>
-        {NAV.map(({ href, label, icon: Icon }) => (
+        {visibleNav.map(({ href, label, icon: Icon }) => (
           <Link
             key={href}
             href={href}

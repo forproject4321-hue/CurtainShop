@@ -5,8 +5,6 @@ import {cookies } from 'next/headers'
 // แยกจากฝั่งลูกค้า (ลูกค้า login ด้วย LINE token ไม่ใช้ cookie นี้)
 export const SESSION_COOKIE = 'admin_session'
 
-// TODO (ยังไม่มีคอลัมน์ session_version ในตาราง admin): เพิ่มช่อง session_version: number
-//   แล้วตอน login ส่งเลขจากตาราง admin เข้า createSession ด้วย verifySession จะได้มีเลขไว้เทียบ
 type SessionPayload = {
   admin_id: number
   expiresAt: string

@@ -1,6 +1,6 @@
 // ทดสอบการเช็ก login แอดมิน (lib/admin-auth.ts)  รันด้วย: npm test
 //   verifySession  ใช้ในหน้าเว็บ: ไม่ login → redirect ไป /admin/login
-//   getSession     ใช้ใน API:   ไม่ login → null (ให้ API ตอบ 401 เอง)
+//   getSession     ใช้ใน API:   ไม่ login / ไม่เจอบัญชี → null (ให้ API ตอบ 401 เอง) · ได้ role สดจากตาราง
 //   currentAdmin   ใช้ในหน้าเว็บ: ได้ข้อมูลแอดมิน (ชื่อ) จากตาราง admin
 //   token ใน cookie สร้างด้วย lib/session.ts ตัวจริง / ตาราง admin จำลองด้วย jest.fn()
 
@@ -47,7 +47,7 @@ async function validToken(adminId: number) {
   return session.encrypt({ admin_id: adminId, expiresAt: new Date().toISOString() });
 }
 
-const ADMIN_ROW = { admin_id: 2, username: "admin", full_name: "แอดมินทดสอบ" };
+const ADMIN_ROW = { admin_id: 2, username: "admin", full_name: "แอดมินทดสอบ", role: "admin" };
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -66,14 +66,16 @@ describe("getSession (ใช้ใน API)", () => {
   testCase(AUTH, {
     no: "01",
     category: "Authorization",
-    scenario: "API: มี cookie ถูกต้องของ admin 2 → ได้ session",
-    prerequisites: "cookie admin_session ที่สร้างให้ admin_id 2",
+    scenario: "API: มี cookie ถูกต้องของ admin 2 → ได้ session พร้อม role จากตาราง",
+    prerequisites: "cookie admin_session ที่สร้างให้ admin_id 2 · ตาราง admin แถว 2 role = \"admin\"",
     data: "token ถูกต้องของ admin_id 2",
-    steps: ["เรียก getSession()", "ตรวจค่าที่ได้"],
-    expected: "{ admin_id: 2 }",
+    steps: ["เรียก getSession()", "ตรวจค่าที่ได้", "ตรวจเงื่อนไขที่ค้นตาราง"],
+    expected: "{ admin_id: 2, role: \"admin\" } · ค้นด้วย where { admin_id: 2 } select แค่ admin_id, role",
   }, async () => {
     cookieValue = await validToken(2);
-    expect(await auth.getSession()).toEqual({ admin_id: 2 });
+    findAdmin.mockResolvedValue({ admin_id: 2, role: "admin" });
+    expect(await auth.getSession()).toEqual({ admin_id: 2, role: "admin" });
+    expect(findAdmin.mock.calls[0][0]).toEqual({ where: { admin_id: 2 }, select: { admin_id: true, role: true } });
   });
 
   testCase(AUTH, {
@@ -87,6 +89,7 @@ describe("getSession (ใช้ใน API)", () => {
   }, async () => {
     expect(await auth.getSession()).toBeNull();
     expect(redirectMock).not.toHaveBeenCalled();
+    expect(findAdmin).not.toHaveBeenCalled(); // ไม่มี cookie ไม่ต้องค้นฐานข้อมูล
   });
 
   testCase(AUTH, {
@@ -99,6 +102,34 @@ describe("getSession (ใช้ใน API)", () => {
     expected: "null",
   }, async () => {
     cookieValue = "not-a-real-token";
+    expect(await auth.getSession()).toBeNull();
+  });
+
+  testCase(AUTH, {
+    no: "12",
+    category: "Authorization",
+    scenario: "API: cookie ของ staff → ได้ role = staff (API ใช้ตัดสิน 403)",
+    prerequisites: "cookie ของ admin_id 3 · ตาราง admin แถว 3 role = \"staff\"",
+    data: "token ถูกต้องของ admin_id 3",
+    steps: ["เรียก getSession()", "ตรวจค่าที่ได้"],
+    expected: "{ admin_id: 3, role: \"staff\" }",
+  }, async () => {
+    cookieValue = await validToken(3);
+    findAdmin.mockResolvedValue({ admin_id: 3, role: "staff" });
+    expect(await auth.getSession()).toEqual({ admin_id: 3, role: "staff" });
+  });
+
+  testCase(AUTH, {
+    no: "13",
+    category: "Security",
+    scenario: "API: cookie ยังไม่หมดอายุ แต่บัญชีถูกลบจากตารางแล้ว → null",
+    prerequisites: "cookie ของ admin_id 9 · ตาราง admin ไม่มีแถว 9",
+    data: "token ถูกต้องของ admin_id 9",
+    steps: ["เรียก getSession()", "ตรวจค่าที่ได้"],
+    expected: "null (API ตอบ 401 ทันที ไม่ต้องรอ cookie หมดอายุ)",
+  }, async () => {
+    cookieValue = await validToken(9);
+    findAdmin.mockResolvedValue(null);
     expect(await auth.getSession()).toBeNull();
   });
 });
@@ -156,15 +187,15 @@ describe("currentAdmin", () => {
     no: "07",
     category: "Authorization",
     scenario: "login อยู่ → ได้ข้อมูลแอดมินพร้อมบทบาท",
-    prerequisites: "cookie ของ admin_id 2 · ตาราง admin มีแถว admin_id 2",
-    data: "admin_id 2 (ไม่อยู่ในรายชื่อพนักงาน)",
+    prerequisites: "cookie ของ admin_id 2 · ตาราง admin มีแถว admin_id 2 (role = \"admin\")",
+    data: "admin_id 2",
     steps: ["เรียก currentAdmin()", "ตรวจข้อมูลที่ได้"],
-    expected: "{ admin_id: 2, username: \"admin\", full_name: \"แอดมินทดสอบ\", role: \"owner\" }",
+    expected: "{ admin_id: 2, username: \"admin\", full_name: \"แอดมินทดสอบ\", role: \"admin\" }",
   }, async () => {
     cookieValue = await validToken(2);
     const admin = await auth.currentAdmin();
-    // admin_id 2 ไม่อยู่ในรายชื่อพนักงาน (STAFF_ADMIN_IDS) → role = "owner"
-    expect(admin).toEqual({ ...ADMIN_ROW, role: "owner" });
+    // role มาจากคอลัมน์ admin.role ในตารางตรงๆ
+    expect(admin).toEqual(ADMIN_ROW);
   });
 
   testCase(AUTH, {
@@ -189,12 +220,12 @@ describe("currentAdmin", () => {
     prerequisites: "cookie ของ admin_id 2",
     data: "token ของ admin_id 2",
     steps: ["เรียก currentAdmin()", "ตรวจคอลัมน์ที่ select"],
-    expected: "select แค่ admin_id, username, full_name ไม่มี password_hash",
+    expected: "select แค่ admin_id, username, full_name, role ไม่มี password_hash",
   }, async () => {
     cookieValue = await validToken(2);
     await auth.currentAdmin();
     const select = findAdmin.mock.calls[0][0].select;
-    expect(select).toEqual({ admin_id: true, username: true, full_name: true });
+    expect(select).toEqual({ admin_id: true, username: true, full_name: true, role: true });
     expect(select.password_hash).toBeUndefined();
   });
 

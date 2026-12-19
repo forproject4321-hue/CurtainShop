@@ -12,6 +12,7 @@ model admin {
   username      String      @unique @db.VarChar(50)
   password_hash String      @db.VarChar(255)
   full_name     String      @db.VarChar(100)
+  role          String      @default("staff") @db.VarChar(20)
   payment       payment[]
   qna           qna[]
   quotation     quotation[]

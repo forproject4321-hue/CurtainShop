@@ -2,6 +2,14 @@ import { Suspense } from "react";
 import { Sidebar } from "@/components/admin/Sidebar";
 import { TopBar } from "@/components/admin/TopBar";
 import { AdminAvatar } from "@/components/admin/AdminAvatar";
+import { currentAdmin } from "@/lib/admin-auth";
+
+// เมนูข้าง + role: อ่าน role จากตารางบน server แล้วส่งให้ Sidebar (Sidebar เป็น client อ่านตารางเองไม่ได้)
+//   ต้องอยู่ใน <Suspense> เพราะ currentAdmin ค้นฐานข้อมูล (ข้อมูลสด)
+async function SidebarWithRole() {
+  const admin = await currentAdmin();
+  return <Sidebar isAdmin={admin?.role === "admin"} />;
+}
 
 // Next 16 (cacheComponents): ไม่ใช้ force-dynamic แล้ว ข้อมูลที่ไม่ได้ "use cache" ดึงสดทุกครั้งอยู่แล้ว
 // หน้าโหลดตอนเปลี่ยนหน้าอยู่ใน loading.tsx, Sidebar ครอบ Suspense เพราะใช้ usePathname
@@ -11,7 +19,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="flex h-screen print:block print:h-auto">
       <div className="print:hidden contents">
         <Suspense>
-          <Sidebar />
+          <SidebarWithRole />
         </Suspense>
       </div>
       <div className="flex-1 min-w-0 flex flex-col print:block">

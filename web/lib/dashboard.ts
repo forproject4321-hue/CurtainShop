@@ -90,7 +90,7 @@ function yearPoints(thisYear: number, firstYear: number | null): number {
 // ============================================================
 // บล็อก 2: ชนิดข้อมูลที่ส่งให้หน้าแดชบอร์ด
 // ============================================================
-// ตัวเลขเงินของร้าน: เจ้าของร้านเห็นคนเดียว (RBAC) พนักงาน = null ทั้งก้อน
+// ตัวเลขเงินของร้าน (รายได้ ยอดขาย ยอดค้างชำระ)
 export type MoneyData = {
   trendLabel: string;                                    // หัวกราฟ เช่น "14 วันล่าสุด", "2 ปีล่าสุด"
   dataSinceYear: number | null;                          // ปีแรก (ค.ศ.) ที่ระบบมีข้อมูล ไม่มี = null
@@ -107,7 +107,7 @@ export type MoneyData = {
 };
 
 export type DashboardData = {
-  money: MoneyData | null;                               // พนักงาน = null (ไม่ได้ดึงจากฐานข้อมูลเลย)
+  money: MoneyData;                                      // ตัวเลขเงิน (ทุก role เห็นเหมือนกัน)
   jobs: {
     created: number;                                     // งานใหม่ในช่วงนี้
     done: number;                                        // งานที่เสร็จในช่วงนี้
@@ -150,12 +150,9 @@ function average(values: number[]): number | null {
 // ============================================================
 // บล็อก 3: ดึงข้อมูลและคำนวณ
 // ============================================================
-// includeMoney = ดึงตัวเลขเงินของร้านไหม (เจ้าของร้าน = true · พนักงาน = false)
-//   false → ไม่ query รายได้ ยอดขาย ยอดค้างชำระ จากฐานข้อมูลเลย ไม่ใช่แค่ซ่อนในหน้าเว็บ
-//   (ถ้าดึงมาแล้วแค่ซ่อน ตัวเลขยังอยู่ในข้อมูลที่ส่งไปเบราว์เซอร์ เปิด DevTools ก็เห็น)
-export async function getDashboardData(range: Range, includeMoney: boolean, now: Date = new Date()): Promise<DashboardData> {
+export async function getDashboardData(range: Range, now: Date = new Date()): Promise<DashboardData> {
   const todayKey = bangkokDate(now);
-  const dataSinceYear = includeMoney ? await firstDataYear() : null;
+  const dataSinceYear = await firstDataYear();
   let points: number = RANGES[range].points;
   if (range === "year") points = yearPoints(Number(todayKey.slice(0, 4)), dataSinceYear);
   const buckets = lastBuckets(todayKey, range, points);
@@ -175,16 +172,14 @@ export async function getDashboardData(range: Range, includeMoney: boolean, now:
 
   const [payments, categories, quotations, jobs, technicians, statusGroups, estimatesWaiting, unpaidCount, unpaidSum, recent] =
     await Promise.all([
-      // รายได้: เงินที่รับแล้ว (เจ้าของร้านเท่านั้น)
-      includeMoney
-        ? prisma.payment.findMany({
-          where: { status: "paid", paid_at: { gte: fetchFrom } },
-          select: { amount: true, paid_at: true },
-        })
-        : [],
+      // รายได้: เงินที่รับแล้ว
+      prisma.payment.findMany({
+        where: { status: "paid", paid_at: { gte: fetchFrom } },
+        select: { amount: true, paid_at: true },
+      }),
       prisma.category.findMany({ orderBy: { category_id: "asc" }, select: { category_id: true, name: true } }),
-      // ยอดขาย: ใบเสนอราคาที่ลูกค้ายืนยันแล้ว พร้อมรายการสินค้าและหมวด (เจ้าของร้านเท่านั้น)
-      !includeMoney ? [] : prisma.quotation.findMany({
+      // ยอดขาย: ใบเสนอราคาที่ลูกค้ายืนยันแล้ว พร้อมรายการสินค้าและหมวด
+      prisma.quotation.findMany({
         where: { confirmed_at: { gte: fetchFrom } },
         select: {
           confirmed_at: true,
@@ -224,8 +219,8 @@ export async function getDashboardData(range: Range, includeMoney: boolean, now:
       //   ต้องยังไม่มีใบเสนอราคาด้วย ใบที่ทำใบเสนอราคาแล้วไม่ต้องติดต่อ แม้ is_contacted ยังเป็น false
       prisma.price_estimate.count({ where: { quotation: null, is_contacted: false } }),
       prisma.invoice.count({ where: unpaidWhere }),
-      // ยอดเงินค้างชำระรวม (เจ้าของร้านเท่านั้น)
-      includeMoney ? prisma.invoice.aggregate({ where: unpaidWhere, _sum: { amount: true } }) : null,
+      // ยอดเงินค้างชำระรวม
+      prisma.invoice.aggregate({ where: unpaidWhere, _sum: { amount: true } }),
       prisma.quotation.findMany({
         orderBy: { created_at: "desc" },
         take: 5,
@@ -324,18 +319,15 @@ export async function getDashboardData(range: Range, includeMoney: boolean, now:
     };
   });
 
-  let money: MoneyData | null = null;
-  if (includeMoney) {
-    money = {
-      trendLabel: `${points} ${RANGES[range].unit}ล่าสุด`,
-      dataSinceYear,
-      trend,
-      revenueCurrent: revenueByBucket.get(currentKey) ?? 0,
-      revenuePrevious: revenueByBucket.get(previousKey) ?? 0,
-      salesByCategory,
-      unpaidTotal: Number(unpaidSum?._sum.amount ?? 0),
-    };
-  }
+  const money: MoneyData = {
+    trendLabel: `${points} ${RANGES[range].unit}ล่าสุด`,
+    dataSinceYear,
+    trend,
+    revenueCurrent: revenueByBucket.get(currentKey) ?? 0,
+    revenuePrevious: revenueByBucket.get(previousKey) ?? 0,
+    salesByCategory,
+    unpaidTotal: Number(unpaidSum._sum.amount ?? 0),
+  };
 
   return {
     money,

@@ -3,7 +3,7 @@
 //   หน้านี้แสดงผลอย่างเดียว ข้อมูลและการคำนวณทั้งหมดอยู่ใน lib/dashboard.ts
 import Link from "next/link";
 import { Banknote, Calculator, ClipboardCheck, Receipt, ShoppingBag, Timer } from "lucide-react";
-import { currentAdmin } from "@/lib/admin-auth";
+import { verifySession } from "@/lib/admin-auth";
 import { getDashboardData, RANGES, type Range } from "@/lib/dashboard";
 import { BarChart } from "@/components/admin/BarChart";
 import { ClickableRow } from "@/components/admin/ClickableRow";
@@ -121,24 +121,22 @@ const TECHNICIAN_VISIBLE_ROWS = 5;
 //   iPad: กล่องขวาลงไปอยู่ล่าง วาง 2 คอลัมน์ · มือถือ: เรียงลงทีละกล่อง
 // ============================================================
 export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string }> }) {
-  const admin = await currentAdmin(); // ยังไม่ login → ไปหน้า login
-  const isOwner = admin?.role === "owner";
+  await verifySession(); // ยังไม่ login → ไปหน้า login · ทุก role เห็นแดชบอร์ดเหมือนกัน
 
   const { range: rangeParam } = await searchParams;
   let range: Range = "month";
   if (rangeParam === "day" || rangeParam === "month" || rangeParam === "year") range = rangeParam;
   const R = RANGES[range];
 
-  // พนักงาน: ไม่ดึงตัวเลขเงินจากฐานข้อมูลเลย (data.money = null)
-  const data = await getDashboardData(range, isOwner);
+  const data = await getDashboardData(range);
   const money = data.money;
 
   // จุดในกราฟรายได้ เช่น { key: "2026-12-01", value: 15000, label: "ธ.ค.", full: "ธ.ค. 2569" }
-  const points = (money?.trend ?? []).map((point) => ({ ...point, ...bucketLabel(point.key, range) }));
-  const salesByCategory = money?.salesByCategory ?? [];
+  const points = money.trend.map((point) => ({ ...point, ...bucketLabel(point.key, range) }));
+  const salesByCategory = money.salesByCategory;
   const salesCurrent = salesByCategory.reduce((sum, category) => sum + category.current, 0);
   const salesPrevious = salesByCategory.reduce((sum, category) => sum + category.previous, 0);
-  const revenueCurrent = money?.revenueCurrent ?? 0;
+  const revenueCurrent = money.revenueCurrent;
   const noData = revenueCurrent === 0 && salesCurrent === 0 && data.jobs.created === 0 && data.jobs.done === 0;
   const technicianOverflow = data.technicians.length > TECHNICIAN_VISIBLE_ROWS;
   // ช่างที่โชว์บนแดชบอร์ด (เรียงตามชื่อจาก lib/dashboard.ts) เช่น 10 คน → 5 คนแรก
@@ -150,7 +148,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         <div>
           <h2 className="text-2xl font-bold font-serif">ภาพรวมธุรกิจ</h2>
           <p className="text-sm text-muted-foreground">
-            ข้อมูล ณ {thDate(new Date(), true)} · เข้าสู่ระบบเป็น{isOwner ? "เจ้าของร้าน" : "พนักงาน"}
+            ข้อมูล ณ {thDate(new Date(), true)}
           </p>
         </div>
         <nav className="flex gap-1.5" aria-label="ช่วงเวลา">
@@ -164,7 +162,6 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       </div>
 
       {/* UC 14 Alternate Flow */}
-      {/*   พนักงาน: ไม่ได้ดึงเงิน (รายได้/ยอดขาย = 0) → noData ขึ้นกับงานอย่างเดียว = ช่วงนี้ไม่มีงานใหม่และงานเสร็จ */}
       {/* แถบเตี้ยบรรทัดเดียว (ไม่ใช้ EmptyState เพราะกล่องสูง ดูเหมือนช่องว่างรอใส่ของ) */}
       {noData && (
         <p className="rounded-xl border border-dashed border-soft-line bg-card px-4 py-2.5 text-center text-sm text-muted-foreground">
@@ -172,18 +169,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
         </p>
       )}
 
-      {/* การ์ดตัวเลข: มือถือ 1 คอลัมน์ · iPad 2 · คอม 4 (พนักงานเห็นแค่ 2 ใบเรื่องงาน) */}
-      <div className={`grid grid-cols-1 sm:grid-cols-2 gap-4 ${money ? "xl:grid-cols-4" : ""}`}>
-        {money && (
-          <>
-            <Kpi highlight icon={Banknote} label={`รายได้${R.current}`} value={baht(money.revenueCurrent)}
-              footLeft={`${R.prev} ${baht(money.revenuePrevious)}`}
-              footRight={<Growth onDark current={money.revenueCurrent} previous={money.revenuePrevious} />} />
-            <Kpi icon={ShoppingBag} label={`ยอดขาย${R.current} (ก่อน VAT)`} value={baht(salesCurrent)}
-              footLeft={`${R.prev} ${baht(salesPrevious)}`}
-              footRight={<Growth current={salesCurrent} previous={salesPrevious} />} />
-          </>
-        )}
+      {/* การ์ดตัวเลข: มือถือ 1 คอลัมน์ · iPad 2 · คอม 4 */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 xl:grid-cols-4">
+        <Kpi highlight icon={Banknote} label={`รายได้${R.current}`} value={baht(money.revenueCurrent)}
+          footLeft={`${R.prev} ${baht(money.revenuePrevious)}`}
+          footRight={<Growth onDark current={money.revenueCurrent} previous={money.revenuePrevious} />} />
+        <Kpi icon={ShoppingBag} label={`ยอดขาย${R.current} (ก่อน VAT)`} value={baht(salesCurrent)}
+          footLeft={`${R.prev} ${baht(salesPrevious)}`}
+          footRight={<Growth current={salesCurrent} previous={salesPrevious} />} />
         <Kpi icon={ClipboardCheck} label={`งานที่เสร็จ${R.current}`} value={`${data.jobs.done} งาน`}
           footLeft={`งานใหม่ ${data.jobs.created} งาน`}
           footRight={<span className="text-muted-foreground">{R.prev} เสร็จ {data.jobs.donePrevious}</span>} />
@@ -194,16 +187,14 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_22rem] gap-4 items-start">
         {/* ---------- ซ้าย: กราฟ + ใบเสนอราคาล่าสุด ---------- */}
         <div className="space-y-4 min-w-0">
-          {money && (
-            <Panel title={`รายได้ ${money.trendLabel}`}>
-              <p className="mt-1 mb-4 text-sm text-muted-foreground">
-                เงินที่ได้รับแล้วทั้งเงินสดและ QR ตามวันที่ชำระ
-                {/* บอกว่าก่อนหน้านี้ไม่มีข้อมูลในระบบ กันเข้าใจผิดว่าร้านไม่มีรายได้ */}
-                {range === "year" && money.dataSinceYear !== null && ` · ระบบเริ่มเก็บข้อมูลปี ${money.dataSinceYear + BUDDHIST_YEAR_OFFSET}`}
-              </p>
-              <BarChart data={points} unitLabel="รายได้" />
-            </Panel>
-          )}
+          <Panel title={`รายได้ ${money.trendLabel}`}>
+            <p className="mt-1 mb-4 text-sm text-muted-foreground">
+              เงินที่ได้รับแล้วทั้งเงินสดและ QR ตามวันที่ชำระ
+              {/* บอกว่าก่อนหน้านี้ไม่มีข้อมูลในระบบ กันเข้าใจผิดว่าร้านไม่มีรายได้ */}
+              {range === "year" && money.dataSinceYear !== null && ` · ระบบเริ่มเก็บข้อมูลปี ${money.dataSinceYear + BUDDHIST_YEAR_OFFSET}`}
+            </p>
+            <BarChart data={points} unitLabel="รายได้" />
+          </Panel>
 
           {/* แดชบอร์ดแสดงแค่ 5 ใบล่าสุด รายการทั้งหมด (แบ่งหน้า + ค้นหา) อยู่ในหน้าใบเสนอราคา */}
           <Panel title="ใบเสนอราคาล่าสุด"
@@ -284,8 +275,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                   <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Receipt size={18} /></span>
                   <span className="flex-1">
                     ใบแจ้งหนี้รอชำระ
-                    {/* มูลค่ารวม: เจ้าของร้านเท่านั้น · พนักงานเห็นแค่จำนวนใบ */}
-                    {money && <span className="block text-sm text-muted-foreground tabular-nums">มูลค่า {baht(money.unpaidTotal)}</span>}
+                    <span className="block text-sm text-muted-foreground tabular-nums">มูลค่า {baht(money.unpaidTotal)}</span>
                   </span>
                   <WaitingCount count={data.unpaidCount} />
                 </Link>
@@ -293,37 +283,35 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </ul>
           </Panel>
 
-          {money && (
-            <Panel title={`ยอดขายแยกประเภท (${R.current})`}>
-              {salesCurrent === 0 && (
-                <p className="py-6 text-center text-sm text-muted-foreground">ไม่พบข้อมูลในช่วงเวลานี้</p>
-              )}
-              {/* แถบแนวนอนประเภทละแถว: ยาว = ขายได้มาก อ่านง่ายกว่าโดนัท และเพิ่มประเภทได้โดยไม่รก */}
-              {salesCurrent > 0 && (
-                <ul className="mt-3 space-y-4">
-                  {salesByCategory.map((category) => {
-                    const percent = (category.current / salesCurrent) * 100;
-                    return (
-                      <li key={category.category_id}>
-                        <div className="mb-1.5 flex items-baseline justify-between gap-2">
-                          <span>{category.name}</span>
-                          <span className="tabular-nums">
-                            <b>{baht(category.current)}</b> <span className="text-sm text-muted-foreground">{percent.toFixed(0)}%</span>
-                          </span>
-                        </div>
-                        <div className="h-2.5 overflow-hidden rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-              <p className="mt-4 border-t border-soft-line pt-3 text-sm text-muted-foreground">
-                จากใบเสนอราคาที่ลูกค้ายืนยัน{R.current} · {R.prev} {baht(salesPrevious)}
-              </p>
-            </Panel>
-          )}
+          <Panel title={`ยอดขายแยกประเภท (${R.current})`}>
+            {salesCurrent === 0 && (
+              <p className="py-6 text-center text-sm text-muted-foreground">ไม่พบข้อมูลในช่วงเวลานี้</p>
+            )}
+            {/* แถบแนวนอนประเภทละแถว: ยาว = ขายได้มาก อ่านง่ายกว่าโดนัท และเพิ่มประเภทได้โดยไม่รก */}
+            {salesCurrent > 0 && (
+              <ul className="mt-3 space-y-4">
+                {salesByCategory.map((category) => {
+                  const percent = (category.current / salesCurrent) * 100;
+                  return (
+                    <li key={category.category_id}>
+                      <div className="mb-1.5 flex items-baseline justify-between gap-2">
+                        <span>{category.name}</span>
+                        <span className="tabular-nums">
+                          <b>{baht(category.current)}</b> <span className="text-sm text-muted-foreground">{percent.toFixed(0)}%</span>
+                        </span>
+                      </div>
+                      <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+                        <div className="h-full rounded-full bg-primary" style={{ width: `${percent}%` }} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            <p className="mt-4 border-t border-soft-line pt-3 text-sm text-muted-foreground">
+              จากใบเสนอราคาที่ลูกค้ายืนยัน{R.current} · {R.prev} {baht(salesPrevious)}
+            </p>
+          </Panel>
 
           <Panel title={`ผลการทำงานของช่าง (${R.current})`}
             aside={<span className="text-sm text-muted-foreground">งานเสร็จ</span>}>
