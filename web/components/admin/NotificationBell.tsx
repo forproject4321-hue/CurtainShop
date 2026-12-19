@@ -24,8 +24,8 @@ export function NotificationBell() {
         <>
           {/* พื้นที่ใสเต็มจอ: กดข้างนอกกล่อง = ปิด */}
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 top-full z-50 mt-2 w-80 max-h-96 overflow-y-auto rounded-xl border border-border bg-card shadow-lg">
-            <p className="border-b border-border px-4 py-3 font-semibold">แจ้งเตือน</p>
+          <div className="absolute right-0 top-full z-50 mt-2 w-80 max-h-96 overflow-y-auto rounded-xl bg-card shadow-popover">
+            <p className="border-b border-soft-line px-4 py-3 font-semibold">แจ้งเตือน</p>
             <p className="px-4 py-6 text-center text-sm text-muted-foreground">ไม่มีแจ้งเตือน</p>
           </div>
         </>

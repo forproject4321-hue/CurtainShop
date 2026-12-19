@@ -10,7 +10,11 @@
   --accent: #d4a843;
   --muted: #ede8e1;
   --muted-foreground: #7a6a58;
-  --border: #a0825033;
+  --border: #a0825033;      /* ขอบช่องกรอก ปุ่ม (ต้องชัด คนสูงอายุจะได้เห็นว่ากรอกตรงไหน) */
+  /* หลังบ้านแบบสบายตา: แยกส่วนด้วยสีพื้น + เงา แทนเส้นขอบ (ไม่ใช้กับหน้าลูกค้า LIFF) */
+  --admin-background: #f3f0eb; /* พื้นเทาอุ่น กล่องขาวจะลอยขึ้นมาเอง */
+  --soft-line: #ece8e2;        /* เส้นแบ่งในกล่อง/ตาราง เทาอ่อน ไม่แย่งสายตา */
+  --row-hover: #faf8f5;        /* พื้นแถวตอนชี้เมาส์ / ตัวเลือกที่เลือกอยู่ในเมนู */
   --admin-auth-background: #241b12;
 }
 
@@ -24,6 +28,13 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-admin-background: var(--admin-background);
+  --color-soft-line: var(--soft-line);
+  --color-row-hover: var(--row-hover);
+  /* เงากล่องหลังบ้าน → ใช้เป็นคลาส shadow-card */
+  --shadow-card: 0 1px 3px rgba(28, 20, 16, 0.06), 0 8px 24px rgba(28, 20, 16, 0.04);
+  /* เงาเมนู/กล่องที่เด้งลอยขึ้นมา (เมนูสถานะ, กล่องแจ้งเตือน) → คลาส shadow-popover */
+  --shadow-popover: 0 8px 28px rgba(28, 20, 16, 0.14);
   --color-admin-auth-background: var(--admin-auth-background);
   --font-sans: var(--font-thai);
   --font-serif: var(--font-display);

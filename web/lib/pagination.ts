@@ -5,11 +5,8 @@
 //     prisma.xxx.findMany({ ..., skip: range.skip, take: range.take })
 //     <Pagination page={range.page} totalPages={range.totalPages} ... />
 
-// จำนวนต่อหน้า (แก้ที่นี่ที่เดียว ทุกหน้าที่ใช้เปลี่ยนตาม)
-//   PAGE_SIZE      = หน้าแบบตาราง แถวเตี้ย (ค่าเริ่มต้น)
-//   CARD_PAGE_SIZE = หน้าแบบการ์ดใหญ่ เช่น ใบประเมินราคา (การ์ดสูง 20 ใบต้องเลื่อนยาวเกินไป)
+// จำนวนต่อหน้า (แก้ที่นี่ที่เดียว ทุกหน้ารายการเปลี่ยนตาม)
 export const PAGE_SIZE = 20;
-export const CARD_PAGE_SIZE = 10;
 
 // อ่านเลขหน้าจาก ?page= ค่าที่ไม่ใช่จำนวนเต็มบวก = หน้า 1
 //   "3" → 3 · undefined → 1 · "0" → 1 · "-2" → 1 · "abc" → 1 · "1.5" → 1

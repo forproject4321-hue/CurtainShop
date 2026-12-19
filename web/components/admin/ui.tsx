@@ -32,7 +32,7 @@ export function Card({ title, children, className = "", size = "sm" }: {
   title?: string; children: React.ReactNode; className?: string; size?: "sm" | "lg";
 }) {
   return (
-    <div className={`bg-card border border-border rounded-xl overflow-hidden ${className}`}>
+    <div className={`bg-card rounded-xl shadow-card overflow-hidden ${className}`}>
       {title && <p className={`${size === "lg" ? "text-lg px-5 pt-5 pb-3" : "text-sm px-4 pt-4 pb-2"} font-semibold`}>{title}</p>}
       {children}
     </div>
@@ -43,7 +43,7 @@ export function StatCard({ label, value, sub, icon: Icon, color }: {
   label: string; value: string; sub?: string; icon: LucideIcon; color: string;
 }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-4 flex items-start gap-3">
+    <div className="bg-card rounded-xl shadow-card p-4 flex items-start gap-3">
       <div className={`w-9 h-9 rounded-lg ${color} flex items-center justify-center shrink-0`}>
         <Icon size={17} className="text-white" />
       </div>
@@ -94,40 +94,21 @@ export function StatusBadge({ map, status, size }: {
   return <Badge color={color} size={size}>{label}</Badge>;
 }
 
-// แท็บกรองรายการแบบลิงก์ (?tab=...) ตัวใหญ่ กดง่าย ไม่ต้องใช้ JavaScript ฝั่ง client
-// แท็บแรกคือค่าเริ่มต้นเมื่อเปิดหน้า (ไม่มี ?tab)
-export function Tabs({ tabs, active, basePath }: {
-  tabs: { key: string; label: string; count: number }[]; active: string; basePath: string;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((t, i) => (
-        <Link
-          key={t.key}
-          href={i === 0 ? basePath : `${basePath}?tab=${t.key}`}
-          className={`px-4 py-2.5 rounded-xl text-base font-medium border transition-colors ${
-            active === t.key
-              ? "bg-primary text-primary-foreground border-primary"
-              : "bg-card text-foreground border-border hover:bg-muted"
-          }`}
-        >
-          {t.label} <span className={`ml-1 font-mono ${active === t.key ? "opacity-90" : "text-muted-foreground"}`}>({t.count})</span>
-        </Link>
-      ))}
-    </div>
-  );
-}
-
 // ปุ่มลิงก์ขนาดใหญ่ สำหรับคำสั่งหลักของแต่ละรายการ
-export function ButtonLink({ href, children, variant = "primary" }: {
-  href: string; children: React.ReactNode; variant?: "primary" | "outline" | "plain";
+export function ButtonLink({ href, children, variant = "primary", size = "md" }: {
+  href: string;
+  children: React.ReactNode;
+  variant?: "primary" | "outline" | "plain";
+  size?: "md" | "sm"; // sm = ปุ่มในแถวตาราง (เตี้ยลง แถวไม่สูงเกิน) · md = ปุ่มทั่วไป
 }) {
   // primary = ปุ่มทึบ (คำสั่งหลัก) · outline = ขอบน้ำตาล · plain = ขอบเทา (ปุ่มรอง เช่น ดูรายละเอียด ไม่ให้แย่งสายตาปุ่มหลัก)
   let style = "bg-primary text-primary-foreground hover:opacity-90";
   if (variant === "outline") style = "border-2 border-primary text-primary hover:bg-primary/10";
   if (variant === "plain") style = "border-2 border-border text-foreground hover:bg-muted";
+  let sizing = "px-5 py-3 rounded-xl text-base";
+  if (size === "sm") sizing = "px-4 py-2 rounded-lg text-sm";
   return (
-    <Link href={href} className={`inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-xl text-base font-semibold whitespace-nowrap ${style}`}>
+    <Link href={href} className={`inline-flex items-center justify-center gap-1.5 font-semibold whitespace-nowrap ${sizing} ${style}`}>
       {children}
     </Link>
   );
@@ -135,7 +116,7 @@ export function ButtonLink({ href, children, variant = "primary" }: {
 
 // ข้อความว่างพร้อมคำแนะนำ
 export function EmptyState({ children }: { children: React.ReactNode }) {
-  return <div className="bg-card border border-dashed border-border rounded-xl py-12 text-center text-base text-muted-foreground">{children}</div>;
+  return <div className="bg-card border border-dashed border-soft-line rounded-xl py-12 text-center text-base text-muted-foreground">{children}</div>;
 }
 
 // ตารางแบบง่าย: headers + rows
@@ -151,13 +132,13 @@ export function Table({ headers, children, empty, size = "sm", scrollHeight }: {
     <div className={scrollHeight ? `overflow-auto ${scrollHeight}` : "overflow-x-auto"}>
       <table className={`w-full ${lg ? "text-base" : "text-sm"}`}>
         <thead>
-          <tr className={`${headerRowClass} border-b border-border ${lg ? "text-sm" : "text-xs"} text-muted-foreground text-left`}>
+          <tr className={`${headerRowClass} border-b border-soft-line ${lg ? "text-sm" : "text-xs"} text-muted-foreground text-left`}>
             {headers.map((h) => (
               <th key={h} className={`px-4 ${lg ? "py-3" : "py-2.5"} font-semibold whitespace-nowrap`}>{h}</th>
             ))}
           </tr>
         </thead>
-        <tbody className={`[&>tr]:border-b [&>tr]:border-border [&>tr:last-child]:border-0 [&_td]:px-4 ${lg ? "[&_td]:py-4" : "[&_td]:py-3"}`}>
+        <tbody className={`[&>tr]:border-b [&>tr]:border-soft-line [&>tr:last-child]:border-0 [&_td]:px-4 ${lg ? "[&_td]:py-4" : "[&_td]:py-3"}`}>
           {children}
         </tbody>
       </table>

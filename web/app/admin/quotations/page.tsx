@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
 import { baht, ButtonLink, thDate } from "@/components/admin/ui";
 import { Pagination } from "@/components/admin/Pagination";
 import { ClickableRow } from "@/components/admin/ClickableRow";
+import {
+  daysSince, FilterPills, ListCard, ListEmpty, ListFooter, ListHeader, listHref, ListTable, MobileList,
+  Pill, RowChevron, SortHeader, WaitingDays,
+} from "@/components/admin/list-ui";
 import { PAGE_SIZE, pageRange, parsePage } from "@/lib/pagination";
 import { verifySession } from "@/lib/admin-auth";
-import { CARD_SHADOW, PAGE_BACKGROUND, SOFT_LINE } from "@/components/admin/soft-theme";
 
 const TABS = ["all", "change", "waiting", "confirmed"] as const;
 
@@ -23,9 +26,7 @@ const WAIT_WARN_DAYS = 7;
 const WAIT_LATE_DAYS = 14;
 
 // ขนาดตัวหนังสือ: ข้อมูลในตาราง 16px, ตัวรอง (หัวตาราง ป้าย มัดจำ) 14px ให้คนสูงอายุอ่านสบาย
-
-// ป้ายสถานะ: มีพื้นสีแล้วไม่ใส่ขอบ (ไม่ใช้ Badge ใน ui.tsx เพราะ Badge มีขอบ และหน้าอื่นยังใช้แบบมีขอบอยู่)
-const STATUS_PILL = "inline-block rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap";
+// ชิ้นส่วนหน้าตา (แท็บ ป้าย หัวคอลัมน์) อยู่ใน components/admin/list-ui.tsx ใช้ร่วมกับหน้าใบประเมินราคา
 
 export default async function Quotations({ searchParams }: { searchParams: Promise<{ tab?: string; page?: string; q?: string; sort?: string }> }) {
   await verifySession(); // ยังไม่ login → ไปหน้า login (กันซ้ำเผื่อ proxy พลาด)
@@ -79,52 +80,42 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
   const total = rows.reduce((s, q) => s + Number(q.total_amount), 0);
 
   return (
-    // พื้นเทาเต็มพื้นที่เนื้อหา: -m-6 หักล้าง padding ของ <main> ใน layout ให้สีพื้นชนขอบ
-    //   มือถือ: ขอบรอบกล่องแคบลง (12px) ให้เนื้อหาได้ที่มากขึ้น
-    <div className={`-m-6 min-h-[calc(100%+3rem)] p-3 sm:p-6 ${PAGE_BACKGROUND}`}>
-    <div className={`bg-card rounded-2xl ${CARD_SHADOW}`}>
-      {/* หัวการ์ด: ชื่อหน้า + แท็บกรอง (ซ้าย) · ปุ่มทำใบใหม่ (ขวา)
-          จอแคบ: ตัดบรรทัดเอง ชื่อหน้า → แท็บ → ปุ่ม (มือถือปุ่มเต็มความกว้าง) */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
-        <div>
-          <h2 className="text-xl font-bold font-serif">ใบเสนอราคา</h2>
-          <p className="text-sm text-muted-foreground tabular-nums">ทั้งหมด {rows.length} ใบ · มูลค่ารวม {baht(total)}</p>
-        </div>
+    <ListCard>
+      <ListHeader
+        title="ใบเสนอราคา"
+        sub={`ทั้งหมด ${rows.length} ใบ · มูลค่ารวม ${baht(total)}`}
+        action={<ButtonLink href="/admin/estimates"><Plus size={18} /> ทำจากใบประเมินราคา</ButtonLink>}
+      >
+        {/* เปลี่ยนแท็บ: เก็บคำค้นกับวิธีเรียงไว้ */}
         <FilterPills
           active={tab}
-          search={search}
-          sort={sort}
           tabs={[
-            { key: "all", label: "ทั้งหมด", count: found.length },
-            { key: "change", label: "รอแก้ไข", count: change.length },
-            { key: "waiting", label: "รอลูกค้ายืนยัน", count: waiting.length },
-            { key: "confirmed", label: "ลูกค้ายืนยันแล้ว", count: confirmed.length },
+            { key: "all", label: "ทั้งหมด", count: found.length, href: quotationsHref("all", search, sort) },
+            { key: "change", label: "รอแก้ไข", count: change.length, href: quotationsHref("change", search, sort) },
+            { key: "waiting", label: "รอลูกค้ายืนยัน", count: waiting.length, href: quotationsHref("waiting", search, sort) },
+            { key: "confirmed", label: "ลูกค้ายืนยันแล้ว", count: confirmed.length, href: quotationsHref("confirmed", search, sort) },
           ]}
         />
-        <div className="w-full sm:ml-auto sm:w-auto [&>a]:w-full">
-          <ButtonLink href="/admin/estimates"><Plus size={18} /> ทำจากใบประเมินราคา</ButtonLink>
-        </div>
-      </div>
+      </ListHeader>
 
-      {!list.length && <p className="px-4 sm:px-6 py-12 text-center text-base text-muted-foreground">
-          {search ? `ไม่พบใบเสนอราคาที่ตรงกับ "${search}"` : "ไม่มีใบเสนอราคาในหมวดนี้"}
-        </p>}
+      {!list.length && (
+        <ListEmpty>{search ? `ไม่พบใบเสนอราคาที่ตรงกับ "${search}"` : "ไม่มีใบเสนอราคาในหมวดนี้"}</ListEmpty>
+      )}
 
       {/* iPad + คอม: ตาราง · iPad ตั้ง (md) ซ่อนวันที่สร้าง + ผู้จัดทำ · iPad นอน (lg) โชว์วันที่ · คอม (xl) ครบทุกคอลัมน์ */}
       {list.length > 0 && (
-        <div className="hidden md:block overflow-x-auto px-6">
-          <table className="w-full text-base">
+        <ListTable>
             <thead>
-              <tr className={`border-b ${SOFT_LINE} text-left text-sm text-muted-foreground`}>
+              <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
                 <th className="py-3 pr-4 font-medium">เลขที่</th>
                 <th className="py-3 pr-4 font-medium">ลูกค้า ({tabRows.length})</th>
                 <th className="py-3 pr-4 font-medium">สถานะ</th>
-                <th className="hidden xl:table-cell py-3 pr-4 font-medium">ผู้จัดทำ</th>
-                <th className="hidden lg:table-cell py-3 pr-4 font-medium">
-                  <SortHeader label="วันที่สร้าง" sort={sort} down="newest" up="oldest" tab={tab} search={search} />
+                <th className="py-3 pr-4 font-medium hidden xl:table-cell">ผู้จัดทำ</th>
+                <th className="py-3 pr-4 font-medium hidden lg:table-cell">
+                  <SortHeader label="วันที่สร้าง" {...sortLink("newest", "oldest", sort, tab, search)} />
                 </th>
                 <th className="py-3 pr-4 font-medium text-right">
-                  <SortHeader label="รวมทั้งสิ้น" sort={sort} down="amount_high" up="amount_low" tab={tab} search={search} />
+                  <SortHeader label="รวมทั้งสิ้น" {...sortLink("amount_high", "amount_low", sort, tab, search)} />
                 </th>
                 {showWaiting && <th className="py-3 pr-4 font-medium text-center">รอมาแล้ว</th>}
                 <th className="py-3"><span className="sr-only">ดูรายละเอียด</span></th>
@@ -136,7 +127,6 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
                 <ClickableRow
                   key={q.quotation_id}
                   href={`/admin/quotations/${q.quotation_id}`}
-                  className={`border-b ${SOFT_LINE} last:border-0 hover:bg-[#faf8f5] transition-colors`}
                 >
                   {/* เลขที่: ชี้ที่แถวแล้วเปลี่ยนสี + ขีดเส้นใต้ */}
                   <td className="py-5 pr-4 whitespace-nowrap tabular-nums group-hover:text-primary group-hover:underline">
@@ -158,7 +148,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
                   </td>
 
                   {/* ผู้จัดทำ: วงกลมอักษรแรกของชื่อ แทนรูปโปรไฟล์ */}
-                  <td className="hidden xl:table-cell py-5 pr-4">
+                  <td className="py-5 pr-4 hidden xl:table-cell">
                     <span className="inline-flex items-center gap-2 whitespace-nowrap">
                       <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
                         {q.admin_name.charAt(0)}
@@ -167,7 +157,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
                     </span>
                   </td>
 
-                  <td className="hidden lg:table-cell py-5 pr-4 whitespace-nowrap text-muted-foreground tabular-nums">{thDate(q.created_at)}</td>
+                  <td className="py-5 pr-4 hidden lg:table-cell whitespace-nowrap text-muted-foreground tabular-nums">{thDate(q.created_at)}</td>
 
                   <td className="py-5 pr-4 text-right whitespace-nowrap">
                     <p className="tabular-nums">{baht(q.total_amount)}</p>
@@ -177,42 +167,36 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
                   {/* ยืนยันแล้ว = ไม่ต้องนับวัน */}
                   {showWaiting && (
                     <td className="py-5 pr-4 text-center">
-                      {!q.confirmed_at && <WaitingDays days={daysSince(q.created_at, now)} />}
+                      {!q.confirmed_at && <WaitingDays days={daysSince(q.created_at, now)} warnDays={WAIT_WARN_DAYS} lateDays={WAIT_LATE_DAYS} />}
                     </td>
                   )}
 
                   <td className="py-5 text-right">
-                    {/* ลิงก์จริงของแถว: ให้คนใช้คีย์บอร์ด Tab มากดได้ */}
-                    <Link
-                      href={`/admin/quotations/${q.quotation_id}`}
-                      aria-label="ดูรายละเอียด"
-                      className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                    >
-                      <ChevronRight size={18} />
-                    </Link>
+                    <RowChevron href={`/admin/quotations/${q.quotation_id}`} />
                   </td>
                 </ClickableRow>
               ))}
             </tbody>
-          </table>
+        </ListTable>
+      )}
+
+      {/* มือถือ: หัวคอลัมน์หายไป → ย้ายปุ่มเรียงมาไว้เหนือการ์ดแทน */}
+      {list.length > 0 && (
+        <div className="md:hidden mx-4 flex items-center gap-4 border-b border-soft-line pb-3 text-sm text-muted-foreground">
+          <span>เรียง:</span>
+          <SortHeader label="วันที่สร้าง" {...sortLink("newest", "oldest", sort, tab, search)} />
+          <SortHeader label="ยอดรวม" {...sortLink("amount_high", "amount_low", sort, tab, search)} />
         </div>
       )}
 
-
       {/* มือถือ: การ์ดทีละใบ (ตาราง 8 คอลัมน์ไม่พอที่) · กดทั้งการ์ด = เปิดใบนั้น */}
       {list.length > 0 && (
-        <div className="md:hidden px-4">
-          {/* หัวคอลัมน์หายไปบนมือถือ → ย้ายปุ่มเรียงมาไว้ตรงนี้แทน */}
-          <div className={`flex items-center gap-4 border-b ${SOFT_LINE} pb-3 text-sm text-muted-foreground`}>
-            <span>เรียง:</span>
-            <SortHeader label="วันที่สร้าง" sort={sort} down="newest" up="oldest" tab={tab} search={search} />
-            <SortHeader label="ยอดรวม" sort={sort} down="amount_high" up="amount_low" tab={tab} search={search} />
-          </div>
+        <MobileList>
           {list.map((q) => (
             <Link
               key={q.quotation_id}
               href={`/admin/quotations/${q.quotation_id}`}
-              className={`block border-b ${SOFT_LINE} py-4 last:border-0 active:bg-[#faf8f5]`}
+              className="block border-b border-soft-line py-4 last:border-0 active:bg-row-hover"
             >
               {/* บรรทัด 1: เลขที่ + สถานะ */}
               <div className="flex items-center justify-between gap-3">
@@ -226,7 +210,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
               <div className="mt-3 flex items-end justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums">
                   <span>{thDate(q.created_at)}</span>
-                  {!q.confirmed_at && <WaitingDays days={daysSince(q.created_at, now)} />}
+                  {!q.confirmed_at && <WaitingDays days={daysSince(q.created_at, now)} warnDays={WAIT_WARN_DAYS} lateDays={WAIT_LATE_DAYS} />}
                 </div>
                 <div className="text-right">
                   <p className="text-base tabular-nums">{baht(q.total_amount)}</p>
@@ -235,10 +219,10 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
               </div>
             </Link>
           ))}
-        </div>
+        </MobileList>
       )}
 
-      <div className="px-4 pb-5 sm:px-6 sm:pb-6">
+      <ListFooter>
       <Pagination
         page={range.page}
         totalPages={range.totalPages}
@@ -252,9 +236,8 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
           sort: sort === "newest" ? undefined : sort,
         }}
       />
-      </div>
-    </div>
-    </div>
+      </ListFooter>
+    </ListCard>
   );
 }
 
@@ -263,51 +246,9 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
 // ป้ายสถานะใบเสนอราคา (ใช้ทั้งตารางและการ์ดมือถือ)
 //   ยืนยันแล้ว → เขียว · ลูกค้าแจ้งแก้ → แดง · นอกนั้น → เหลือง "รอลูกค้ายืนยัน"
 function StatusPill({ confirmed, changeRequested }: { confirmed: boolean; changeRequested: boolean }) {
-  if (confirmed) return <span className={`${STATUS_PILL} bg-emerald-50 text-emerald-700`}>ลูกค้ายืนยันแล้ว</span>;
-  if (changeRequested) return <span className={`${STATUS_PILL} bg-red-50 text-red-700`}>ลูกค้าแจ้งแก้ไข</span>;
-  return <span className={`${STATUS_PILL} bg-amber-50 text-amber-700`}>รอลูกค้ายืนยัน</span>;
-}
-
-// แท็บกรองแบบเม็ดยาเล็ก วางในแถวเดียวกับชื่อหน้า (ลิงก์ ?tab= เหมือน Tabs ใน ui.tsx แต่ตัวเล็กกว่า)
-//   คำค้นกับวิธีเรียงที่ค้างอยู่ ติดไปกับลิงก์ด้วย กดเปลี่ยนแท็บแล้วไม่หาย
-function FilterPills({ tabs, active, search, sort }: {
-  tabs: { key: string; label: string; count: number }[];
-  active: string;
-  search: string;
-  sort: Sort;
-}) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {tabs.map((t) => {
-        const href = quotationsHref(t.key, search, sort);
-        const style = active === t.key
-          ? "bg-primary text-primary-foreground border-primary"
-          : `bg-card text-muted-foreground ${SOFT_LINE} hover:bg-[#faf8f5] hover:text-foreground`;
-        return (
-          <Link key={t.key} href={href} className={`rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${style}`}>
-            {t.label} <span className="tabular-nums opacity-70">{t.count}</span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
-// ป้ายจำนวนวันที่ใบเสนอราคารอลูกค้า: นานขึ้น = สีเข้มขึ้น ให้แอดมินเห็นว่าควรทักลูกค้า
-//   3 → "3 วัน" (ขาว) · 8 → "8 วัน" (เหลือง) · 15 → "15 วัน" (แดง)
-function WaitingDays({ days }: { days: number }) {
-  // สีขาวต้องมีขอบ ไม่งั้นกลืนกับพื้น · มีสีแล้วไม่ต้องมีขอบ
-  let style = `border ${SOFT_LINE} bg-card text-muted-foreground`;
-  if (days >= WAIT_LATE_DAYS) style = "bg-red-50 text-red-700";
-  else if (days >= WAIT_WARN_DAYS) style = "bg-amber-50 text-amber-700";
-  return <span className={`inline-block rounded-full px-3 py-1 text-sm font-medium whitespace-nowrap ${style}`}>{days} วัน</span>;
-}
-
-// จำนวนวันเต็มตั้งแต่วันสร้างถึงตอนนี้
-//   สร้าง 1 ธ.ค. 10:00, ตอนนี้ 3 ธ.ค. 09:00 → 1 (ยังไม่ครบ 2 วันเต็ม)
-function daysSince(createdAt: Date, now: Date): number {
-  const MS_PER_DAY = 24 * 60 * 60 * 1000;
-  return Math.floor((now.getTime() - createdAt.getTime()) / MS_PER_DAY);
+  if (confirmed) return <Pill color="emerald">ลูกค้ายืนยันแล้ว</Pill>;
+  if (changeRequested) return <Pill color="red">ลูกค้าแจ้งแก้ไข</Pill>;
+  return <Pill color="amber">รอลูกค้ายืนยัน</Pill>;
 }
 
 // ใบนี้ตรงกับคำค้นไหม: ค้นในเลขที่ ชื่อลูกค้า ชื่อโครงการ (ไม่สนตัวพิมพ์เล็ก/ใหญ่)
@@ -331,40 +272,23 @@ function matchesSearch(
 //   ("waiting", "สมชาย", "oldest") → "/admin/quotations?tab=waiting&q=สมชาย&sort=oldest"
 //   ("all", "", "newest")          → "/admin/quotations"
 function quotationsHref(tab: string, search: string, sort: Sort): string {
-  const params = new URLSearchParams();
-  if (tab !== "all") params.set("tab", tab);
-  if (search) params.set("q", search);
-  if (sort !== "newest") params.set("sort", sort);
-  if (params.size === 0) return "/admin/quotations";
-  return `/admin/quotations?${params.toString()}`;
+  let tabValue: string | undefined = tab;
+  if (tab === "all") tabValue = undefined;
+  let sortValue: string | undefined = sort;
+  if (sort === "newest") sortValue = undefined;
+  return listHref("/admin/quotations", { tab: tabValue, q: search, sort: sortValue });
 }
 
-// หัวคอลัมน์ที่กดเรียงได้: กดครั้งแรก = มาก→น้อย (down) · กดซ้ำ = สลับเป็นน้อย→มาก (up)
-//   ลูกศรบอกว่าเรียงอยู่ทางไหน · คอลัมน์ที่ไม่ได้เรียงอยู่ = ลูกศรสองทางจางๆ
-function SortHeader({ label, sort, down, up, tab, search }: {
-  label: string;
-  sort: Sort;       // วิธีเรียงตอนนี้
-  down: Sort;       // วิธีเรียงมาก→น้อยของคอลัมน์นี้ เช่น "newest"
-  up: Sort;         // วิธีเรียงน้อย→มากของคอลัมน์นี้ เช่น "oldest"
-  tab: string;
-  search: string;
-}) {
+// ลิงก์ + ลูกศรของหัวคอลัมน์ที่กดเรียงได้ (ส่งเข้า SortHeader)
+//   กดครั้งแรก = มาก→น้อย (down) · กดซ้ำ = สลับเป็นน้อย→มาก (up)
+//   ("newest", "oldest", sort="newest") → { href: ...sort=oldest, direction: "down" }
+function sortLink(down: Sort, up: Sort, sort: Sort, tab: string, search: string) {
   let nextSort = down;
   if (sort === down) nextSort = up;
-
-  let icon = <ArrowUpDown size={16} className="opacity-40" />;
-  if (sort === down) icon = <ArrowDown size={16} />;
-  if (sort === up) icon = <ArrowUp size={16} />;
-
-  const isActive = sort === down || sort === up;
-  return (
-    <Link
-      href={quotationsHref(tab, search, nextSort)}
-      className={`inline-flex items-center gap-1 hover:text-foreground ${isActive ? "text-foreground" : ""}`}
-    >
-      {label} {icon}
-    </Link>
-  );
+  let direction: "down" | "up" | null = null;
+  if (sort === down) direction = "down";
+  if (sort === up) direction = "up";
+  return { href: quotationsHref(tab, search, nextSort), direction };
 }
 
 // เรียงแถวตามวิธีที่เลือก (คืนรายการใหม่ ไม่แก้ของเดิม)

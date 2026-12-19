@@ -18,7 +18,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <Suspense>
           <TopBar avatar={<Suspense><AdminAvatar /></Suspense>} />
         </Suspense>
-        <main className="flex-1 overflow-y-auto p-6 space-y-5 print:p-0 print:overflow-visible">{children}</main>
+        {/* พื้นเทาเฉพาะหลังบ้าน (สีจาก globals.css) · มือถือขอบแคบลงให้เนื้อหาได้ที่ · ตอนพิมพ์พื้นขาว */}
+        <main className="flex-1 overflow-y-auto bg-admin-background p-3 sm:p-6 space-y-5 print:p-0 print:overflow-visible print:bg-white">{children}</main>
       </div>
     </div>
   );

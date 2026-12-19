@@ -1,1 +1,1 @@
-export { default } from "@/components/admin/PageSkeleton";
+export { default } from "@/components/admin/ListSkeleton";

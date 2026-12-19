@@ -6,9 +6,10 @@ export default function PageSkeleton() {
       <div className="h-9 w-64 rounded-lg bg-muted" />
       <div className="h-5 w-96 max-w-full rounded bg-muted" />
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {[1, 2, 3].map((i) => <div key={i} className="h-32 rounded-2xl bg-muted" />)}
+        {[1, 2, 3].map((i) => <div key={i} className="h-32 rounded-2xl bg-card shadow-card" />)}
       </div>
-      <div className="h-64 rounded-2xl bg-muted" />
+      {/* กล่องใช้สีขาว+เงาเหมือนกล่องจริง (สีเทา bg-muted จะกลืนกับพื้นเทาหลังบ้าน) */}
+      <div className="h-64 rounded-2xl bg-card shadow-card" />
     </div>
   );
 }

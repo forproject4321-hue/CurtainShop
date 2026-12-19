@@ -56,7 +56,7 @@ function Kpi({ icon: Icon, label, value, sub }: {
   sub: React.ReactNode;
 }) {
   return (
-    <div className="bg-card border border-border rounded-xl p-4 h-full">
+    <div className="bg-card rounded-xl shadow-card p-4 h-full">
       <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Icon size={16} /> {label}</p>
       <p className="text-2xl font-bold font-mono mt-1">{value}</p>
       <p className="text-xs mt-1">{sub}</p>
@@ -117,7 +117,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
       {/*   พนักงาน: ไม่ได้ดึงเงิน (รายได้/ยอดขาย = 0) → noData ขึ้นกับงานอย่างเดียว = ช่วงนี้ไม่มีงานใหม่และงานเสร็จ */}
       {/* แถบเตี้ยบรรทัดเดียว (ไม่ใช้ EmptyState เพราะกล่องสูง ดูเหมือนช่องว่างรอใส่ของ) */}
       {noData && (
-        <p className="rounded-xl border border-dashed border-border bg-card px-4 py-2.5 text-center text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed border-soft-line bg-card px-4 py-2.5 text-center text-sm text-muted-foreground">
           ไม่พบข้อมูลในช่วงเวลานี้ ({R.current})
         </p>
       )}
@@ -177,7 +177,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
                 </ul>
               </>
             )}
-            <p className="text-xs text-muted-foreground border-t border-border pt-3">
+            <p className="text-xs text-muted-foreground border-t border-soft-line pt-3">
               จากใบเสนอราคาที่ลูกค้ายืนยัน{R.current} · {R.prev} {baht(salesPrevious)}
             </p>
           </div>
@@ -251,7 +251,7 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             ))}
           </Table>
           {/* แดชบอร์ดแสดงแค่ 5 ใบล่าสุด รายการทั้งหมด (แบ่งหน้า + ค้นหา) อยู่ในหน้าใบเสนอราคา */}
-          <div className="border-t border-border px-4 py-2.5 text-right">
+          <div className="border-t border-soft-line px-4 py-2.5 text-right">
             <Link href="/admin/quotations" className="text-sm font-medium text-primary hover:underline">
               ดูใบเสนอราคาทั้งหมด →
             </Link>

@@ -41,7 +41,7 @@ export function Pagination({ page, totalPages, totalRows, from, to, basePath, qu
   return (
     <nav aria-label="เปลี่ยนหน้า" className="flex flex-wrap items-center justify-between gap-3 pt-2">
       <p className="text-sm text-muted-foreground">
-        แสดง <span className="font-mono">{from}–{to}</span> จาก <span className="font-mono">{totalRows}</span> รายการ
+        แสดง <span className="tabular-nums">{from}–{to}</span> จาก <span className="tabular-nums">{totalRows}</span> รายการ
       </p>
 
       {totalPages > 1 && (

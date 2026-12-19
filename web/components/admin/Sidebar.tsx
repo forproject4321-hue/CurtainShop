@@ -62,9 +62,9 @@ export function Sidebar() {
       {/* พื้นหลังมืดตอนกางบน iPad: กด = หุบ */}
       {open && <div className="fixed inset-0 z-30 bg-black/30 xl:hidden" onClick={() => setOpen(false)} />}
       {/* กาง = แผงเมนูทึบ · หุบบนมือถือ = เหลือแค่ปุ่ม ☰ ใส ไม่มีกรอบ · หุบบน iPad = แถบไอคอน 64px */}
-      <aside className={`${open ? "fixed inset-y-0 left-0 z-40 w-56 shadow-xl bg-card border-r" : "fixed top-3 left-3 z-40 h-10 w-10 sm:static sm:h-full sm:w-16 sm:bg-card sm:border-r"} xl:static xl:h-full xl:w-56 xl:shadow-none xl:bg-card xl:border-r border-border flex flex-col`}>
+      <aside className={`${open ? "fixed inset-y-0 left-0 z-40 w-56 shadow-xl bg-card border-r" : "fixed top-3 left-3 z-40 h-10 w-10 sm:static sm:h-full sm:w-16 sm:bg-card sm:border-r"} xl:static xl:h-full xl:w-56 xl:shadow-none xl:bg-card xl:border-r border-soft-line flex flex-col`}>
       {/* หัวเมนู: มือถือตอนหุบ = เหลือแค่ปุ่ม ☰ เต็มกล่องลอย */}
-      <div className={`${open ? "px-4 py-4 border-b" : "h-full justify-center sm:h-auto sm:justify-start sm:px-4 sm:py-4 sm:border-b"} border-border flex items-center gap-2.5`}>
+      <div className={`${open ? "px-4 py-4 border-b" : "h-full justify-center sm:h-auto sm:justify-start sm:px-4 sm:py-4 sm:border-b"} border-soft-line flex items-center gap-2.5`}>
         {/* โลโก้: หุบอยู่ = ซ่อน (ที่ไม่พอ เหลือแค่ปุ่ม ☰) */}
         <div className={`${open ? "flex" : "hidden xl:flex"} w-8 h-8 shrink-0 bg-primary rounded-xl items-center justify-center`}>
           <Scissors size={15} className="text-white" />
@@ -99,7 +99,7 @@ export function Sidebar() {
           </Link>
         ))}
       </nav>
-      <div className={`${open ? "" : "hidden sm:block"} border-t border-border p-2.5 print:hidden`}>
+      <div className={`${open ? "" : "hidden sm:block"} border-t border-soft-line p-2.5 print:hidden`}>
         <button
           type="button"
           onClick={openConfirm}

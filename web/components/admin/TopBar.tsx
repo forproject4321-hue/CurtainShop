@@ -23,7 +23,7 @@ export function TopBar({ avatar }: { avatar: React.ReactNode }) {
   // มือถือ: เว้นซ้าย 64px ให้ปุ่ม ☰ ของเมนู (Sidebar.tsx) ไม่ทับชื่อหน้า
   // ซ้าย = ชื่อหน้า · ขวา = ช่องค้นหา กระดิ่ง รูปแอดมิน
   return (
-    <header className="h-16 shrink-0 bg-card border-b border-border pl-16 pr-4 sm:px-6 flex items-center gap-4 print:hidden">
+    <header className="h-16 shrink-0 bg-card border-b border-soft-line pl-16 pr-4 sm:px-6 flex items-center gap-4 print:hidden">
       {/* มือถือ + มีช่องค้นหา: ซ่อนชื่อหน้า (ในหน้ามีหัวข้ออยู่แล้ว) ให้ช่องค้นหาได้ที่ */}
       <p className={`text-base font-semibold whitespace-nowrap ${placeholder ? "hidden sm:block" : ""}`}>{current?.label ?? ""}</p>
       <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-3 sm:flex-none sm:gap-6">
