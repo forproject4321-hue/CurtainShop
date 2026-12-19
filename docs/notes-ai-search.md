@@ -1,6 +1,6 @@
 # โน้ต: AI Search (ค้นหาลายผ้าด้วยข้อความ)
 
-อัปเดต 9 ธ.ค. 2569 · **ฝั่ง ai-server ค้นหาได้แล้ว (`POST /search/text`)** · **หน้า `/liff/catalog` ค้นด้วย AI ได้แล้ว (กด Enter)** · ไม่ต้องแก้ฐานข้อมูลแล้ว
+อัปเดต 15 ธ.ค. 2569 · **ค้นด้วยข้อความใช้ได้แล้ว** (`POST /search/text` · หน้า `/liff/catalog` กด Enter) · **ค้นด้วยรูปใช้ได้แล้ว** (`POST /search/image` · ปุ่มกล้อง, ข้อ 7) · ไม่ต้องแก้ฐานข้อมูลแล้ว
 
 ## 1. ภาพรวม
 
@@ -145,3 +145,98 @@ cd ai-server
 - [ ] เอาผลกี่อันดับ และตัดผลที่ `score` ต่ำกว่าเท่าไหร่ทิ้ง → ตอนนี้ใช้ 20 อันดับ เกณฑ์ 0.45 ลองใช้จริงแล้วค่อยปรับ (ดูผลทดสอบข้อ 5)
 - [ ] สินค้า 3 ตัวที่ข้อมูลน้อย (ข้อ 5) จะเติมข้อมูลไหม
 - [ ] เติมคำที่ลูกค้าใช้แต่ข้อมูลร้านไม่มี (เช่น "น้ำเงิน", "ราวไม้", "เหมาะกับคอนโด") ลงใน tags ของสินค้าไหม → เติมแล้วต้องรันสคริปต์สร้างเวกเตอร์ใหม่
+
+## 7. ค้นด้วยรูป (ปุ่มกล้อง) ✅ ใช้ได้แล้ว (เหลือตั้งเกณฑ์คะแนนจากรูปจริง)
+
+### ตัดสินใจแล้ว
+- **โมเดล: OpenCLIP `ViT-H-14` + น้ำหนัก `laion2b_s32b_b79k`** (โค้ดและน้ำหนัก MIT ใช้เชิงพาณิชย์ได้)
+  - ให้เวกเตอร์ **1024 พอดี** คอลัมน์ `vector_data` ใน DB ล็อกไว้ที่ `vector(1024)` เลยไม่ต้องแก้ DB
+  - ดาวน์โหลดครั้งแรกราว 4 GB / บนการ์ดจอใช้ **fp16** กินราว 2 GB (การ์ด 6 GB มี BGE-M3 ใช้อยู่แล้วราว 2.2 GB)
+- **เวกเตอร์รูป 88 แถวเดิมใช้ได้เลย** (เช็ก 15 ธ.ค.) เอารูป BK-102 เข้า ViT-H-14 แล้วเทียบกับแถวเดิมใน DB ได้คะแนน 1.000 กับ BK-102 = แถวเดิมสร้างจากโมเดลตัวเดียวกันนี้ ไม่ต้องสร้างใหม่ (เทียบได้เฉพาะเวกเตอร์ที่มาจากโมเดลเดียวกันเท่านั้น)
+- รูปสินค้ามี 89/100 ตัว อยู่บน R2 (`.../seed/swatches/<รหัส>.jpg`) มี 1 ตัวลิงก์เป็น `example.com` (รูปปลอม ต้องข้าม)
+- ⚠️ **เวกเตอร์รูป (CLIP) กับเวกเตอร์ข้อความ (BGE-M3) เป็นคนละ "ภาษา" ห้ามเทียบข้ามกัน** แยกด้วย `embedding_type` = `'image'` / `'text'` เสมอ
+
+### แผน 4 ขั้น
+```
+ลูกค้ากดปุ่มกล้อง → เลือกรูป
+  └─ POST /api/liff/catalog/search-image   (เว็บ, ขั้นที่ 4)
+       └─ POST /search/image                (ai-server, ขั้นที่ 3)
+            รูป → embed_image() → เทียบกับเวกเตอร์ 'image' ใน DB → [{ product_id, score }]
+```
+| ขั้น | งาน | สถานะ |
+|---|---|---|
+| 1 | ติดตั้ง OpenCLIP + เขียน `ai-server/app/services/image_embedder.py` (`embed_image(image) → list[float]` ยาว 1024) | ✅ |
+| 2 | สคริปต์ `ai-server/tools/build_image_embeddings.py` โหลดรูปสินค้า → สร้างเวกเตอร์ → ลบเวกเตอร์รูปเก่าทั้งหมดแล้วใส่ใหม่ (มี `--dry-run`) | ✅ เขียนแล้ว dry-run ผ่าน (88/88) ยังไม่ต้องรันจริง เก็บไว้ใช้ตอนเพิ่ม/เปลี่ยนรูปสินค้า |
+| 3 | `POST /search/image` ใน ai-server รับไฟล์รูป (`UploadFile`) / ให้ `search_products()` รับ `embedding_type` เพิ่ม | ✅ |
+| 4 | route เว็บ `POST /api/liff/catalog/search-image` (ส่งต่อ FormData) + ต่อปุ่มกล้องในหน้า catalog | ✅ |
+
+### ใช้งานยังไง
+- **ai-server `POST /search/image`**: ฟอร์มอัปโหลด (multipart) ช่อง `image` (ไฟล์รูป) + `limit` (1–50 ไม่ส่ง = 20) → ตอบหน้าตาเดียวกับ `/search/text` / ไม่ใช่รูป หรือรูปเสีย → `400` / เกิน 10 MB → `413`
+- **เว็บ `POST /api/liff/catalog/search-image`**: รับ FormData `image` → ตอบ `{ results: [{ product_id, score }] }` / ไม่ใช่รูป → `400` / เกิน 10 MB → `413` / ai-server ล่ม → `503`
+- env ใหม่ใน `web/.env.local`: `AI_IMAGE_MIN_SCORE=0` (แยกจากเกณฑ์ข้อความ เพราะคะแนนรูปสูงกว่ามาก)
+- **หน้า catalog**: กดกล้อง → เลือกรูป → ค้นทันที แสดงเฉพาะสินค้าที่ AI ส่งกลับมา เรียงตามความคล้าย ใต้หัวข้อขึ้นว่า "เรียงตามความคล้ายกับรูปที่เลือก"
+  - ค้นด้วยรูปกับข้อความใช้ทีละอย่าง: เลือกรูป = ล้างคำค้น / กด Enter ค้นข้อความ = ยกเลิกรูป
+  - กด ✕ = กลับไปแสดงสินค้าทั้งหมด / กด ✕ ระหว่างรอ หรือเลือกรูปใหม่ = ผลของรอบเก่าถูกทิ้ง (ใช้เลขรอบ `photoRequest`)
+  - ค้นไม่สำเร็จ = แถบรูปขึ้นข้อความสีแดง (รูปไม่มีวิธีค้นแบบเดิมให้ถอย ต่างจากข้อความ)
+  - ตัวกรองหมวด / ราคาใช้คู่ได้ ถ้าเลือกเรียงตามราคา ราคามาก่อนความคล้าย
+
+### ผลทดสอบ (15 ธ.ค. · ใช้รูปจากแคตตาล็อกเอง)
+| รูปที่ส่ง | อันดับต้นๆ |
+|---|---|
+| BK-102 (ผ้าขาวสีพื้น) | BK-102 1.000 → SH-203 0.966, SH-205 0.946, SH-202 0.942 (ขาว/เบจหมด) |
+| FL-601 (ดอกไม้ขาว-ชมพู) | FL-601 1.000 → FL-603 0.883, FL-606 0.841, FL-605 0.836 (ลายดอกไม้หมด) |
+| KD-752 (จุดชมพู-ขาว) | KD-752 1.000 → KD-754 0.885, KD-751 0.869, KD-703 0.867 (ลายเด็กหมด) |
+
+- อันดับรองเป็นลายประเภทเดียวกัน = โมเดลจับ "ลาย" ได้ ไม่ใช่แค่สี
+- ⚠️ **ยังไม่ได้ลองรูปจริง** (ถ่ายจากมือถือ / รูปจากเน็ต) คะแนนจะต่ำกว่านี้ ลองแล้วค่อยตั้ง `AI_IMAGE_MIN_SCORE`
+- สินค้า 12 ตัวไม่มีรูป ค้นด้วยรูปไม่เจอ: BK-101, SH-201 + อุปกรณ์ 10 ตัว (RL-01~04, RD-01, HK-01, TB-01~02, MT-01, RM-01) → ใส่รูปแล้วรัน `tools.build_image_embeddings`
+- โหลดรูปจาก R2 ด้วย Python ต้องตั้ง `User-Agent` เอง ไม่งั้น Cloudflare ตอบ `403`
+
+### ขั้นที่ 1: วิธีติดตั้ง (ใน `ai-server`)
+```powershell
+# torchvision ต้องลงจาก index cu126 ก่อน ถ้าปล่อยให้ pip ลงเองจะได้รุ่น CPU แล้วอาจลาก torch การ์ดจอพัง
+.\.venv\Scripts\python.exe -m pip install torchvision --index-url https://download.pytorch.org/whl/cu126
+.\.venv\Scripts\python.exe -m pip install open_clip_torch python-multipart
+# เช็กว่าการ์ดจอยังใช้ได้ ต้องได้ "...+cu126 True"
+.\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.cuda.is_available())"
+```
+เพิ่มใน `requirements.txt`: `open_clip_torch`, `python-multipart` (torchvision เขียนหมายเหตุไว้ว่าลงแยกเหมือน torch)
+
+เพิ่มใน `ai-server/.env`:
+```
+IMAGE_MODEL_NAME=ViT-H-14
+IMAGE_PRETRAINED=laion2b_s32b_b79k
+```
+และแก้ comment บนสุดของ `.env` ที่เขียนว่า "ตัวอ่านรูป + ตัวอ่านข้อความ ใช้คู่กัน" (ผิด) เป็น "BGE-M3 อ่านข้อความ / OpenCLIP อ่านรูป คนละโมเดล เทียบข้ามกันไม่ได้"
+
+จุดสำคัญใน `image_embedder.py` (เขียนเลียนแบบ `embedder.py`):
+- `open_clip.create_model_and_transforms(IMAGE_MODEL_NAME, pretrained=IMAGE_PRETRAINED, device=DEVICE, precision="fp16" ถ้า cuda / "fp32" ถ้า cpu)` แล้ว `model.eval()`
+- เช็ก `model.visual.output_dim == EMBEDDING_DIM` ไม่ตรง = `raise`
+- `embed_image()`: `image.convert("RGB")` → `preprocess(...)` → `.unsqueeze(0)` → `.to(DEVICE, dtype=float16 หรือ float32 ให้ตรงกับ precision)` (ไม่แปลง dtype = error เพราะโมเดลเป็น fp16 แต่รูปเป็น fp32)
+- ใน `torch.no_grad()`: `model.encode_image(...)` แล้วหารด้วย `.norm(dim=-1, keepdim=True)` (normalize ให้ยาว 1 เหมือนฝั่งข้อความ) → `[0].float().cpu().tolist()`
+- ทดสอบใน `if __name__ == "__main__":` โหลดรูป BK-102, BK-105 (สีพื้นทั้งคู่) กับ FL-601 (ลายดอกไม้) จาก R2 แล้วเทียบ: **สีพื้น vs สีพื้น ต้องได้คะแนนมากกว่า สีพื้น vs ลายดอกไม้**
+- รัน: `.\.venv\Scripts\python.exe -m app.services.image_embedder`
+
+### ค้างจาก text search (ทำทีหลัง)
+- bug รหัสสินค้า "BK-105" → BK-101 ขึ้นก่อน (ดูข้อ 5) แก้ในหน้าเว็บ: สินค้าที่มีคำตรงตัวขึ้นก่อนเสมอ แล้วค่อยเรียงตามคะแนน AI
+- ความเร็ว (performance) ของ text search
+
+## 8. ตั้งค่าเครื่องใหม่ (เช็กลิสต์)
+
+ไฟล์ `.env` / `.env.local` / `.venv` / `node_modules` **ไม่อยู่ใน git** ต้องทำเองทุกเครื่อง
+
+**เว็บ (`web/`)**
+- [ ] Node.js **22 LTS ขึ้นไป** (Prisma ไม่รับ 20.17) → เช็ก `node -v`
+- [ ] PowerShell บล็อก `npm` (`UnauthorizedAccess`) → `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` แล้วเปิด terminal ใหม่ (หรือใช้ `npm.cmd` แทน `npm`)
+- [ ] `npm install` แล้ว `npx prisma generate` (สร้าง `lib/generated/prisma` ไม่แตะ DB / **ห้าม** `prisma migrate`)
+- [ ] สร้าง `web/.env.local` จาก `.env.example`: `PGHOST` `PGPORT` `PGDATABASE` `PGUSER` `PGPASSWORD` + `LIFF_MOCK=true` + บล็อก AI 4 ตัวในข้อ 3 (Next ไม่อ่าน `web.env`)
+- [ ] `npx tsc --noEmit` ผ่าน → `npm run dev` → เปิด `http://localhost:3000/liff/catalog`
+
+**ai-server (`ai-server/`)**
+- [ ] Python 3.11 → `python -m venv .venv`
+- [ ] ลง torch รุ่นการ์ดจอ (cu126) ก่อน แล้ว `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` (ถ้าทำขั้นที่ 1 ของข้อ 7 แล้ว ให้ลง torchvision จาก cu126 ก่อนด้วย)
+- [ ] สร้าง `ai-server/.env`: `API_KEY` (ตรงกับ `AI_SERVER_API_KEY` ฝั่งเว็บ) `DATABASE_URL` `TEXT_MODEL_NAME=BAAI/bge-m3` `EMBEDDING_DIM=1024` `DEVICE=cuda` (ไม่มีการ์ดจอ NVIDIA ใช้ `cpu`) `IMAGE_MODEL_NAME` `IMAGE_PRETRAINED` (สคริปต์ใน `tools/` ใช้ `DATABASE_URL` ตัวเดียวกัน ไม่ต้องมี `PG*`)
+- [ ] `.\.venv\Scripts\python.exe -m uvicorn app.main:app --port 8000` → เปิด `http://localhost:8000/health` ต้องได้ `{"status": "ok"}`
+- [ ] รอบแรกโหลดโมเดล BGE-M3 (~2 GB) และ ViT-H-14 (~4 GB ถ้าทำค้นด้วยรูปแล้ว) นานหน่อย
+
+รหัสลับทั้งหมด (API key, รหัส DB) ส่งกันทางแชทส่วนตัว **ห้าม commit**

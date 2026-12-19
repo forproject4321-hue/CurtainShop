@@ -11,6 +11,10 @@ python-dotenv
 # ค้นหาสินค้าด้วยข้อความ (BGE-M3)
 sentence-transformers
 
-# บันทึกเวกเตอร์ลงฐานข้อมูล (ใช้ใน tools/build_embeddings.py)
+# บันทึกเวกเตอร์ลงฐานข้อมูล (ใช้ใน tools/build_embeddings.py, services/search.py)
 psycopg[binary]
-pgvector
+
+# ค้นหาสินค้าด้วยรูป (OpenCLIP ViT-H-14, MIT) / torchvision ลงแยกจาก index cu126 เหมือน torch
+open_clip_torch
+# FastAPI รับไฟล์อัปโหลด (ค้นด้วยรูป)
+python-multipart
