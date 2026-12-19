@@ -8,6 +8,8 @@ const baseConfig = createJestConfig({
   testEnvironment: "node", // เทสแค่ฟังก์ชันฝั่งเซิร์ฟเวอร์ ไม่ต้องจำลองหน้าเว็บ
   // ให้ jest.mock("@/lib/...") รู้จักทางลัด @/ เหมือน tsconfig.json (@/lib/prisma → ./lib/prisma)
   moduleNameMapper: { "^@/(.*)$": "<rootDir>/$1" },
+  // e2e/ = เทสหน้าเว็บของ Playwright (รันด้วย npx playwright test) ไม่ใช่ของ Jest
+  testPathIgnorePatterns: ["/node_modules/", "/e2e/"],
 });
 
 export default async function jestConfig() {

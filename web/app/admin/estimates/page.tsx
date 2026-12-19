@@ -75,17 +75,17 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
         <ListEmpty><EmptyText tab={tab} search={search} /></ListEmpty>
       )}
 
-      {/* iPad + คอม: ตาราง · iPad ตั้ง (md) ซ่อนวันที่ส่ง รอมาแล้ว จำนวนรายการ · iPad นอน (lg) โชว์วันที่ + รอมาแล้ว · คอม (xl) ครบ */}
+      {/* ตาราง: iPad นอน (lg) ซ่อนจำนวนรายการ + วันที่ส่ง (ดูความเก่าจาก "รอมาแล้ว" แทน) · คอม (xl) ครบ · มือถือ + iPad ตั้ง ใช้การ์ดด้านล่าง */}
       {list.length > 0 && (
         <ListTable>
             <thead>
               <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
-                <th className="py-3 pr-4 font-medium">เลขที่</th>
+                <th className="py-3 pr-4 font-medium whitespace-nowrap">เลขที่</th>
                 <th className="py-3 pr-4 font-medium">ลูกค้า</th>
                 <th className="py-3 pr-4 font-medium hidden xl:table-cell">รายการ</th>
-                <th className="py-3 pr-4 font-medium hidden lg:table-cell">วันที่ส่ง</th>
-                {/* pr-10: ตัวเลขชิดขวา ถัดไปเป็นป้ายสถานะชิดซ้าย เว้น 40px ไม่งั้นสองช่องดูติดกัน */}
-                <th className="py-3 pr-10 font-medium text-right">ราคาประเมิน</th>
+                <th className="py-3 pr-4 font-medium hidden xl:table-cell">วันที่ส่ง</th>
+                {/* pr-10: ตัวเลขชิดขวา ถัดไปเป็นป้ายสถานะชิดซ้าย เว้น 40px ไม่งั้นสองช่องดูติดกัน · iPad นอน เว้น 24px พอ (ที่แคบ) */}
+                <th className="py-3 pr-6 xl:pr-10 font-medium text-right">ราคาประเมิน</th>
                 {showWaiting && <th className="py-3 pr-4 font-medium hidden lg:table-cell text-center">รอมาแล้ว</th>}
                 <th className="py-3 pr-4 font-medium">สถานะ</th>
                 <th className="py-3 pr-4 font-medium">เบอร์โทร</th>
@@ -105,7 +105,7 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
                     {/* เลขที่: ชี้ที่แถวแล้วเปลี่ยนสี + ขีดเส้นใต้ */}
                     <td className="py-5 pr-4 whitespace-nowrap tabular-nums group-hover:text-primary group-hover:underline">#{estimate.estimate_id}</td>
 
-                    <td className="py-5 pr-4 min-w-44">
+                    <td className="py-5 pr-4 min-w-40">
                       <CustomerCell estimate={estimate} />
                     </td>
 
@@ -113,9 +113,9 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
                       {estimate.item_count} รายการ · {estimate.set_count} ชุด
                     </td>
 
-                    <td className="py-5 pr-4 hidden lg:table-cell whitespace-nowrap text-muted-foreground tabular-nums">{thDate(estimate.created_at)}</td>
+                    <td className="py-5 pr-4 hidden xl:table-cell whitespace-nowrap text-muted-foreground tabular-nums">{thDate(estimate.created_at)}</td>
 
-                    <td className="py-5 pr-10 text-right whitespace-nowrap tabular-nums">{baht(estimate.total_price)}</td>
+                    <td className="py-5 pr-6 xl:pr-10 text-right whitespace-nowrap tabular-nums">{baht(estimate.total_price)}</td>
 
                     {/* นับวันเฉพาะใบที่ยังไม่ได้ติดต่อ */}
                     {showWaiting && (
@@ -130,7 +130,7 @@ export default async function Estimates({ searchParams }: { searchParams: Promis
                       <ContactStatus estimate={estimate} stage={stage} />
                     </td>
 
-                    <td className="py-5 pr-4">
+                    <td className="py-5 pr-4 whitespace-nowrap">
                       <PhoneLink phone={estimate.phone} />
                     </td>
 

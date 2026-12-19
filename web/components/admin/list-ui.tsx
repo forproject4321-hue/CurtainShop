@@ -5,7 +5,7 @@
 //     <ListCard>
 //       <ListHeader> <FilterPills /> </ListHeader>
 //       <ListEmpty> (ไม่มีรายการ)
-//       <ListTable> (iPad + คอม)   <MobileList> (มือถือ)
+//       <ListTable> (iPad แนวนอน + คอม)   <MobileList> (มือถือ + iPad แนวตั้ง)
 //       <ListFooter> <Pagination /> </ListFooter>
 //     </ListCard>
 import Link from "next/link";
@@ -87,26 +87,27 @@ export function FilterPills({ tabs, active }: {
 }
 
 // ============================================================
-// บล็อก 3: ตาราง (iPad + คอม) และรายการการ์ด (มือถือ)
+// บล็อก 3: ตาราง (iPad แนวนอน + คอม) และรายการการ์ด (มือถือ + iPad แนวตั้ง)
 // ============================================================
 
-// กล่องตาราง (iPad + คอม): เลื่อนซ้ายขวาได้ถ้าจอแคบ · มือถือซ่อน (ใช้ MobileList แทน)
+// กล่องตาราง (จอกว้าง 1024px ขึ้นไป = iPad แนวนอน + คอม) · จอแคบกว่านี้ซ่อน ใช้ MobileList แทน
+//   iPad แนวตั้ง (768px) ตารางล้นกล่อง คอลัมน์ท้ายถูกตัด (เทส e2e เช็กไว้) → ใช้การ์ดแทน
 //   หน้าตาของแต่ละช่อง (ระยะ, ชิดซ้าย/ขวา) เขียนที่ <th>/<td> ในหน้านั้นเอง แก้ช่องไหนก็แก้ตรงนั้น
 //     หัวตาราง: <tr className="border-b border-soft-line text-left text-sm text-muted-foreground"> · <th className="py-3 pr-4 font-medium">
 //     ช่อง:     <td className="py-5 pr-4">
 //   เส้นแบ่งแถว + สีตอนชี้เมาส์ อยู่ที่ ClickableRow
 export function ListTable({ children }: { children: React.ReactNode }) {
   return (
-    <div className="hidden md:block overflow-x-auto px-6">
+    <div className="hidden lg:block overflow-x-auto px-6">
       <table className="w-full text-base">{children}</table>
     </div>
   );
 }
 
-// กล่องรายการการ์ดบนมือถือ · iPad ขึ้นไปซ่อน (ใช้ ListTable)
+// กล่องรายการการ์ด (มือถือ + iPad แนวตั้ง) · จอ 1024px ขึ้นไปซ่อน (ใช้ ListTable)
 //   การ์ดแต่ละใบใส่เส้นแบ่งเอง: className="border-b border-soft-line py-4 last:border-0"
 export function MobileList({ children }: { children: React.ReactNode }) {
-  return <div className="md:hidden px-4">{children}</div>;
+  return <div className="lg:hidden px-4">{children}</div>;
 }
 
 // หัวคอลัมน์ที่กดเรียงได้ · direction = คอลัมน์นี้เรียงอยู่ทางไหน (null = ไม่ได้เรียงด้วยคอลัมน์นี้)

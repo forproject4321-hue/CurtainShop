@@ -1,6 +1,6 @@
 // โครงเทาๆ ตอนรอโหลดหน้ารายการแบบตาราง (ใบเสนอราคา, ใบประเมินราคา)
 //   หน้าตาเดียวกับหน้าจริงที่ใช้ list-ui.tsx (กล่องขาว + หัวกล่อง + แถวตาราง) จะได้ไม่กระพริบเปลี่ยนรูป
-//   iPad + คอม = แถวตาราง · มือถือ = การ์ด
+//   iPad แนวนอน + คอม = แถวตาราง · มือถือ + iPad แนวตั้ง = การ์ด (ตรงกับ ListTable / MobileList)
 //   วิธีใช้: loading.tsx ของหน้านั้นเขียนบรรทัดเดียว export { default } from "@/components/admin/ListSkeleton";
 // จำนวนแถวโครงที่โชว์ (แค่ให้เต็มจอพอดี ไม่ต้องเท่าจำนวนจริง)
 const SKELETON_ROWS = [1, 2, 3, 4, 5, 6];
@@ -25,8 +25,8 @@ export default function ListSkeleton() {
           <div className="h-12 w-full rounded-xl bg-muted sm:ml-auto sm:w-52" />
         </div>
 
-        {/* iPad + คอม: แถวตาราง */}
-        <div className="hidden md:block px-6 pb-6">
+        {/* iPad แนวนอน + คอม: แถวตาราง */}
+        <div className="hidden lg:block px-6 pb-6">
           <div className="border-b border-soft-line py-3">
             <Bar className="h-4 w-full max-w-3xl" />
           </div>
@@ -45,8 +45,8 @@ export default function ListSkeleton() {
           ))}
         </div>
 
-        {/* มือถือ: การ์ด */}
-        <div className="md:hidden px-4 pb-5">
+        {/* มือถือ + iPad แนวตั้ง: การ์ด */}
+        <div className="lg:hidden px-4 pb-5">
           {SKELETON_ROWS.map((row) => (
             <div key={row} className="space-y-2.5 border-b border-soft-line py-4 last:border-0">
               <div className="flex justify-between">

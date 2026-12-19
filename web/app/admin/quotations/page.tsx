@@ -103,12 +103,12 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
         <ListEmpty>{search ? `ไม่พบใบเสนอราคาที่ตรงกับ "${search}"` : "ไม่มีใบเสนอราคาในหมวดนี้"}</ListEmpty>
       )}
 
-      {/* iPad + คอม: ตาราง · iPad ตั้ง (md) ซ่อนวันที่สร้าง + ผู้จัดทำ · iPad นอน (lg) โชว์วันที่ · คอม (xl) ครบทุกคอลัมน์ */}
+      {/* ตาราง: iPad นอน (lg) ซ่อนผู้จัดทำ · คอม (xl) ครบทุกคอลัมน์ · มือถือ + iPad ตั้ง ใช้การ์ดด้านล่าง */}
       {list.length > 0 && (
         <ListTable>
             <thead>
               <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
-                <th className="py-3 pr-4 font-medium">เลขที่</th>
+                <th className="py-3 pr-4 font-medium whitespace-nowrap">เลขที่</th>
                 <th className="py-3 pr-4 font-medium">ลูกค้า</th>
                 <th className="py-3 pr-4 font-medium">สถานะ</th>
                 <th className="py-3 pr-4 font-medium hidden xl:table-cell">ผู้จัดทำ</th>
@@ -183,7 +183,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
 
       {/* มือถือ: หัวคอลัมน์หายไป → ย้ายปุ่มเรียงมาไว้เหนือการ์ดแทน */}
       {list.length > 0 && (
-        <div className="md:hidden mx-4 flex items-center gap-4 border-b border-soft-line pb-3 text-sm text-muted-foreground">
+        <div className="lg:hidden mx-4 flex items-center gap-4 border-b border-soft-line pb-3 text-sm text-muted-foreground">
           <span>เรียง:</span>
           <SortHeader label="วันที่สร้าง" {...sortLink("newest", "oldest", sort, tab, search)} />
           <SortHeader label="ยอดรวม" {...sortLink("amount_high", "amount_low", sort, tab, search)} />

@@ -40,6 +40,14 @@ function QuantityText({ item }: { item: ItemRow }) {
   );
 }
 
+// จำนวนแบบบรรทัดเดียว (การ์ดบนมือถือ ที่ไม่มีที่ให้ขึ้นบรรทัดใหม่)
+//   ผ้าม่าน → "1 หน้าต่าง (11.00 ตร.ม.)" · ราง 2 เมตร → "2 เมตร"
+function quantityInline(item: ItemRow): string {
+  const billed = lineArea(item, item.price_unit) ?? item.quantity;
+  if (!isAreaUnit(item.price_unit)) return `${billed} ${item.price_unit}`;
+  return `${item.quantity} หน้าต่าง (${billed.toFixed(2)} ${item.price_unit})`;
+}
+
 // ตารางรายการสินค้า: iPad + คอม = ตาราง · มือถือ = การ์ดทีละรายการ (ตาราง 5 คอลัมน์แคบเกินบนมือถือ)
 export function ItemTable({ items }: { items: ItemRow[] }) {
   return (
@@ -88,7 +96,7 @@ export function ItemTable({ items }: { items: ItemRow[] }) {
             </div>
             <p className="mt-1 text-sm text-muted-foreground tabular-nums">
               {sizeText(item) !== "-" && <>{sizeText(item)} · </>}
-              <QuantityText item={item} /> · {baht(item.unit_price)} ต่อ {item.price_unit}
+              {quantityInline(item)} · {baht(item.unit_price)} ต่อ {item.price_unit}
             </p>
           </div>
         ))}

@@ -12,6 +12,9 @@
 
 # testing
 /coverage
+# ผลเทส Playwright (รูปจอ + รายงาน) สร้างใหม่ทุกครั้งที่รัน
+/e2e-results
+/e2e-report
 
 # next.js
 /.next/
