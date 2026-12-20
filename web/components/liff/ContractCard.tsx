@@ -58,11 +58,11 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
         {c.status === "pending" && <Tag tone="amber">{c.review_note ? "ต้องแก้ไข" : "รอเซ็น"}</Tag>}
       </div>
 
-      {/* TODO: ยังไม่เปิดไฟล์ (c.file_url) ปุ่มไว้ก่อน */}
-      <button type="button"
+      {/* เปิดไฟล์ที่ร้านส่ง (R2) ในหน้าใหม่ */}
+      <a href={c.file_url} target="_blank" rel="noreferrer"
         className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-lg font-semibold bg-muted text-foreground">
         <FileText size={20} /> เปิดอ่านใบสัญญา
-      </button>
+      </a>
 
       {waitingSign && (
         <>
@@ -74,12 +74,14 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
             <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
               className="mt-2 block w-full text-base file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-muted file:font-medium" />
           </label>
-          {/* ตัวอย่างไฟล์ที่เลือก ให้ดูก่อนกดส่ง: รูป → แสดงรูป · PDF → เปิดในกรอบ */}
+          {/* ตัวอย่างไฟล์ที่เลือก ให้ดูก่อนกดส่ง: รูป → ย่อสูงไม่เกิน 256px ไม่ยืดรูปเล็ก · PDF → เปิดในกรอบ */}
           {previewUrl && file && (file.type === "application/pdf" ? (
-            <iframe src={previewUrl} title="ตัวอย่างไฟล์ที่จะส่ง" className="h-[60vh] w-full rounded-xl border border-border" />
+            // #view=FitH = ให้ตัวอ่าน PDF ขยายหน้ากระดาษเต็มความกว้างกรอบ (ไม่งั้นหน้าเล็กมีพื้นดำเหลือเยอะ)
+            // aspect 1:1.414 = สัดส่วนกระดาษ A4 → กรอบสูงพอดีหนึ่งหน้า
+            <iframe src={`${previewUrl}#view=FitH`} title="ตัวอย่างไฟล์ที่จะส่ง" className="aspect-[1/1.414] w-full rounded-xl border border-border" />
           ) : (
             // eslint-disable-next-line @next/next/no-img-element -- ไฟล์ในเครื่อง (blob:) ใช้ next/image ไม่ได้
-            <img src={previewUrl} alt="ตัวอย่างไฟล์ที่จะส่ง" className="max-h-[60vh] w-full rounded-xl border border-border object-contain" />
+            <img src={previewUrl} alt="ตัวอย่างไฟล์ที่จะส่ง" className="mx-auto max-h-64 max-w-full rounded-xl border border-border" />
           ))}
           {error && <p className="text-base text-red-700">{error}</p>}
           <button onClick={send} disabled={!file || loading}
@@ -89,11 +91,12 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
         </>
       )}
 
+      {/* เปิดไฟล์ที่ลูกค้าเซ็นส่งมา (R2) ในหน้าใหม่ */}
       {c.signed_file_url && (
-        // TODO: ยังไม่เปิดไฟล์ (c.signed_file_url) ปุ่มไว้ก่อน
-        <button type="button" className="block w-full text-center text-base text-primary underline">
+        <a href={c.signed_file_url} target="_blank" rel="noreferrer"
+          className="block w-full text-center text-base text-primary underline">
           ดูไฟล์ที่ส่งไป
-        </button>
+        </a>
       )}
     </Panel>
   );

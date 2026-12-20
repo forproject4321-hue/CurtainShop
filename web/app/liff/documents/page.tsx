@@ -17,11 +17,12 @@ type Paper = { serial: string | null; record_id: string | null; created_at: stri
 type Docs = { quotations: Quotation[]; invoices: Invoice[]; tax_invoices: (Paper & { tax_invoice_id: number })[]; receipts: (Paper & { receipt_id: number })[]; contracts: Contract[] };
 
 const TABS = [
+  // เรียงตามลำดับงาน: ใบเสนอราคา → ใบสัญญา → ใบแจ้งหนี้ → ใบกำกับภาษี → ใบเสร็จ
   { key: "quotations", label: "ใบเสนอราคา" },
+  { key: "contracts", label: "ใบสัญญา" },
   { key: "invoices", label: "ใบแจ้งหนี้" },
   { key: "tax", label: "ใบกำกับภาษี" },
   { key: "receipts", label: "ใบเสร็จ" },
-  { key: "contracts", label: "สัญญา" },
 ] as const;
 
 export default function LiffDocuments() {
