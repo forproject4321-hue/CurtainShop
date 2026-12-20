@@ -80,7 +80,8 @@ export function SendContractButton({ quotationId }: { quotationId: number }) {
             </label>
 
             {previewUrl && (
-              <iframe src={previewUrl} title="ตัวอย่างใบสัญญา" className="mt-3 h-[55vh] w-full rounded-xl border border-soft-line" />
+              // #view=FitH = หน้ากระดาษเต็มความกว้างกรอบ (ไม่งั้นหน้าเล็กมีพื้นดำเหลือเยอะ)
+              <iframe src={`${previewUrl}#view=FitH`} title="ตัวอย่างใบสัญญา" className="mt-3 h-[55vh] w-full rounded-xl border border-soft-line" />
             )}
 
             {error && <p className="mt-3 text-center text-sm text-red-700">{error}</p>}
