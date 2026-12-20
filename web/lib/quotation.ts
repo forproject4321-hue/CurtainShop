@@ -15,8 +15,7 @@ export type QuotationDetails = {
   customer: Buyer & { fa_contact_id?: number | null };            // ลูกค้าบนเอกสาร (สำเนาตอนออกใบ) + id รายชื่อใน FA
   project_name?: string | null;                                   // ชื่องาน
   want_tax_invoice?: boolean;                                     // ลูกค้าขอใบกำกับภาษี
-  revised_at?: string;                                            // แก้ไขล่าสุดเมื่อ (ISO) ไม่มี = ยังไม่เคยแก้
-  change_request?: { note: string; requested_at: string } | null; // ลูกค้าแจ้งแก้ไข · null / ไม่มี = ไม่มีเรื่องค้าง
+  // ลูกค้าแจ้งแก้ไข: ย้ายไปคอลัมน์ quotation.status + quotation.change_request_note แล้ว (20 ธ.ค. 2569)
 };
 
 const DEPOSIT_RATE = 0.5; // มัดจำ 50% ของยอดรวม

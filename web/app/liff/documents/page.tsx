@@ -68,7 +68,7 @@ export default function LiffDocuments() {
                     {thDate(q.created_at)}{q.set_count > 1 ? ` · ${q.set_count} ชุด` : ""}{q.project_name ? ` · ${q.project_name}` : ""}
                   </p>
                 </div>
-                {q.confirmed_at ? <Tag tone="emerald">ยืนยันแล้ว</Tag> : <Tag tone="amber">รอยืนยัน</Tag>}
+                {q.confirmed_at ? <Tag tone="emerald">อนุมัติแล้ว</Tag> : <Tag tone="amber">รออนุมัติ</Tag>}
               </div>
               <p className="text-2xl font-bold font-mono">{baht(q.total_amount)}</p>
               <Link href={`/liff/documents/quotations/${q.quotation_id}`}

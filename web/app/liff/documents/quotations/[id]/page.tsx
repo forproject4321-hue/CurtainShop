@@ -1,9 +1,10 @@
 "use client";
-// ตรวจสอบและยืนยันใบเสนอราคา (Activity Diagram 3-4, ขอบเขต 1.3.3.3)
-//   ข้อมูลถูกต้อง = กดยืนยัน -> ร้านออกใบแจ้งหนี้มัดจำต่อ
+// ตรวจสอบและอนุมัติใบเสนอราคา (Activity Diagram 3-4, ขอบเขต 1.3.3.3)
+//   ข้อมูลถูกต้อง = กดอนุมัติ -> ร้านส่งใบสัญญาต่อ
+//   ไม่ต้องการแล้ว = กดไม่อนุมัติ (จบ เปลี่ยนกลับไม่ได้)
 //   ข้อมูลไม่ถูกต้อง = กดแจ้งแก้ไข ร้านจึงแก้ไขใบเสนอราคาได้ (Use Case 15 Alternate Flow)
 import { use, useState } from "react";
-import { CheckCircle2, PencilLine } from "lucide-react";
+import { Check, CheckCircle2, PencilLine, X, XCircle } from "lucide-react";
 import { baht, thDate } from "@/components/admin/ui";
 import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { DocButton } from "@/components/liff/DocButton";
@@ -22,9 +23,8 @@ type Quotation =
   confirmed_at: string | null; 
   project_name: string | null; 
   set_count: number; 
-  change_request: { 
-                    note: string; requested_at: string 
-                  } | null; 
+  status: string;                     // pending / changes_requested / accepted / rejected
+  change_request_note: string | null; // ข้อความที่แจ้งแก้ · ไม่มีเรื่องค้าง = null
   buyer: Buyer | null 
 };
 type Item = 
@@ -40,9 +40,10 @@ type Item =
 export default function QuotationDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const api = useApi();
-  const { data, error, reload } = useLiffData<{ quotation: Quotation; items: Item[] }>(`/api/liff/quotations/${id}`);
+  const { data, error, reload } = useLiffData<{ quotation: Quotation; items: Item[]; link_ok: boolean }>(`/api/liff/quotations/${id}`);
   
-  const [asking, setAsking] = useState(false);
+  // กำลังถามยืนยันเรื่องไหน: "approve" = อนุมัติ · "reject" = ไม่อนุมัติ · null = ยังไม่ได้กด
+  const [asking, setAsking] = useState<"approve" | "reject" | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -63,7 +64,17 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
     setBusy(true); setMsg(null);
     try {
       await api(`/api/liff/quotations/${id}/confirm`, { method: "POST" });
-      setAsking(false);
+      setAsking(null);
+      reload();
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  }
+
+  async function reject() {
+    setBusy(true); setMsg(null);
+    try {
+      await api(`/api/liff/quotations/${id}/reject`, { method: "POST" });
+      setAsking(null);
       reload();
     } catch (e) { setMsg((e as Error).message); }
     setBusy(false);
@@ -85,17 +96,28 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
       <PageTitle title={`ใบเสนอราคา ${q.serial ?? `#${q.quotation_id}`}`} back={back}
         sub={`${thDate(q.created_at)}${q.project_name ? ` · ${q.project_name}` : ""}`} />
 
-      {q.confirmed_at ? (
+      {/* กล่องบนสุด บอกสถานะ (ดูจาก status) */}
+      {q.status === "accepted" && (
         <Panel className="flex items-center gap-3 border-2 border-emerald-200 bg-emerald-50">
           <CheckCircle2 size={32} className="text-emerald-600 shrink-0" />
           <div>
-            <p className="text-lg font-semibold text-emerald-800">ยืนยันแล้ว</p>
-            <p className="text-sm text-emerald-900">เมื่อ {thDate(q.confirmed_at, true)} · ร้านจะส่งใบแจ้งหนี้มัดจำให้</p>
+            <p className="text-lg font-semibold text-emerald-800">อนุมัติแล้ว</p>
+            {q.confirmed_at && <p className="text-sm text-emerald-900">เมื่อ {thDate(q.confirmed_at, true)} · ร้านจะส่งใบสัญญาให้เซ็น</p>}
           </div>
         </Panel>
-      ) : (
+      )}
+      {q.status === "rejected" && (
+        <Panel className="flex items-center gap-3 border-2 border-red-200 bg-red-50">
+          <XCircle size={32} className="text-red-600 shrink-0" />
+          <div>
+            <p className="text-lg font-semibold text-red-800">ไม่อนุมัติ</p>
+            <p className="text-sm text-red-900">ถ้าต้องการสั่งใหม่ กรุณาติดต่อร้านทางแชท</p>
+          </div>
+        </Panel>
+      )}
+      {q.status === "pending" && (
         <Panel className="border-2 border-amber-300 bg-amber-50 text-base text-amber-900">
-          กรุณาตรวจสอบรายการและขนาดด้านล่าง ถ้าถูกต้องกด <b>“ยืนยันใบเสนอราคา”</b> ท้ายหน้า
+          กรุณาตรวจสอบรายการและขนาดด้านล่าง ถ้าถูกต้องกด <b>“อนุมัติ”</b> ท้ายหน้า
         </Panel>
       )}
 
@@ -158,10 +180,7 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
         <Row label="คงเหลือ (ชำระหลังติดตั้ง)" value={baht(total - deposit)} />
       </Panel>
 
-      {/* ขอลิงก์จาก FA ไม่ได้ = บอกให้ชัดว่าที่เห็นในหน้านี้คือข้อมูลสรุปจากระบบร้าน
-          TODO: ตอนนี้ยังยืนยันได้ตามปกติ ต้องเปลี่ยนเป็น ห้ามยืนยัน ถ้าลิงก์เสีย หรือใบสัญญาแอดมินยังไม่ได้ตรวจ
-            pdfError มีค่าเฉพาะตอนกด "ดูเอกสาร" แล้วเปิดไม่ได้ → ต้องเช็กสถานะลิงก์ตั้งแต่เปิดหน้า
-            ต้องเช็กที่ API confirm ด้วย (ดู TODO ใน app/api/liff/quotations/[id]/confirm/route.ts) */}
+      {/* กด "ดูเอกสาร" แล้วเปิดไม่ได้ = บอกให้ชัดว่าที่เห็นในหน้านี้คือข้อมูลสรุปจากระบบร้าน */}
       {pdfError && (
         <Panel className="space-y-1 border-2 border-amber-300 bg-amber-50 text-base text-amber-900">
           <p className="font-semibold">เอกสารฉบับทางการยังเปิดไม่ได้ในขณะนี้ นี่คือข้อมูลสรุป</p>
@@ -171,33 +190,65 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
       {/* เปิดหน้าแชร์ของ FA ในเบราว์เซอร์ของเครื่อง ลูกค้าดาวน์โหลด PDF จากหน้านั้นเอง */}
       <DocButton docType="quotations" recordId={q.record_id} label="ดูเอกสาร" onError={setPdfError} />
 
-      {/* แจ้งแก้ไขแล้ว รอร้านแก้ = ยังยืนยันไม่ได้ */}
-      {!q.confirmed_at && q.change_request && (
+      {/* แจ้งแก้ไขแล้ว รอร้านแก้ = ยังอนุมัติไม่ได้ */}
+      {q.status === "changes_requested" && (
         <Panel className="space-y-1 border-2 border-amber-300 bg-amber-50 text-base text-amber-900">
           <p className="text-lg font-semibold">แจ้งแก้ไขแล้ว รอร้านแก้ไข</p>
-          <p>“{q.change_request.note}”</p>
+          <p>“{q.change_request_note}”</p>
           <p className="text-sm">ร้านจะส่งใบเสนอราคาฉบับแก้ไขให้ตรวจสอบอีกครั้ง</p>
         </Panel>
       )}
 
-      {!q.confirmed_at && !q.change_request && (
+      {q.status === "pending" && (
         <section className="space-y-3 pt-1">
           {msg && <Panel className="text-red-700 text-base">{msg}</Panel>}
-          {/* TODO: ลิงก์เสีย หรือใบสัญญาแอดมินยังไม่ได้ตรวจ → ปิดปุ่มนี้ (disabled) แล้วบอกเหตุผล */}
-          {!asking ? (
-            <button onClick={() => setAsking(true)}
-              className="w-full bg-primary text-primary-foreground rounded-xl py-4 text-lg font-semibold">
-              ยืนยันใบเสนอราคา
-            </button>
-          ) : (
-            <Panel className="space-y-3 border-2 border-primary">
-              <p className="text-lg font-semibold text-center">ยืนยันใบเสนอราคานี้ ยอด {baht(total)} ?</p>
+          {/* ลิงก์เอกสารเสีย (เช็กตอนเปิดหน้า) = ห้ามกด */}
+          {!data.link_ok && (
+            <Panel className="space-y-1 border-2 border-amber-300 bg-amber-50 text-base text-amber-900">
+              <p className="font-semibold">ยังอนุมัติไม่ได้ เพราะเปิดเอกสารไม่ได้</p>
+              <p className="text-sm">กรุณาติดต่อร้านทางแชท</p>
+            </Panel>
+          )}
+
+          {/* ปุ่มคู่ สีเดียวกับป้ายสถานะ: อนุมัติ = เขียวทึบ (ปุ่มหลัก เด่นกว่า) · ไม่อนุมัติ = พื้นขาว ตัวแดง (ไม่แย่งสายตา) */}
+          {data.link_ok && asking === null && (
+            <div className="grid grid-cols-2 gap-3">
+              <button onClick={() => setAsking("reject")}
+                className="flex items-center justify-center gap-2 rounded-xl border border-border bg-card py-4 text-lg font-semibold text-red-600 shadow-sm active:bg-red-50">
+                <X size={20} /> ไม่อนุมัติ
+              </button>
+              <button onClick={() => setAsking("approve")}
+                className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-4 text-lg font-semibold text-white shadow-sm active:bg-emerald-700">
+                <Check size={20} /> อนุมัติ
+              </button>
+            </div>
+          )}
+
+          {/* ถามยืนยันก่อน: กดแล้วเปลี่ยนกลับไม่ได้ กันลูกค้ากดพลาด */}
+          {asking === "approve" && (
+            <Panel className="space-y-3 border-2 border-emerald-300">
+              <p className="text-lg font-semibold text-center">อนุมัติใบเสนอราคานี้ ยอด {baht(total)} ?</p>
+              <p className="text-sm text-center text-muted-foreground">อนุมัติแล้วแก้ไขไม่ได้</p>
               <div className="grid grid-cols-2 gap-3">
-                <button onClick={() => setAsking(false)} disabled={busy}
+                <button onClick={() => setAsking(null)} disabled={busy}
                   className="border-2 border-border rounded-xl py-3 text-lg font-semibold">ยกเลิก</button>
                 <button onClick={confirm} disabled={busy}
-                  className="bg-primary text-primary-foreground rounded-xl py-3 text-lg font-semibold disabled:opacity-50">
-                  {busy ? "กำลังยืนยัน..." : "ยืนยัน"}
+                  className="bg-emerald-600 text-white rounded-xl py-3 text-lg font-semibold disabled:opacity-50">
+                  {busy ? "กำลังอนุมัติ..." : "อนุมัติ"}
+                </button>
+              </div>
+            </Panel>
+          )}
+          {asking === "reject" && (
+            <Panel className="space-y-3 border-2 border-red-300">
+              <p className="text-lg font-semibold text-center">ไม่อนุมัติใบเสนอราคานี้ ?</p>
+              <p className="text-sm text-center text-muted-foreground">ไม่อนุมัติแล้วเปลี่ยนใจไม่ได้ ถ้าแค่ข้อมูลผิด ให้กด “แจ้งแก้ไข” แทน</p>
+              <div className="grid grid-cols-2 gap-3">
+                <button onClick={() => setAsking(null)} disabled={busy}
+                  className="border-2 border-border rounded-xl py-3 text-lg font-semibold">ยกเลิก</button>
+                <button onClick={reject} disabled={busy}
+                  className="bg-red-600 text-white rounded-xl py-3 text-lg font-semibold disabled:opacity-50">
+                  {busy ? "กำลังส่ง..." : "ไม่อนุมัติ"}
                 </button>
               </div>
             </Panel>

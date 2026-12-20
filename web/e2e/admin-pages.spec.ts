@@ -107,7 +107,7 @@ test.describe("เจ้าของร้าน", () => {
     });
   }
 
-  for (const tab of ["all", "change", "waiting", "confirmed"]) {
+  for (const tab of ["all", "change", "waiting", "to_contract", "contracted", "rejected"]) {
     test(`ใบเสนอราคา แท็บ ${tab}`, async ({ page }, testInfo) => {
       await checkPage(page, `/admin/quotations?tab=${tab}`, `quotations-${tab}`, testInfo.project.name);
     });

@@ -12,7 +12,7 @@ import {
 import { PAGE_SIZE, pageRange, parsePage } from "@/lib/pagination";
 import { verifySession } from "@/lib/admin-auth";
 
-const TABS = ["all", "change", "waiting", "confirmed"] as const;
+const TABS = ["all", "change", "waiting", "to_contract", "contracted", "rejected"] as const;
 
 // วิธีเรียงตาราง (?sort=) · ตัวแรก = ค่าเริ่มต้น ไม่ต้องมีใน URL
 //   default = ยังไม่ได้เลือกเรียง (แถวเรียงใหม่สุดก่อน แต่หัวคอลัมน์ทุกอันเป็น ⇅ จางๆ ไม่มีอันไหนดูเหมือนถูกกด)
@@ -40,7 +40,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
   // ใบเสนอราคาทั้งหมด ใหม่สุดก่อน + ชื่อแอดมินที่ทำ
   const quotations = await prisma.quotation.findMany({
     orderBy: { created_at: "desc" },
-    include: { admin: { select: { full_name: true } } },
+    include: { admin: { select: { full_name: true } }, contract: { select: { contract_id: true } } },
   });
 
   // แปลงให้แบน หยิบช่องใน details ออกมา เช่น { details: { customer: { name: "บริษัท หมี" } } } → { customer: "บริษัท หมี" }
@@ -51,13 +51,12 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
       quotation_id: q.quotation_id,
       flowaccount_serial: q.flowaccount_serial,
       created_at: q.created_at,
-      confirmed_at: q.confirmed_at,
+      status: q.status,
+      has_contract: q.contract !== null, // ส่งใบสัญญาแล้วหรือยัง (ใช้แยกแท็บของใบที่อนุมัติแล้ว)
       total_amount: Number(q.total_amount),     // Decimal → number
       deposit_amount: Number(q.deposit_amount),
       customer: details.customer?.name ?? "",
       project_name: details.project_name ?? null,
-      // ลูกค้าแจ้งแก้ไขค้างอยู่ (ยังไม่ยืนยัน + มี change_request) · แอดมินแก้เสร็จ PUT ล้างเป็น null
-      change_requested: q.confirmed_at === null && Boolean(details.change_request),
       admin_name: q.admin.full_name,
     });
   }
@@ -65,14 +64,17 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
   // ใบที่ตรงกับคำค้น (ไม่ได้ค้น = ทุกใบ) · ตัวเลขในแท็บนับจากใบที่ค้นเจอ
   const found = rows.filter((q) => matchesSearch(q, search));
 
-  // รอแก้ไข = ลูกค้าแจ้งแก้มา รอแอดมินแก้ · รอลูกค้ายืนยัน = ไม่มีเรื่องค้างฝั่งร้าน รอลูกค้ากดยืนยัน
-  const change = found.filter((q) => q.change_requested);
-  const waiting = found.filter((q) => !q.confirmed_at && !q.change_requested);
-  const confirmed = found.filter((q) => q.confirmed_at);
-  const tabRows = sortRows({ all: found, change, waiting, confirmed }[tab], sort);
+  // แต่ละแท็บดูจาก status อย่างเดียว
+  const change = found.filter((q) => q.status === "changes_requested");
+  const waiting = found.filter((q) => q.status === "pending");
+  // อนุมัติแล้ว แยกตามว่าส่งใบสัญญาหรือยัง (ไม่ใช่สถานะใหม่ ดูจากตาราง contract)
+  const toContract = found.filter((q) => q.status === "accepted" && !q.has_contract);
+  const contracted = found.filter((q) => q.status === "accepted" && q.has_contract);
+  const rejected = found.filter((q) => q.status === "rejected");
+  const tabRows = sortRows({ all: found, change, waiting, to_contract: toContract, contracted, rejected }[tab], sort);
   const now = new Date(); // ใช้นับวันที่รอลูกค้า (ทุกแถวใช้เวลาเดียวกัน)
-  // แท็บ "ลูกค้ายืนยันแล้ว" ไม่มีใบไหนรอแล้ว → ซ่อนคอลัมน์ "รอมาแล้ว" ทั้งคอลัมน์
-  const showWaiting = tab !== "confirmed";
+  // แท็บอนุมัติแล้ว (รอส่ง/ส่งใบสัญญาแล้ว) / ไม่อนุมัติ ไม่มีใบไหนรอลูกค้าแล้ว → ซ่อนคอลัมน์ "รอมาแล้ว"
+  const showWaiting = tab === "all" || tab === "change" || tab === "waiting";
 
   // แบ่งหน้า (แบบตาราง แถวเตี้ย 20 ใบต่อหน้า)
   //   ตัดจากรายการที่ดึงมาแล้ว ไม่ใช้ skip/take ใน DB: แท็บ "รอแก้ไข" ดูจาก details (JSON) ต้องดึงทั้งหมดมานับอยู่แล้ว
@@ -93,8 +95,10 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
           tabs={[
             { key: "all", label: "ทั้งหมด", count: found.length, href: quotationsHref("all", search, sort) },
             { key: "change", label: "รอแก้ไข", count: change.length, href: quotationsHref("change", search, sort) },
-            { key: "waiting", label: "รอลูกค้ายืนยัน", count: waiting.length, href: quotationsHref("waiting", search, sort) },
-            { key: "confirmed", label: "ลูกค้ายืนยันแล้ว", count: confirmed.length, href: quotationsHref("confirmed", search, sort) },
+            { key: "waiting", label: "รอลูกค้าอนุมัติ", count: waiting.length, href: quotationsHref("waiting", search, sort) },
+            { key: "to_contract", label: "อนุมัติแล้ว รอส่งใบสัญญา", count: toContract.length, href: quotationsHref("to_contract", search, sort) },
+            { key: "contracted", label: "อนุมัติแล้ว ส่งใบสัญญาแล้ว", count: contracted.length, href: quotationsHref("contracted", search, sort) },
+            { key: "rejected", label: "ลูกค้าไม่อนุมัติ", count: rejected.length, href: quotationsHref("rejected", search, sort) },
           ]}
         />
       </ListHeader>
@@ -145,7 +149,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
                   </td>
 
                   <td className="py-5 pr-4">
-                    <StatusPill confirmed={Boolean(q.confirmed_at)} changeRequested={q.change_requested} />
+                    <StatusPill status={q.status} />
                   </td>
 
                   {/* ผู้จัดทำ: วงกลมอักษรแรกของชื่อ แทนรูปโปรไฟล์ */}
@@ -165,10 +169,10 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
                     <p className="text-sm text-muted-foreground tabular-nums">มัดจำ {baht(q.deposit_amount)}</p>
                   </td>
 
-                  {/* ยืนยันแล้ว = ไม่ต้องนับวัน */}
+                  {/* นับวันเฉพาะใบที่รอลูกค้ายืนยัน */}
                   {showWaiting && (
                     <td className="py-5 pr-4 text-center">
-                      {!q.confirmed_at && <WaitingDays days={daysSince(q.created_at, now)} warnDays={WAIT_WARN_DAYS} lateDays={WAIT_LATE_DAYS} />}
+                      {q.status === "pending" && <WaitingDays days={daysSince(q.created_at, now)} warnDays={WAIT_WARN_DAYS} lateDays={WAIT_LATE_DAYS} />}
                     </td>
                   )}
 
@@ -202,7 +206,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
               {/* บรรทัด 1: เลขที่ + สถานะ */}
               <div className="flex items-center justify-between gap-3">
                 <span className="text-sm text-muted-foreground tabular-nums">{q.flowaccount_serial ?? `#${q.quotation_id}`}</span>
-                <StatusPill confirmed={Boolean(q.confirmed_at)} changeRequested={q.change_requested} />
+                <StatusPill status={q.status} />
               </div>
               {/* บรรทัด 2: ลูกค้า + โครงการ */}
               <p className="mt-1.5 text-base font-semibold">{q.customer}</p>
@@ -211,7 +215,7 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
               <div className="mt-3 flex items-end justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground tabular-nums">
                   <span>{thDate(q.created_at)}</span>
-                  {!q.confirmed_at && <WaitingDays days={daysSince(q.created_at, now)} warnDays={WAIT_WARN_DAYS} lateDays={WAIT_LATE_DAYS} />}
+                  {q.status === "pending" && <WaitingDays days={daysSince(q.created_at, now)} warnDays={WAIT_WARN_DAYS} lateDays={WAIT_LATE_DAYS} />}
                 </div>
                 <div className="text-right">
                   <p className="text-base tabular-nums">{baht(q.total_amount)}</p>
@@ -245,11 +249,12 @@ export default async function Quotations({ searchParams }: { searchParams: Promi
 // บล็อก: ชิ้นส่วน UI ของหน้านี้
 
 // ป้ายสถานะใบเสนอราคา (ใช้ทั้งตารางและการ์ดมือถือ)
-//   ยืนยันแล้ว → เขียว · ลูกค้าแจ้งแก้ → แดง · นอกนั้น → เหลือง "รอลูกค้ายืนยัน"
-function StatusPill({ confirmed, changeRequested }: { confirmed: boolean; changeRequested: boolean }) {
-  if (confirmed) return <Pill color="emerald">ลูกค้ายืนยันแล้ว</Pill>;
-  if (changeRequested) return <Pill color="red">ลูกค้าแจ้งแก้ไข</Pill>;
-  return <Pill color="amber">รอลูกค้ายืนยัน</Pill>;
+//   "accepted" → เขียว · "changes_requested" → เหลือง (ร้านต้องแก้) · "rejected" → แดง · "pending" → ฟ้า
+function StatusPill({ status }: { status: string }) {
+  if (status === "accepted") return <Pill color="emerald">ลูกค้าอนุมัติแล้ว</Pill>;
+  if (status === "changes_requested") return <Pill color="amber">รอแก้ไข</Pill>;
+  if (status === "rejected") return <Pill color="red">ลูกค้าไม่อนุมัติ</Pill>;
+  return <Pill color="blue">รอลูกค้าอนุมัติ</Pill>;
 }
 
 // ใบนี้ตรงกับคำค้นไหม: ค้นในเลขที่ ชื่อลูกค้า ชื่อโครงการ (ไม่สนตัวพิมพ์เล็ก/ใหญ่)
