@@ -98,16 +98,6 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
                 className="absolute left-0 top-0 h-[250%] w-[250%] origin-top-left scale-[0.4]" />
             </div>
           )}
-          {/* ชื่อไฟล์ + ขนาด ให้ดูก่อนกดส่ง */}
-          {file && (
-            <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/50 px-3 py-3">
-              <FileText size={28} className="shrink-0 text-red-600" />
-              <div className="min-w-0">
-                <p className="truncate text-base font-semibold">{file.name}</p>
-                <p className="text-sm text-muted-foreground">PDF · {fileSize(file.size)}</p>
-              </div>
-            </div>
-          )}
           {error && <p className="text-base text-red-700">{error}</p>}
           <button onClick={send} disabled={!file || loading}
             className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-lg font-semibold bg-primary text-primary-foreground disabled:opacity-50">
@@ -125,13 +115,4 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
       )}
     </Panel>
   );
-}
-
-// ขนาดไฟล์อ่านง่าย: 850 → "850 B" · 245760 → "240 KB" · 1572864 → "1.5 MB"
-function fileSize(bytes: number): string {
-  const KB = 1024;
-  const MB = 1024 * 1024;
-  if (bytes >= MB) return `${(bytes / MB).toFixed(1)} MB`;
-  if (bytes >= KB) return `${Math.round(bytes / KB)} KB`;
-  return `${bytes} B`;
 }
