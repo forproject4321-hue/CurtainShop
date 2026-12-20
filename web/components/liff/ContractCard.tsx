@@ -76,7 +76,7 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
       <button type="button" onClick={() => openFile(c.file_url)}
         className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-lg font-semibold bg-muted text-foreground">
         <FileText size={20} /> เปิดอ่านใบสัญญา
-      </button>
+      </a>
 
       {waitingSign && (
         <>
@@ -111,7 +111,7 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
         <button type="button" onClick={() => openFile(c.signed_file_url!)}
           className="block w-full text-center text-base text-primary underline">
           ดูไฟล์ที่ส่งไป
-        </button>
+        </a>
       )}
     </Panel>
   );
