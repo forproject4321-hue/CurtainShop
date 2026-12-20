@@ -33,7 +33,7 @@ function detailText(details: unknown, key: string): string | null {
 }
 
 // ค่าใน details (object / array) · ไม่มี → null
-//   { change_request: { note: "..." } } → { note: "..." } · {} → null
+//   { customer: { name: "..." } } → { name: "..." } · {} → null
 function detailValue(details: unknown, key: string): unknown {
   const value = asDetails(details)[key];
   if (value === undefined) {
@@ -204,7 +204,8 @@ async function findQuotations(customerId: number, quotationId: number | null) {
       confirmed_at: quotation.confirmed_at,
       project_name: detailText(quotation.details, "project_name"),
       set_count: quotation.set_count, // จำนวนชุด (คอลัมน์ quotation.set_count)
-      change_request: detailValue(quotation.details, "change_request"),
+      status: quotation.status,                           // pending / changes_requested / accepted / rejected
+      change_request_note: quotation.change_request_note, // ข้อความที่ลูกค้าแจ้งแก้ · ไม่มีเรื่องค้าง = null
       buyer: detailValue(quotation.details, "customer"), // ข้อมูลผู้ซื้อที่คัดลอกไว้ตอนออกใบเสนอราคา (lib/documents.ts buyerSnapshot)
       has_invoice: quotation.invoice.length > 0,
     });
@@ -289,8 +290,9 @@ async function findContracts(customerId: number) {
       file_url: contract.file_url,
       signed_file_url: contract.signed_file_url,
       signed_at: contract.signed_at,
+      status: contract.status,
+      review_note: contract.review_note, // ร้านส่งกลับให้เซ็นใหม่ · ไม่มี = null
       qt_serial: contract.quotation.flowaccount_serial,
-      reject: detailValue(contract.quotation.details, "contract_reject"),
     });
   }
   return rows;

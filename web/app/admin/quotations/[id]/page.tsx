@@ -1,7 +1,8 @@
 // รายละเอียดใบเสนอราคา
 // ตัวหนังสือใหญ่ อ่านง่าย
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Info, MessageSquareWarning } from "lucide-react";
+import { CheckCircle2, FileSignature, Info, MessageSquareWarning, Pencil } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
 import { lineTotal } from "@/lib/pricing";
@@ -9,7 +10,9 @@ import { ActionButton } from "@/components/admin/ActionButton";
 import { DocLinks } from "@/components/admin/DocLinks";
 import { CustomerCard, ItemTable, SummaryCard, type ItemRow } from "@/components/admin/DocDetail";
 import { Pill } from "@/components/admin/list-ui";
-import { baht, ButtonLink, Card, PageHeader, thDate } from "@/components/admin/ui";
+import { baht, Card, PageHeader, thDate } from "@/components/admin/ui";
+import { ContractStatusPill } from "@/components/admin/ContractStatusPill";
+import { SendContractButton } from "./SendContractButton";
 import { verifySession } from "@/lib/admin-auth";
 
 
@@ -29,6 +32,7 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
       },
       invoice: { select: { type: true } },
       job: { select: { status: true } },
+      contract: { select: { contract_id: true, status: true } },
     },
   });
   if (!quotation) notFound();
@@ -50,8 +54,7 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
   }
 
   const hasInvoice = (type: string) => quotation.invoice.some((i) => i.type === type);
-  // ออกใบแจ้งหนี้: มัดจำหลังลูกค้ายืนยัน (Activity Diagram 3-4), คงเหลือหลังงานเสร็จสิ้น (Activity Diagram 3-5)
-  const canDeposit = !!quotation.confirmed_at && !hasInvoice("deposit");
+  // ออกใบแจ้งหนี้คงเหลือหลังงานเสร็จสิ้น (Activity Diagram 3-5)
   const canBalance = hasInvoice("deposit") && !hasInvoice("balance") && ["completed", "closed"].includes(quotation.job?.status ?? "");
 
   const c = details.customer;
@@ -62,7 +65,11 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
   const deposit = Number(quotation.deposit_amount);
   // แก้ไขได้เฉพาะเมื่อลูกค้าแจ้งแก้ไขมา ก่อนลูกค้ายืนยันและก่อนออกใบแจ้งหนี้ (Use Case 15 Alternate Flow)
   const waiting = !quotation.confirmed_at && !quotation.invoice.length;
-  const changeRequest = waiting ? details.change_request : null;
+  // ข้อความที่ลูกค้าแจ้งแก้ · ไม่มีเรื่องค้าง = null
+  let changeNote: string | null = null;
+  if (waiting && quotation.status === "changes_requested") {
+    changeNote = quotation.change_request_note;
+  }
 
   return (
     <>
@@ -70,25 +77,33 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
         sub={`จัดทำโดย ${quotation.admin.full_name} · ${thDate(quotation.created_at)}`}>
         <div className="flex flex-wrap items-center gap-2">
           <DocLinks docType="quotations" recordId={quotation.flowaccount_record_id === null ? null : String(quotation.flowaccount_record_id)} serial={quotation.flowaccount_serial} size="lg" />
-          {/* สถานะของใบเสนอราคาเท่านั้น (quotation.confirmed_at) */}
-          {quotation.confirmed_at
-            ? <Pill color="emerald">ลูกค้ายืนยันแล้ว {thDate(quotation.confirmed_at)}</Pill>
-            : <Pill color="amber">รอลูกค้ายืนยัน</Pill>}
-          {details.revised_at && <Pill color="gray">แก้ไขล่าสุด {thDate(details.revised_at, true)}</Pill>}
+          {/* สถานะใบเสนอราคา ดูจาก status (สีเดียวกับหน้ารายการ) */}
+          {quotation.status === "pending" && <Pill color="blue">รอลูกค้าอนุมัติ</Pill>}
+          {quotation.status === "changes_requested" && <Pill color="amber">รอแก้ไข</Pill>}
+          {quotation.status === "accepted" && <Pill color="emerald">ลูกค้าอนุมัติแล้ว {thDate(quotation.confirmed_at)}</Pill>}
+          {quotation.status === "rejected" && <Pill color="red">ลูกค้าไม่อนุมัติ</Pill>}
         </div>
       </PageHeader>
 
       {/* ลูกค้าแจ้งว่าข้อมูลไม่ถูกต้อง -> แก้ไข แล้วให้ลูกค้าตรวจสอบอีกครั้ง (Activity Diagram 3-4) */}
-      {changeRequest ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-red-50 px-5 py-4 shadow-card">
-          <div className="flex items-start gap-3 text-base text-red-900">
-            <MessageSquareWarning size={20} className="mt-0.5 shrink-0 text-red-600" />
+      {changeNote ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-amber-50 px-5 py-4 shadow-card">
+          <div className="flex items-start gap-3 text-base text-amber-900">
+            <MessageSquareWarning size={20} className="mt-0.5 shrink-0 text-amber-600" />
             <div>
-              <p className="font-semibold">ลูกค้าแจ้งแก้ไข {thDate(changeRequest.requested_at, true)}</p>
-              <p>“{changeRequest.note}”</p>
+              <p className="font-semibold">ลูกค้าแจ้งแก้ไข</p>
+              <p>“{changeNote}”</p>
             </div>
           </div>
-          <ButtonLink href={`/admin/quotations/${quotation.quotation_id}/edit`} variant="outline">แก้ไขใบเสนอราคา</ButtonLink>
+          {/* ปุ่มไอคอนดินสอ สีเหลืองเข้ากับกล่อง · aria-label ให้โปรแกรมอ่านจอรู้ว่าปุ่มอะไร */}
+          <Link
+            href={`/admin/quotations/${quotation.quotation_id}/edit`}
+            aria-label="แก้ไขใบเสนอราคา"
+            title="แก้ไขใบเสนอราคา"
+            className="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-100 text-amber-700 hover:bg-amber-200"
+          >
+            <Pencil size={20} />
+          </Link>
         </div>
       ) : waiting && (
         <div className="flex items-start gap-3 rounded-2xl bg-card px-5 py-4 text-base text-muted-foreground shadow-card">
@@ -97,14 +112,42 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
         </div>
       )}
 
-      {(canDeposit || canBalance) && (
+      {/* ลูกค้าอนุมัติแล้ว ยังไม่มีใบสัญญา → ร้านส่งใบสัญญาต่อ (Use Case 15 ข้อ 3) */}
+      {quotation.status === "accepted" && !quotation.contract && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-50 px-5 py-4 shadow-card">
+          <div className="flex items-start gap-3 text-base text-emerald-900">
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+            <div>
+              <p className="font-semibold">ลูกค้าอนุมัติแล้ว{quotation.confirmed_at && ` · ${thDate(quotation.confirmed_at)}`}</p>
+              <p>ขั้นต่อไป: ส่งใบสัญญาให้ลูกค้าเซ็น</p>
+            </div>
+          </div>
+          <SendContractButton quotationId={quotation.quotation_id} />
+        </div>
+      )}
+
+      {/* ส่งใบสัญญาแล้ว → บอกสถานะ + ลิงก์ไปหน้าใบสัญญา */}
+      {quotation.contract && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card px-5 py-4 shadow-card">
+          <div className="flex items-center gap-3 text-base">
+            <FileSignature size={20} className="shrink-0 text-primary" />
+            <p className="font-semibold">ส่งใบสัญญาแล้ว</p>
+            <ContractStatusPill status={quotation.contract.status} />
+          </div>
+          <Link href={`/admin/contracts/${quotation.contract.contract_id}`} className="text-base text-primary underline">
+            ดูใบสัญญา
+          </Link>
+        </div>
+      )}
+
+      {canBalance && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card px-5 py-4 shadow-card border-l-4 border-primary">
           <p className="text-base text-foreground font-semibold">
-            {canDeposit ? `ลูกค้ายืนยันแล้ว · ออกใบแจ้งหนี้มัดจำ ${baht(deposit)}` : `งานเสร็จสิ้นแล้ว · ออกใบแจ้งหนี้ยอดคงเหลือ ${baht(total - deposit)}`}
+            {`งานเสร็จสิ้นแล้ว · ออกใบแจ้งหนี้ยอดคงเหลือ ${baht(total - deposit)}`}
           </p>
           <ActionButton url="/api/admin/invoices" size="lg"
-            body={{ quotation_id: quotation.quotation_id, type: canDeposit ? "deposit" : "balance" }}
-            label={canDeposit ? "ออกใบแจ้งหนี้มัดจำ" : "ออกใบแจ้งหนี้ยอดคงเหลือ"} />
+            body={{ quotation_id: quotation.quotation_id, type: "balance" }}
+            label="ออกใบแจ้งหนี้ยอดคงเหลือ" />
         </div>
       )}
 

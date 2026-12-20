@@ -55,3 +55,22 @@
   - **เก็บ `confirmed_at` ไว้** (ไม่แทนด้วย `status_changed_at`): dashboard นับยอดขายรายเดือนตามวันยืนยัน
     ถ้ายืนยัน 30 พ.ย. แล้วยกเลิก 3 ธ.ค. → `status_changed_at` ทับเป็น 3 ธ.ค. ไม่รู้ว่ายืนยันเดือนไหน
   - ไม่ทำตารางประวัติสถานะ (log) → เก็บแค่สถานะล่าสุด + เวลาเปลี่ยนล่าสุด → ข้อจำกัดบทที่ 5
+
+## ไอเดีย: State Machine ของ quotation / job / payment (คุย 2026-12-19 ยังไม่ทำ)
+- ไม่ต้องเปลี่ยนเป็น OOP · ใช้ function เป็นหลัก class เฉพาะจุด (Error, client ที่เก็บ state, หลายตัวทำ interface เดียวกัน)
+- **แต่ละตารางคุมสถานะตัวเอง** ด้วย transition table (object ธรรมดา) + สิทธิ์ action ต่อสถานะ
+  ```ts
+  const quotationRules = {
+    draft:     { next: ['approved', 'cancelled'], can: ['edit', 'cancel', 'issueBillingNote'] },
+    approved:  { next: ['cancelled'],             can: ['cancel'] },
+    cancelled: { next: [],                        can: [] },
+  };
+  // canDo(status, 'edit') → false = 409
+  ```
+- **การเชื่อมกันอยู่ใน function กลางตาม event** เช่น `onDepositPaid()`, `onJobCompleted()`, `onFinalPaid()` → ทำใน `prisma.$transaction` · เรียก FA นอก transaction · Stripe webhook กับปุ่มรับเงินสดเรียกตัวเดียวกัน
+- **สถานะรวมไม่เก็บ** (เช่น "รอชำระส่วนที่เหลือ") คำนวณจาก payment + job ตอนแสดง
+- ใบวางบิล/ใบเสร็จ FA เป็นเจ้าของสถานะ → ไม่ทำ state machine ฝั่งเรา
+- เรียกในเล่มว่า **State Machine (table-driven)** ไม่ใช่ State Pattern (GoF) · State Pattern ใช้เมื่อ action เดียวกันทำงานต่างกันตามสถานะ (ไม่ใช่แค่ได้/ไม่ได้) · ถ้าอาจารย์บังคับ GoF ค่อยใช้กับ job
+- ทฤษฎี: Finite State Machine (Theory of Computation / Automata) · ในเล่มวาด **UML State Machine Diagram** ในบทออกแบบ คู่กับ ER (ไม่มี class diagram เพราะเขียนแบบ function)
+- ทดสอบ: State Transition Testing → `notes-testing.md` ข้อ 5
+- เริ่มที่ `job` ได้ก่อน (ระบบเราเป็นเจ้าของ ไม่ต้องรออาจารย์) · ติด: `job.status` ยังไม่มี `cancelled`, `quotation.status` รออาจารย์

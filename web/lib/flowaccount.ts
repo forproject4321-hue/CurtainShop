@@ -87,6 +87,15 @@ export async function shareLink(docType: DocType, recordId: number): Promise<str
   return data.data?.link ?? null;
 }
 
+// ลิงก์เอกสารใช้ได้ไหม (ลิงก์เสีย = ลูกค้าห้ามยืนยัน)
+//   ใบโดนลบใน FA → ขอลิงก์ไม่ได้ → false · ได้ลิงก์แต่เปิดแล้วไม่ใช่ 200 → false
+export async function linkWorks(docType: DocType, recordId: number): Promise<boolean> {
+  const link = await shareLink(docType, recordId);
+  if (!link) return false;
+  const page = await fetch(link).catch(() => null); // เน็ตหลุด = null
+  return page !== null && page.status === 200;
+}
+
 // บล็อก 5: รายชื่อลูกค้าใน FlowAccount
 //   ไม่บอก id = FA อาจสร้างรายชื่อซ้ำทุกใบ → สร้างครั้งเดียว แล้วเก็บ id ไว้ใน customer.details.fa_contacts
 //   ลูกค้า 1 คนมีได้หลายรายชื่อ (ตัวเอง / บริษัท / สาขา) → คีย์ = ประเภท|เลขภาษี|ชื่อ|รหัสสาขา

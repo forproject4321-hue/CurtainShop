@@ -1,6 +1,6 @@
 "use client";
 // ใบสัญญาซื้อขายฝั่งลูกค้า: เปิดอ่าน PDF ที่ร้านส่ง -> เซ็น -> ส่งไฟล์ (PDF / รูปถ่าย) กลับ -> รอร้านตรวจสอบ
-//   ร้านตีกลับ = แสดงสิ่งที่ต้องแก้ แล้วส่งใหม่ได้
+//   ร้านส่งกลับ = แสดงสิ่งที่ต้องแก้ แล้วส่งใหม่ได้ · สถานะดูจาก status
 import { useState } from "react";
 import { FileText, Upload } from "lucide-react";
 import { thDate } from "@/components/admin/ui";
@@ -9,15 +9,26 @@ import { Panel, Tag } from "@/components/liff/ui";
 
 export type Contract = {
   contract_id: number; created_at: string; file_url: string; signed_file_url: string | null; signed_at: string | null;
-  qt_serial: string | null; reject: { note: string; at: string } | null;
+  status: string;              // pending = รอเซ็น · signed = รอร้านตรวจ · accepted = ร้านยืนยันแล้ว
+  review_note: string | null;  // ร้านส่งกลับให้เซ็นใหม่ · ไม่มี = null
+  qt_serial: string | null;
 };
 
 export function ContractCard({ c, onChange }: { c: Contract; onChange: () => void }) {
   const api = useApi();
   const [file, setFile] = useState<File | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null); // ลิงก์ชั่วคราวไว้โชว์ไฟล์ก่อนส่ง · ไม่ได้เลือก = null
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const waitingSign = !c.signed_file_url && !c.signed_at;
+  const waitingSign = c.status === "pending";
+
+  // เลือกไฟล์ → สร้างลิงก์ชั่วคราว (blob:...) ไว้โชว์หน้าไฟล์ · ลิงก์เก่าคืนหน่วยความจำก่อน
+  //   เลือก "เซ็นแล้ว.jpg" → previewUrl = "blob:..." · ยกเลิกเลือก → null
+  function pickFile(next: File | null) {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setFile(next);
+    setPreviewUrl(next ? URL.createObjectURL(next) : null);
+  }
 
   async function send() {
     if (!file) return;
@@ -42,9 +53,9 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
           <p className="text-lg font-semibold">ใบสัญญาซื้อขาย</p>
           <p className="text-sm text-muted-foreground">ใบเสนอราคา {c.qt_serial ?? "-"} · {thDate(c.created_at)}</p>
         </div>
-        {c.signed_at ? <Tag tone="emerald">ร้านยืนยันแล้ว</Tag>
-          : c.signed_file_url ? <Tag tone="blue">รอร้านตรวจสอบ</Tag>
-          : <Tag tone="amber">{c.reject ? "ต้องแก้ไข" : "รอเซ็น"}</Tag>}
+        {c.status === "accepted" && <Tag tone="emerald">ร้านยืนยันแล้ว</Tag>}
+        {c.status === "signed" && <Tag tone="blue">รอร้านตรวจสอบ</Tag>}
+        {c.status === "pending" && <Tag tone="amber">{c.review_note ? "ต้องแก้ไข" : "รอเซ็น"}</Tag>}
       </div>
 
       {/* TODO: ยังไม่เปิดไฟล์ (c.file_url) ปุ่มไว้ก่อน */}
@@ -55,14 +66,21 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
 
       {waitingSign && (
         <>
-          {c.reject && (
-            <p className="text-base bg-red-50 text-red-800 rounded-xl px-3 py-2">ร้านแจ้งให้แก้ไข: {c.reject.note}</p>
+          {c.review_note && (
+            <p className="text-base bg-red-50 text-red-800 rounded-xl px-3 py-2">ร้านแจ้งให้แก้ไข: {c.review_note}</p>
           )}
           <label className="block text-base">
             <span className="text-muted-foreground">เซ็นชื่อแล้ว ส่งไฟล์ PDF หรือรูปถ่ายกลับมา</span>
-            <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
               className="mt-2 block w-full text-base file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-muted file:font-medium" />
           </label>
+          {/* ตัวอย่างไฟล์ที่เลือก ให้ดูก่อนกดส่ง: รูป → แสดงรูป · PDF → เปิดในกรอบ */}
+          {previewUrl && file && (file.type === "application/pdf" ? (
+            <iframe src={previewUrl} title="ตัวอย่างไฟล์ที่จะส่ง" className="h-[60vh] w-full rounded-xl border border-border" />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element -- ไฟล์ในเครื่อง (blob:) ใช้ next/image ไม่ได้
+            <img src={previewUrl} alt="ตัวอย่างไฟล์ที่จะส่ง" className="max-h-[60vh] w-full rounded-xl border border-border object-contain" />
+          ))}
           {error && <p className="text-base text-red-700">{error}</p>}
           <button onClick={send} disabled={!file || loading}
             className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-lg font-semibold bg-primary text-primary-foreground disabled:opacity-50">

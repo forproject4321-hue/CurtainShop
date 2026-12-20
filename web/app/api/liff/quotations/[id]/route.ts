@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { currentCustomer,unauthorized } from "@/lib/liff-auth";
 import { customerQuotation } from "@/lib/customer-data";
 import { prisma } from "@/lib/prisma";
+import { linkWorks } from "@/lib/flowaccount";
 type Params = { params: Promise<{ id: string }> };
 
 export async function GET(req: Request, { params }: Params) {
@@ -57,8 +58,14 @@ export async function GET(req: Request, { params }: Params) {
       unit_price: row.unit_price,
     }));
 
+    // ลิงก์เอกสาร FA เสีย = หน้า LIFF ปิดปุ่มยืนยัน · ยังไม่มีใบใน FA = ลูกค้าดูเอกสารไม่ได้ ถือว่าเสีย
+    let linkOk = false;
+    if (quotation.record_id) {
+      linkOk = await linkWorks("quotations", Number(quotation.record_id));
+    }
+
     // บล็อก 5: ตอบกลับ → 200
-    return NextResponse.json({ quotation, items });
+    return NextResponse.json({ quotation, items, link_ok: linkOk });
   } catch (e) {
     // error ไม่คาดคิด (DB ล่ม) → 500
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });

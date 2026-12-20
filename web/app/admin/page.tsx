@@ -366,10 +366,10 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
 // บล็อก 3: ป้ายเล็กในหน้านี้
 // ============================================================
 
-// สถานะใบเสนอราคา: true → "ลูกค้ายืนยันแล้ว" เขียว · false → "รอลูกค้ายืนยัน" เหลือง
+// สถานะใบเสนอราคา: true → "ลูกค้าอนุมัติแล้ว" เขียว · false → "รอลูกค้าอนุมัติ" ฟ้า
 function QuotationStatus({ confirmed }: { confirmed: boolean }) {
-  if (confirmed) return <Pill color="emerald">ลูกค้ายืนยันแล้ว</Pill>;
-  return <Pill color="amber">รอลูกค้ายืนยัน</Pill>;
+  if (confirmed) return <Pill color="emerald">ลูกค้าอนุมัติแล้ว</Pill>;
+  return <Pill color="blue">รอลูกค้าอนุมัติ</Pill>;
 }
 
 // จำนวนที่รอจัดการ: มีงานค้าง = กล่องเหลืองให้สะดุดตา · ไม่มี = เทา

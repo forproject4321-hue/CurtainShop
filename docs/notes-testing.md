@@ -50,3 +50,13 @@
   - แก้บรรทัดเดียวบนสุดของไฟล์ เช่น `{ code: "EST", ref: "UC ?", verified: false }` → `{ code: "UC9", ref: "UC 9", verified: true }`
 - [ ] UC 14 แดชบอร์ด ยังไม่มีเทส (`lib/dashboard.ts`) ดู `notes-dashboard.md` ข้อ 4
 - แก้แล้ว: เทสที่เคยไม่ผ่าน `TC-A07` (ตอนนี้ `TC-ADD-AUTH-07`) เพิ่ม `role: "owner"` ในผลที่คาดหวัง
+
+## 5. ไอเดีย: State Transition Testing (19 ธ.ค. 2569 ยังไม่ทำ)
+
+- เทคนิค Black-box (อยู่ใน ISTQB แบบเดียวกับ Equivalence Partitioning / Boundary Value) → ใช้ state diagram / transition table เป็นตัวตั้ง
+- ใช้ได้กับ quotation, job, payment (ตาราง transition ดู `notes-document-status.md` หัวข้อ "ไอเดีย: State Machine")
+- ออกเทส 2 แบบ:
+  - **Valid**: เส้นที่ควรไปได้ต้องไปได้ เช่น payment pending → จ่ายมัดจำ → paid + job pending
+  - **Invalid**: เส้นที่ห้ามไปต้องโดนบล็อก เช่น quotation approved → แก้ราคา → 409 · payment paid → จ่ายซ้ำ (webhook Stripe ส่งมา 2 รอบ) · job completed → กดเริ่มงาน
+- บั๊กมักอยู่ฝั่ง invalid
+- ในเล่ม/คู่มือ UAT อ้างได้ว่าใช้เทคนิค State Transition Testing · unit test วนเช็คทุกคู่สถานะจากตาราง transition ได้

@@ -1,6 +1,6 @@
 // PUT /api/admin/quotations/{quotation_id}   แก้ไขใบเสนอราคา เมื่อลูกค้าแจ้งว่าข้อมูลไม่ถูกต้อง (Use Case 15 Alternate Flow)
 //   หน้าที่เรียก: app/admin/quotations/[id]/edit/page.tsx · body ดู updateQuotationSchema (lib/quotation-rules.ts)
-//   แก้เสร็จ = ใบเดิมใน FA (เลขเดิม) เปลี่ยนตาม + ล้าง change_request → ลูกค้าตรวจและยืนยันใหม่ได้
+//   แก้เสร็จ = ใบเดิมใน FA (เลขเดิม) เปลี่ยนตาม + สถานะกลับเป็น pending + ล้าง change_request_note → ลูกค้าตรวจและยืนยันใหม่ได้
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
@@ -9,6 +9,7 @@ import { asObject, firstError } from "@/lib/buyer-rules";
 import { flowAccount } from "@/lib/flowaccount";
 import { faDoc } from "@/lib/documents";
 import { faQuotationBody, priceFormItems, type QuotationDetails } from "@/lib/quotation";
+import { quotation as quotationFlow, canTransition } from "@/lib/status-rules";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -40,7 +41,7 @@ export async function PUT(req: Request, { params }: Params) {
     if (quotation._count.invoice > 0) {
       return NextResponse.json({ error: "ออกใบแจ้งหนี้แล้ว แก้ไขใบเสนอราคาไม่ได้" }, { status: 409 });
     }
-    if (!oldDetails.change_request) {
+    if (!canTransition(quotationFlow, quotation.status, "pending")) {
       return NextResponse.json({ error: "ลูกค้ายังไม่ได้แจ้งแก้ไข แก้ไขไม่ได้" }, { status: 409 });
     }
     if (quotation.flowaccount_record_id === null) {
@@ -82,9 +83,9 @@ export async function PUT(req: Request, { params }: Params) {
           project_name: projectName,
           want_tax_invoice: input.customer.want_tax_invoice,
           customer: customer,
-          revised_at: new Date().toISOString(),
-          change_request: null, // แก้ตามที่แจ้งแล้ว
         },
+        status: "pending",          // แก้ตามที่แจ้งแล้ว → รอลูกค้าอนุมัติอีกครั้ง
+        change_request_note: null,
         // รายการสินค้า: ลบของเดิมทั้งหมด แล้วสร้างใหม่ตามฟอร์ม (เปลี่ยน / ลบ / เพิ่ม ครบในทีเดียว)
         quotation_item: { deleteMany: {}, create: priced.itemRows },
       },

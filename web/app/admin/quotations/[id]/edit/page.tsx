@@ -32,7 +32,7 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
   const title = `แก้ไขใบเสนอราคา ${quotation.flowaccount_serial ?? `#${quotation.quotation_id}`}`;
   const locked = quotation.confirmed_at ? "ลูกค้ายืนยันใบเสนอราคานี้แล้ว"
     : quotation._count.invoice > 0 ? "ออกใบแจ้งหนี้จากใบเสนอราคานี้แล้ว"
-    : !details.change_request ? "ลูกค้ายังไม่ได้แจ้งแก้ไข"
+    : quotation.status !== "changes_requested" ? "ลูกค้ายังไม่ได้แจ้งแก้ไข"
     : null;
     
   if (locked) {
@@ -134,7 +134,7 @@ export default async function EditQuotation({ params }: { params: Promise<{ id: 
     <>
       <PageHeader title={title} sub={`ลูกค้า ${details.customer.name} · แก้ไขแล้วลูกค้าต้องตรวจสอบและยืนยันอีกครั้ง`} />
       <div className="bg-amber-50 border-2 border-amber-200 rounded-xl px-5 py-4 text-base text-amber-900">
-        ลูกค้าแจ้งแก้ไข: “{details.change_request?.note}”
+        ลูกค้าแจ้งแก้ไข: “{quotation.change_request_note}”
       </div>
       <QuotationForm
         mode={{ kind: "edit", quotationId: quotation.quotation_id, projectName: details.project_name ?? "", buyer: buyer }}
