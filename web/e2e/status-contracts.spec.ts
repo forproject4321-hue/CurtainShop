@@ -164,18 +164,23 @@ test.describe("ลูกค้า LIFF", () => {
     await expect(page.getByRole("button", { name: "อนุมัติ", exact: true })).toBeVisible();
   });
 
-  test("ใบสัญญาฝั่งลูกค้า: เลือกรูปแล้วเห็นตัวอย่างก่อนส่ง", async ({ page }, testInfo) => {
+  test("ใบสัญญาฝั่งลูกค้า: รับเฉพาะ PDF + เห็นชื่อไฟล์ก่อนส่ง", async ({ page }, testInfo) => {
     await openAndShoot(page, "/liff/documents?type=contracts", "liff-contracts", testInfo.project.name);
     const fileInput = page.locator('input[type="file"]').first();
     test.skip((await fileInput.count()) === 0, "ไม่มีใบสัญญาที่รอลูกค้าเซ็น");
 
-    // รูป PNG 1×1 จุด (ไฟล์ทดสอบ) → ตัวอย่างรูปขึ้น ไม่ได้กดส่ง
-    const onePixelPng = Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
-      "base64",
-    );
-    await fileInput.setInputFiles({ name: "เซ็นแล้ว.png", mimeType: "image/png", buffer: onePixelPng });
-    await expect(page.getByAltText("ตัวอย่างไฟล์ที่จะส่ง")).toBeVisible();
+    // เลือกรูป → ไม่รับ บอกให้เลือก PDF
+    await fileInput.setInputFiles({ name: "เซ็นแล้ว.png", mimeType: "image/png", buffer: Buffer.from("png") });
+    await expect(page.getByText("กรุณาเลือกไฟล์ PDF")).toBeVisible();
+
+    // เลือก PDF → เห็นชื่อไฟล์ + ขนาด (ไม่ได้กดส่ง)
+    await fileInput.setInputFiles({
+      name: "เซ็นแล้ว.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF"),
+    });
+    await expect(page.getByText("เซ็นแล้ว.pdf")).toBeVisible();
+    await expect(page.getByText("กรุณาเลือกไฟล์ PDF")).toHaveCount(0);
     await shoot(page, "liff-contract-preview", testInfo.project.name);
   });
 });

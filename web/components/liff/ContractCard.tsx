@@ -17,17 +17,31 @@ export type Contract = {
 export function ContractCard({ c, onChange }: { c: Contract; onChange: () => void }) {
   const api = useApi();
   const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null); // ลิงก์ชั่วคราวไว้โชว์ไฟล์ก่อนส่ง · ไม่ได้เลือก = null
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null); // ลิงก์ชั่วคราว (blob:) ไว้โชว์หน้าเอกสารก่อนส่ง · ไม่ได้เลือก = null
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const waitingSign = c.status === "pending";
 
-  // เลือกไฟล์ → สร้างลิงก์ชั่วคราว (blob:...) ไว้โชว์หน้าไฟล์ · ลิงก์เก่าคืนหน่วยความจำก่อน
-  //   เลือก "เซ็นแล้ว.jpg" → previewUrl = "blob:..." · ยกเลิกเลือก → null
+  // เลือกไฟล์: รับเฉพาะ PDF (ร้านปริ้นได้ขนาดเท่ากันทุกใบ)
+  //   "เซ็นแล้ว.pdf" → เก็บไฟล์ · "เซ็นแล้ว.jpg" → ไม่รับ + บอก error
   function pickFile(next: File | null) {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (previewUrl) URL.revokeObjectURL(previewUrl); // คืนหน่วยความจำของลิงก์เก่า
+    if (next && next.type !== "application/pdf") {
+      setError("กรุณาเลือกไฟล์ PDF");
+      setFile(null);
+      setPreviewUrl(null);
+      return;
+    }
+    setError(null);
     setFile(next);
     setPreviewUrl(next ? URL.createObjectURL(next) : null);
+  }
+
+  // เปิดไฟล์ในเบราว์เซอร์ของเครื่อง (Safari / Chrome) แบบเดียวกับ DocButton
+  //   ไม่เปิดในเบราว์เซอร์ของ LINE เพราะในนั้นดาวน์โหลด PDF ไม่ได้ (ลูกค้าต้องโหลดไปเซ็น)
+  async function openFile(url: string) {
+    const { default: liff } = await import("@line/liff");
+    liff.openWindow({ url, external: true });
   }
 
   async function send() {
@@ -58,11 +72,11 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
         {c.status === "pending" && <Tag tone="amber">{c.review_note ? "ต้องแก้ไข" : "รอเซ็น"}</Tag>}
       </div>
 
-      {/* เปิดไฟล์ที่ร้านส่ง (R2) ในหน้าใหม่ */}
-      <a href={c.file_url} target="_blank" rel="noreferrer"
+      {/* เปิดไฟล์ที่ร้านส่ง (R2) */}
+      <button type="button" onClick={() => openFile(c.file_url)}
         className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-lg font-semibold bg-muted text-foreground">
         <FileText size={20} /> เปิดอ่านใบสัญญา
-      </a>
+      </button>
 
       {waitingSign && (
         <>
@@ -70,19 +84,30 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
             <p className="text-base bg-red-50 text-red-800 rounded-xl px-3 py-2">ร้านแจ้งให้แก้ไข: {c.review_note}</p>
           )}
           <label className="block text-base">
-            <span className="text-muted-foreground">เซ็นชื่อแล้ว ส่งไฟล์ PDF หรือรูปถ่ายกลับมา</span>
-            <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
+            <span className="text-muted-foreground">เซ็นชื่อแล้ว ส่งไฟล์ PDF กลับมา</span>
+            <input type="file" accept="application/pdf" onChange={(e) => pickFile(e.target.files?.[0] ?? null)}
               className="mt-2 block w-full text-base file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-muted file:font-medium" />
           </label>
-          {/* ตัวอย่างไฟล์ที่เลือก ให้ดูก่อนกดส่ง: รูป → ย่อสูงไม่เกิน 256px ไม่ยืดรูปเล็ก · PDF → เปิดในกรอบ */}
-          {previewUrl && file && (file.type === "application/pdf" ? (
-            // #view=FitH = ให้ตัวอ่าน PDF ขยายหน้ากระดาษเต็มความกว้างกรอบ (ไม่งั้นหน้าเล็กมีพื้นดำเหลือเยอะ)
-            // aspect 1:1.414 = สัดส่วนกระดาษ A4 → กรอบสูงพอดีหนึ่งหน้า
-            <iframe src={`${previewUrl}#view=FitH`} title="ตัวอย่างไฟล์ที่จะส่ง" className="aspect-[1/1.414] w-full rounded-xl border border-border" />
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element -- ไฟล์ในเครื่อง (blob:) ใช้ next/image ไม่ได้
-            <img src={previewUrl} alt="ตัวอย่างไฟล์ที่จะส่ง" className="mx-auto max-h-64 max-w-full rounded-xl border border-border" />
-          ))}
+          {/* หน้าเอกสารย่อพอดีจอ (ไม่ใช้ไลบรารี):
+                มือถือแสดง PDF ตามขนาดกระดาษจริง สั่งย่อไม่ได้ → ทำกรอบให้กว้าง 250% ให้ PDF พอดีกรอบ
+                แล้วย่อทั้งกรอบลงเหลือ 40% (250% × 0.4 = 100% พอดีความกว้างการ์ด) ไม่ต้องเลื่อนซ้ายขวา
+                #toolbar=0 = ซ่อนแถบเครื่องมือ · #view=FitH = หน้ากระดาษเต็มความกว้าง (Chrome / Edge) */}
+          {previewUrl && (
+            <div className="relative h-72 w-full overflow-hidden rounded-xl border border-border bg-white">
+              <iframe src={`${previewUrl}#toolbar=0&view=FitH`} title="ตัวอย่างใบสัญญาที่จะส่ง"
+                className="absolute left-0 top-0 h-[250%] w-[250%] origin-top-left scale-[0.4]" />
+            </div>
+          )}
+          {/* ชื่อไฟล์ + ขนาด ให้ดูก่อนกดส่ง */}
+          {file && (
+            <div className="flex items-center gap-3 rounded-xl border border-border bg-muted/50 px-3 py-3">
+              <FileText size={28} className="shrink-0 text-red-600" />
+              <div className="min-w-0">
+                <p className="truncate text-base font-semibold">{file.name}</p>
+                <p className="text-sm text-muted-foreground">PDF · {fileSize(file.size)}</p>
+              </div>
+            </div>
+          )}
           {error && <p className="text-base text-red-700">{error}</p>}
           <button onClick={send} disabled={!file || loading}
             className="w-full flex items-center justify-center gap-2 rounded-xl py-3 text-lg font-semibold bg-primary text-primary-foreground disabled:opacity-50">
@@ -91,13 +116,22 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
         </>
       )}
 
-      {/* เปิดไฟล์ที่ลูกค้าเซ็นส่งมา (R2) ในหน้าใหม่ */}
+      {/* เปิดไฟล์ที่ลูกค้าเซ็นส่งมา (R2) */}
       {c.signed_file_url && (
-        <a href={c.signed_file_url} target="_blank" rel="noreferrer"
+        <button type="button" onClick={() => openFile(c.signed_file_url!)}
           className="block w-full text-center text-base text-primary underline">
           ดูไฟล์ที่ส่งไป
-        </a>
+        </button>
       )}
     </Panel>
   );
+}
+
+// ขนาดไฟล์อ่านง่าย: 850 → "850 B" · 245760 → "240 KB" · 1572864 → "1.5 MB"
+function fileSize(bytes: number): string {
+  const KB = 1024;
+  const MB = 1024 * 1024;
+  if (bytes >= MB) return `${(bytes / MB).toFixed(1)} MB`;
+  if (bytes >= KB) return `${Math.round(bytes / KB)} KB`;
+  return `${bytes} B`;
 }
