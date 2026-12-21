@@ -6,8 +6,8 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { uploadFile } from "@/lib/r2";
-
-const MAX_UPLOAD_MB = 4; // Vercel รับ request ได้ราว 4.5 MB
+import { notifyContractSent } from "@/lib/line";
+import { MAX_UPLOAD_MB } from "@/lib/upload-rules";
 
 export async function POST(req: Request) {
   // บล็อก 1: ต้อง login เป็นแอดมิน → 401
@@ -53,7 +53,8 @@ export async function POST(req: Request) {
       data: { quotation_id: quotationId, file_url: url },
     });
 
-    // TODO: ส่ง LINE แจ้งลูกค้าว่ามีใบสัญญาให้เซ็น (ยังไม่มี lib ส่ง LINE ในโปรเจกต์นี้)
+    //ส่ง LINE แจ้งลูกค้าว่ามีใบสัญญาให้เซ็น 
+    await notifyContractSent(contract.contract_id);
     return NextResponse.json({ contract_id: contract.contract_id }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });

@@ -1,5 +1,5 @@
 "use client";
-// ปุ่ม "ให้ลูกค้าเซ็นใหม่" + กล่องพิมพ์ว่าต้องแก้อะไร (หน้ารายละเอียดใบสัญญา ตอนรอตรวจ)
+// ปุ่ม "ไม่ผ่าน · ให้ลูกค้าเซ็นใหม่" + กล่องพิมพ์ว่าต้องแก้อะไร (หน้ารายละเอียดใบสัญญา ตอนรอตรวจ)
 //   กดปุ่ม → เปิดกล่อง → พิมพ์ข้อความ → กดส่ง → POST /api/admin/contracts/{id}/reject → รีเฟรชหน้า
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -41,10 +41,10 @@ export function RejectContractButton({ contractId }: { contractId: number }) {
 
   return (
     <>
-      {/* สีเหลืองเข้ากับกล่อง "รอตรวจ" (เหมือนปุ่มดินสอในหน้าใบเสนอราคา) */}
+      {/* สีเหลืองเข้ากับกล่อง "รอตรวจ" (เหมือนปุ่มดินสอในหน้าใบเสนอราคา) · มือถือกว้างเต็มแถบ */}
       <button type="button" onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-1.5 rounded-xl bg-amber-100 px-4 py-2.5 text-base font-semibold text-amber-800 cursor-pointer hover:bg-amber-200">
-        <RotateCcw size={18} /> ให้ลูกค้าเซ็นใหม่
+        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-amber-100 px-4 py-2.5 text-base font-semibold text-amber-800 cursor-pointer hover:bg-amber-200 sm:w-auto">
+        <RotateCcw size={18} /> ไม่ผ่าน · ให้ลูกค้าเซ็นใหม่
       </button>
 
       {open && (

@@ -6,6 +6,7 @@ import { FileText, Upload } from "lucide-react";
 import { thDate } from "@/components/admin/ui";
 import { useApi } from "@/components/liff/LiffProvider";
 import { Panel, Tag } from "@/components/liff/ui";
+import { MAX_UPLOAD_MB } from "@/lib/upload-rules";
 
 export type Contract = {
   contract_id: number; created_at: string; file_url: string; signed_file_url: string | null; signed_at: string | null;
@@ -28,6 +29,12 @@ export function ContractCard({ c, onChange }: { c: Contract; onChange: () => voi
     if (previewUrl) URL.revokeObjectURL(previewUrl); // คืนหน่วยความจำของลิงก์เก่า
     if (next && next.type !== "application/pdf") {
       setError("กรุณาเลือกไฟล์ PDF");
+      setFile(null);
+      setPreviewUrl(null);
+      return;
+    }
+    if (next && next.size > MAX_UPLOAD_MB * 1024 * 1024) {
+      setError(`ไฟล์ต้องไม่เกิน ${MAX_UPLOAD_MB} MB`);
       setFile(null);
       setPreviewUrl(null);
       return;

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ตรวจใบสัญญา: ผ่าน / ไม่ผ่าน (mockup)</title>
+<style>
+  :root {
+    --bg: #f6f1e8; --card: #fff; --ink: #231a14; --muted: #7b6f64; --line: #e8dfd2;
+    --primary: #231a14; --amber-bg: #fdf3dc; --amber-ink: #7a4e0b; --amber-btn: #f8e2b0;
+    --green-bg: #e6f4ea; --green-ink: #1f6b3a; --green-btn: #2f8a4f;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e3d8; font-family: "Leelawadee UI", "Segoe UI", sans-serif; color: var(--ink); }
+  h1, h2, .serif { font-family: "Leelawadee UI", serif; }
+  .board { display: grid; grid-template-columns: 1fr; gap: 40px; padding: 32px; }
+  .label { font-size: 15px; font-weight: 700; color: #5a4a3c; margin: 0 0 10px; }
+  .label small { font-weight: 400; color: var(--muted); }
+
+  /* หน้าแอดมิน */
+  .screen { display: flex; background: var(--bg); border-radius: 14px; overflow: hidden; box-shadow: 0 6px 24px rgba(0,0,0,.08); position: relative; }
+  .side { width: 210px; background: var(--ink); color: #e9dfd2; padding: 20px 12px; flex: none; }
+  .side .logo { font-weight: 800; margin: 0 8px 20px; }
+  .side .item { padding: 10px 12px; border-radius: 10px; font-size: 14px; margin-bottom: 4px; }
+  .side .item.on { background: #fbf6ee; color: var(--ink); font-weight: 600; }
+  .main { flex: 1; padding: 22px 28px 28px; min-width: 0; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
+  .head h1 { margin: 0; font-size: 24px; }
+  .head .sub { color: var(--muted); font-size: 14px; margin-top: 4px; }
+  .head .right { display: flex; align-items: center; gap: 12px; }
+  .link { color: #8a5a12; text-decoration: underline; font-size: 15px; }
+  .pill { font-size: 13px; font-weight: 600; padding: 5px 12px; border-radius: 999px; }
+  .pill.amber { background: var(--amber-btn); color: var(--amber-ink); }
+  .pill.green { background: var(--green-bg); color: var(--green-ink); }
+  .pill.blue { background: #e3edfb; color: #1d4f91; }
+
+  .bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; border-radius: 16px; padding: 16px 20px; margin-bottom: 18px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+  .bar.amber { background: var(--amber-bg); color: #6b4510; }
+  .bar.green { background: var(--green-bg); color: var(--green-ink); }
+  .bar .msg { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; line-height: 1.5; }
+  .bar .msg b { display: block; }
+  .icon { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; flex: none; margin-top: 1px; }
+  .icon.amber { background: #f3c766; color: #5a3a05; }
+  .icon.green { background: var(--green-btn); color: #fff; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn { border: 0; border-radius: 12px; padding: 11px 18px; font-size: 15px; font-weight: 700; font-family: inherit; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; }
+  .btn.amber { background: var(--amber-btn); color: var(--amber-ink); }
+  .btn.green { background: var(--green-btn); color: #fff; }
+  .btn.ghost { background: #fff; border: 1px solid var(--line); color: var(--ink); }
+  .btn.dark { background: var(--primary); color: #fff; }
+  .btn[disabled] { opacity: .5; }
+
+  .files { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px 18px; box-shadow: 0 1px 3px rgba(0,0,0,.05); }
+  .card h3 { margin: 0 0 12px; font-size: 16px; }
+  .pdf { height: 260px; border: 1px solid var(--line); border-radius: 12px; background: repeating-linear-gradient(#fff 0 22px, #f2ede5 22px 23px); position: relative; }
+  .pdf .sig { position: absolute; right: 24px; bottom: 26px; font-family: "Segoe Script", cursive; color: #1d3f8f; font-size: 22px; }
+  .card a { display: inline-block; margin-top: 10px; font-size: 14px; color: #8a5a12; text-decoration: underline; }
+
+  /* หน้าต่างยืนยัน */
+  .overlay { position: absolute; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; padding: 16px; }
+  .dialog { width: 100%; max-width: 380px; background: #fff; border-radius: 18px; padding: 24px; box-shadow: 0 16px 40px rgba(0,0,0,.25); text-align: center; }
+  .dialog .big { width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+  .dialog h2 { margin: 0; font-size: 19px; }
+  .dialog p { margin: 8px 0 0; font-size: 14px; color: var(--muted); line-height: 1.6; }
+  .dialog ul { text-align: left; margin: 14px 0 0; padding: 12px 14px 12px 32px; background: #f7f3ec; border-radius: 12px; font-size: 14px; line-height: 1.8; }
+  .dialog textarea { width: 100%; margin-top: 14px; border: 2px solid var(--line); border-radius: 12px; padding: 10px; font: inherit; font-size: 15px; resize: none; }
+  .dialog .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 20px; }
+  .dialog .row .btn { justify-content: center; font-size: 14px; }
+
+  /* มือถือ */
+  .phones { display: flex; gap: 32px; flex-wrap: wrap; }
+  .phone { width: 375px; background: var(--bg); border-radius: 28px; padding: 18px 16px 22px; box-shadow: 0 6px 24px rgba(0,0,0,.1); position: relative; overflow: hidden; min-height: 640px; }
+  .phone .head h1 { font-size: 21px; }
+  .phone .bar { flex-direction: column; align-items: stretch; }
+  .phone .actions { flex-direction: column-reverse; }
+  .phone .actions .btn { justify-content: center; width: 100%; }
+  .phone .files { grid-template-columns: 1fr; }
+  .phone .pdf { height: 160px; }
+  .note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+
+  /* คำอธิบาย */
+  .explain { background: #fff; border-radius: 14px; padding: 18px 22px; font-size: 14px; line-height: 1.8; box-shadow: 0 6px 24px rgba(0,0,0,.06); }
+  .explain h3 { margin: 0 0 6px; font-size: 16px; }
+  .explain table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+  .explain td, .explain th { border-bottom: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+</style>
+</head>
+<body>
+<div class="board">
+
+  <!-- ===== 1. รอตรวจ ===== -->
+  <section>
+    <p class="label">① ลูกค้าส่งไฟล์มาแล้ว · รอร้านตรวจ <small>(status = signed · คอม)</small></p>
+    <div class="screen">
+      <aside class="side">
+        <div class="logo">พิดีดีไซน์</div>
+        <div class="item">ภาพรวม</div><div class="item">ใบประเมินราคา</div><div class="item">ใบเสนอราคา</div>
+        <div class="item on">ใบสัญญาซื้อขาย</div><div class="item">ออกบิล / ใบเสร็จ</div>
+      </aside>
+      <main class="main">
+        <div class="head">
+          <div><h1>ใบสัญญา #5</h1><div class="sub">คุณมาลี ใจดี · ส่งเมื่อ 20 ธ.ค. 69 14:05</div></div>
+          <div class="right"><span class="link">ใบเสนอราคา QT2569120004</span><span class="pill amber">รอร้านตรวจ</span></div>
+        </div>
+        <div class="bar amber">
+          <div class="msg"><span class="icon amber">!</span>
+            <div><b>ลูกค้าส่งใบสัญญาที่เซ็นแล้ว เมื่อ 21 ธ.ค. 69 09:12</b>ตรวจไฟล์ทั้ง 2 ฝั่งให้ตรงกัน แล้วเลือกผลตรวจ</div></div>
+          <div class="actions">
+            <button class="btn amber">↺ ไม่ผ่าน · ให้ลูกค้าเซ็นใหม่</button>
+            <button class="btn green">✓ ผ่าน · ยืนยันใบสัญญา</button>
+          </div>
+        </div>
+        <div class="files">
+          <div class="card"><h3>ไฟล์ที่ร้านส่ง</h3><div class="pdf"></div><a>เปิดในแท็บใหม่ / ดาวน์โหลด</a></div>
+          <div class="card"><h3>ไฟล์ที่ลูกค้าเซ็นกลับ</h3><div class="pdf"><span class="sig">มาลี ใจดี</span></div><a>เปิดในแท็บใหม่ / ดาวน์โหลด</a></div>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <!-- ===== 2. กดผ่าน ===== -->
+  <section>
+    <p class="label">② กด "ผ่าน" → หน้าต่างยืนยันก่อน <small>(กันกดพลาด · ยืนยันแล้วย้อนไม่ได้)</small></p>
+    <div class="screen" style="min-height:460px">
+      <aside class="side"><div class="logo">พิดีดีไซน์</div><div class="item on">ใบสัญญาซื้อขาย</div></aside>
+      <main class="main"><div class="head"><div><h1>ใบสัญญา #5</h1></div></div></main>
+      <div class="overlay">
+        <div class="dialog">
+          <div class="big" style="background:var(--green-bg);color:var(--green-btn)">✓</div>
+          <h2>ยืนยันใบสัญญานี้?</h2>
+          <p>ตรวจแล้วว่าลูกค้าเซ็นครบทุกหน้า</p>
+          <ul>
+            <li>ลูกค้าจะได้รับแจ้งทาง LINE</li>
+            <li>ขั้นต่อไป: ออกใบแจ้งหนี้มัดจำได้</li>
+            <li>ยืนยันแล้วเปลี่ยนกลับไม่ได้</li>
+          </ul>
+          <div class="row"><button class="btn ghost">ยกเลิก</button><button class="btn green">ยืนยัน</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 3. กดไม่ผ่าน (มีอยู่แล้ว) ===== -->
+  <section>
+    <p class="label">③ กด "ไม่ผ่าน" → พิมพ์ว่าต้องแก้อะไร <small>(มีอยู่แล้ว: RejectContractButton · เปลี่ยนแค่ชื่อปุ่ม)</small></p>
+    <div class="screen" style="min-height:460px">
+      <aside class="side"><div class="logo">พิดีดีไซน์</div><div class="item on">ใบสัญญาซื้อขาย</div></aside>
+      <main class="main"><div class="head"><div><h1>ใบสัญญา #5</h1></div></div></main>
+      <div class="overlay">
+        <div class="dialog">
+          <div class="big" style="background:var(--amber-btn);color:var(--amber-ink)">↺</div>
+          <h2>ให้ลูกค้าเซ็นใหม่?</h2>
+          <p>ลูกค้าจะเห็นข้อความนี้ใน LINE แล้วเซ็นส่งไฟล์ใหม่มา</p>
+          <textarea rows="3">ยังไม่ได้เซ็นหน้า 2</textarea>
+          <div class="row"><button class="btn ghost">ยกเลิก</button><button class="btn dark">ส่งให้ลูกค้า</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== 4. หลังผ่าน / หลังไม่ผ่าน ===== -->
+  <section>
+    <p class="label">④ ผลหลังกด <small>(หน้าโหลดใหม่ · แถบเปลี่ยนสีตามสถานะ)</small></p>
+    <div class="screen">
+      <aside class="side"><div class="logo">พิดีดีไซน์</div><div class="item on">ใบสัญญาซื้อขาย</div></aside>
+      <main class="main">
+        <div class="head">
+          <div><h1>ใบสัญญา #5</h1><div class="sub">คุณมาลี ใจดี</div></div>
+          <div class="right"><span class="pill green">ตรวจสอบแล้ว</span></div>
+        </div>
+        <div class="bar green">
+          <div class="msg"><span class="icon green">✓</span>
+            <div><b>ผ่าน · ยืนยันใบสัญญาแล้ว</b>แจ้งลูกค้าทาง LINE แล้ว · ขั้นต่อไป ออกใบแจ้งหนี้มัดจำ</div></div>
+        </div>
+        <p class="label" style="margin-top:26px">ถ้าไม่ผ่าน (มีอยู่แล้ว)</p>
+        <div class="head" style="margin-bottom:10px"><div></div><div class="right"><span class="pill blue">รอลูกค้าเซ็น</span></div></div>
+        <div class="bar" style="background:#fff">
+          <div class="msg"><span class="icon" style="background:#e3edfb;color:#1d4f91">✎</span>
+            <div><b>ส่งให้ลูกค้าแก้ไข · รอลูกค้าส่งใหม่</b><span style="color:var(--muted)">"ยังไม่ได้เซ็นหน้า 2"</span></div></div>
+        </div>
+      </main>
+    </div>
+  </section>
+
+  <!-- ===== 5. มือถือ / iPad ตั้ง ===== -->
+  <section>
+    <p class="label">⑤ มือถือ <small>(ปุ่มเรียงลงมาเต็มความกว้าง · "ผ่าน" อยู่บน = กดง่ายสุด · ไฟล์เรียงบนลงล่าง)</small></p>
+    <div class="phones">
+      <div class="phone">
+        <div class="head"><div><h1>ใบสัญญา #5</h1><div class="sub">คุณมาลี ใจดี</div></div><span class="pill amber">รอร้านตรวจ</span></div>
+        <div class="bar amber">
+          <div class="msg"><span class="icon amber">!</span><div><b>ลูกค้าส่งไฟล์ที่เซ็นแล้ว</b>21 ธ.ค. 69 09:12</div></div>
+          <div class="actions">
+            <button class="btn amber">↺ ไม่ผ่าน · ให้ลูกค้าเซ็นใหม่</button>
+            <button class="btn green">✓ ผ่าน · ยืนยันใบสัญญา</button>
+          </div>
+        </div>
+        <div class="files">
+          <div class="card"><h3>ไฟล์ที่ร้านส่ง</h3><div class="pdf"></div></div>
+          <div class="card"><h3>ไฟล์ที่ลูกค้าเซ็นกลับ</h3><div class="pdf"><span class="sig">มาลี ใจดี</span></div></div>
+        </div>
+      </div>
+      <div class="phone">
+        <div class="head"><div><h1>ใบสัญญา #5</h1></div></div>
+        <div class="overlay">
+          <div class="dialog">
+            <div class="big" style="background:var(--green-bg);color:var(--green-btn)">✓</div>
+            <h2>ยืนยันใบสัญญานี้?</h2>
+            <p>ตรวจแล้วว่าลูกค้าเซ็นครบทุกหน้า</p>
+            <ul><li>ลูกค้าจะได้รับแจ้งทาง LINE</li><li>ขั้นต่อไป: ออกใบแจ้งหนี้มัดจำได้</li><li>ยืนยันแล้วเปลี่ยนกลับไม่ได้</li></ul>
+            <div class="row"><button class="btn ghost">ยกเลิก</button><button class="btn green">ยืนยัน</button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== คำอธิบาย ===== -->
+  <section class="explain">
+    <h3>เหตุผลของแบบ (UX)</h3>
+    <table>
+      <tr><th>เรื่อง</th><th>ทำไม</th></tr>
+      <tr><td>ปุ่ม 2 อันอยู่ในแถบเหลืองเดียวกัน</td><td>แอดมินดูไฟล์เสร็จแล้วตัดสินใจตรงจุดเดียว ไม่ต้องหาปุ่ม</td></tr>
+      <tr><td>ชื่อปุ่มบอกผล + สิ่งที่จะเกิด</td><td>"ผ่าน · ยืนยันใบสัญญา" / "ไม่ผ่าน · ให้ลูกค้าเซ็นใหม่" อ่านแล้วรู้เลยว่ากดแล้วเกิดอะไร</td></tr>
+      <tr><td>ผ่าน = สีเขียว, ไม่ผ่าน = สีเหลือง</td><td>ตรงกับป้ายสถานะที่มีอยู่ (เขียว = ตรวจสอบแล้ว) · ไม่ใช้สีแดง เพราะไม่ผ่านไม่ใช่เรื่องร้ายแรง แค่ให้เซ็นใหม่</td></tr>
+      <tr><td>ผ่าน ต้องกดยืนยันอีกครั้ง</td><td>ย้อนกลับไม่ได้ และลูกค้าได้ LINE ทันที · ไม่ต้องพิมพ์อะไร แค่ยืนยัน</td></tr>
+      <tr><td>ไม่ผ่าน ต้องพิมพ์เหตุผล</td><td>ลูกค้าต้องรู้ว่าแก้อะไร (มีอยู่แล้ว)</td></tr>
+      <tr><td>มือถือ: "ผ่าน" อยู่บน</td><td>เป็นผลที่เกิดบ่อยกว่า และอยู่ใกล้นิ้ว · ปุ่มเต็มความกว้าง กดง่าย</td></tr>
+      <tr><td>หลังผ่าน แถบเขียวบอกขั้นต่อไป</td><td>แอดมินรู้ว่าต้องไปออกใบแจ้งหนี้ต่อ</td></tr>
+    </table>
+  </section>
+
+</div>
+</body>
+</html>

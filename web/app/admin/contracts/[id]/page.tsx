@@ -2,12 +2,13 @@
 // ดัดแปลงจาก CurtainShop-mock: ดูสถานะจาก status แทนการเดาจากคอลัมน์ไฟล์
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Info, MessageSquareWarning } from "lucide-react";
+import { CircleCheck, Info, MessageSquareWarning } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
 import { Card, PageHeader, thDate } from "@/components/admin/ui";
 import { ContractStatusPill } from "@/components/admin/ContractStatusPill";
 import { RejectContractButton } from "./RejectContractButton";
+import { ConfirmContractButton } from "./ConfirmContractButton";
 import { verifySession } from "@/lib/admin-auth";
 
 // บล็อก 1: หน้ารายละเอียด
@@ -43,11 +44,26 @@ export default async function ContractDetail({ params }: { params: Promise<{ id:
           <div className="flex items-start gap-3 text-base text-amber-900">
             <Info size={20} className="mt-0.5 shrink-0 text-amber-600" />
             <p>
-              ลูกค้าส่งใบสัญญาที่เซ็นแล้ว{contract.signed_at && ` เมื่อ ${thDate(contract.signed_at, true)}`} · ตรวจไฟล์ด้านขวาก่อนยืนยัน
+              ลูกค้าส่งใบสัญญาที่เซ็นแล้ว{contract.signed_at && ` เมื่อ ${thDate(contract.signed_at, true)}`} · ตรวจไฟล์ทั้ง 2 ฝั่งให้ตรงกัน แล้วเลือกผลตรวจ
             </p>
           </div>
-          {/* เซ็นผิด / ไม่ครบ → ส่งกลับให้ลูกค้าเซ็นใหม่ */}
-          <RejectContractButton contractId={contract.contract_id} />
+          {/* ผลตรวจ: ไม่ผ่าน (ส่งกลับให้เซ็นใหม่) / ผ่าน (ยืนยัน)
+              มือถือเรียงลงมา "ผ่าน" อยู่บน (flex-col-reverse) · จอใหญ่เรียงซ้ายไปขวา "ผ่าน" อยู่ขวา */}
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+            <RejectContractButton contractId={contract.contract_id} />
+            <ConfirmContractButton contractId={contract.contract_id} />
+          </div>
+        </div>
+      )}
+
+      {/* ร้านยืนยันแล้ว → บอกขั้นต่อไป (ปุ่มออกใบแจ้งหนี้ค่อยเพิ่มตอนทำหน้าใบแจ้งหนี้) */}
+      {contract.status === "accepted" && (
+        <div className="flex items-start gap-3 rounded-2xl bg-emerald-50 px-5 py-4 text-base text-emerald-900 shadow-card">
+          <CircleCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+          <div>
+            <p className="font-semibold">ผ่าน · ยืนยันใบสัญญาแล้ว</p>
+            <p>แจ้งลูกค้าทาง LINE แล้ว · ขั้นต่อไป ออกใบแจ้งหนี้มัดจำ</p>
+          </div>
         </div>
       )}
 

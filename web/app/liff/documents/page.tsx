@@ -11,7 +11,7 @@ import { DocButton } from "@/components/liff/DocButton";
 import { ContractCard, type Contract } from "@/components/liff/ContractCard";
 import { Empty, invoiceLabel, PageTitle, Panel, Tag } from "@/components/liff/ui";
 
-type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; created_at: string; confirmed_at: string | null; project_name: string | null; set_count: number };
+type Quotation = { quotation_id: number; serial: string | null; record_id: string | null; total_amount: string; created_at: string; confirmed_at: string | null; status: string; project_name: string | null; set_count: number };
 type Invoice = { invoice_id: number; type: string; amount: string; due_date: string; flowaccount_serial: string | null; qt_serial: string | null; is_paid: boolean; flowaccount_record_id?: string | null };
 type Paper = { serial: string | null; record_id: string | null; created_at: string; amount: string; type: string; qt_serial: string | null };
 type Docs = { quotations: Quotation[]; invoices: Invoice[]; tax_invoices: (Paper & { tax_invoice_id: number })[]; receipts: (Paper & { receipt_id: number })[]; contracts: Contract[] };
@@ -61,7 +61,7 @@ export default function LiffDocuments() {
         <section className="space-y-3">
           {!data.quotations.length && <Empty>ยังไม่มีใบเสนอราคา</Empty>}
           {data.quotations.map((q) => (
-            <Panel key={q.quotation_id} className={`space-y-3 ${q.confirmed_at ? "" : "border-2 border-amber-300"}`}>
+            <Panel key={q.quotation_id} className={`space-y-3 ${q.status === "pending" ? "border-2 border-amber-300" : ""}`}>
               <div className="flex justify-between items-start gap-2">
                 <div>
                   <p className="text-lg font-semibold">ใบเสนอราคา {q.serial ?? `#${q.quotation_id}`}</p>
@@ -69,13 +69,16 @@ export default function LiffDocuments() {
                     {thDate(q.created_at)}{q.set_count > 1 ? ` · ${q.set_count} ชุด` : ""}{q.project_name ? ` · ${q.project_name}` : ""}
                   </p>
                 </div>
-                {q.confirmed_at ? <Tag tone="emerald">อนุมัติแล้ว</Tag> : <Tag tone="amber">รออนุมัติ</Tag>}
+                {q.status === "pending" && <Tag tone="amber">รออนุมัติ</Tag>}
+                {q.status === "changes_requested" && <Tag tone="blue">รอร้านแก้ไข</Tag>}
+                {q.status === "accepted" && <Tag tone="emerald">อนุมัติแล้ว</Tag>}
+                {q.status === "rejected" && <Tag tone="red">ไม่อนุมัติ</Tag>}
               </div>
               <p className="text-2xl font-bold font-mono">{baht(q.total_amount)}</p>
               <Link href={`/liff/documents/quotations/${q.quotation_id}`}
                 className={`flex items-center justify-center gap-1 rounded-xl py-3 text-lg font-semibold ${
-                  q.confirmed_at ? "bg-muted text-foreground" : "bg-primary text-primary-foreground"}`}>
-                {q.confirmed_at ? "ดูรายละเอียด" : "ตรวจสอบและยืนยัน"} <ChevronRight size={20} />
+                  q.status === "pending" ? "bg-primary text-primary-foreground" : "bg-muted text-foreground"}`}>
+                {q.status === "pending" ? "ตรวจสอบและยืนยัน" : "ดูรายละเอียด"} <ChevronRight size={20} />
               </Link>
             </Panel>
           ))}

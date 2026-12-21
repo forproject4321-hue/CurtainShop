@@ -6,6 +6,7 @@ import { NextResponse } from "next/server";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { contract as contractFlow, canTransition } from "@/lib/status-rules";
+import { notifyContractRejected } from "@/lib/line";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -35,7 +36,8 @@ export async function POST(req: Request, { params }: Params) {
       data: { status: "pending", review_note: note },
     });
 
-    // TODO: ส่ง LINE แจ้งลูกค้าพร้อม note (ยังไม่มี lib ส่ง LINE ในโปรเจกต์นี้)
+    // ส่ง LINE แจ้งลูกค้าพร้อม note
+    await notifyContractRejected(contract.contract_id, note);
     return NextResponse.json({ review_note: note });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });

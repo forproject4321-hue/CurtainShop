@@ -1,13 +1,16 @@
 // ทดสอบ API ใบสัญญาซื้อขายฝั่งแอดมิน
 //   POST /api/admin/contracts               ส่งใบสัญญา (แนบ PDF)       app/api/admin/contracts/route.ts
 //   POST /api/admin/contracts/{id}/reject   ให้ลูกค้าเซ็นใหม่         app/api/admin/contracts/[id]/reject/route.ts
+//   POST /api/admin/contracts/{id}/confirm  ตรวจผ่าน ยืนยันใบสัญญา    app/api/admin/contracts/[id]/confirm/route.ts
 //   รันด้วย: npm test
 //   ไม่ต่อฐานข้อมูลจริง ไม่อัปโหลด R2 จริง: จำลอง getSession, prisma, uploadFile
 import { POST as sendContract } from "@/app/api/admin/contracts/route";
 import { POST as rejectContract } from "@/app/api/admin/contracts/[id]/reject/route";
+import { POST as confirmContract } from "@/app/api/admin/contracts/[id]/confirm/route";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { uploadFile } from "@/lib/r2";
+import { notifyContractConfirmed } from "@/lib/line";
 import { testCase, testCaseEach } from "./test-case";
 
 jest.mock("@/lib/admin-auth", () => ({ getSession: jest.fn() }));
@@ -17,6 +20,12 @@ jest.mock("@/lib/prisma", () => ({
     contract: { findUnique: jest.fn(), create: jest.fn(), update: jest.fn() },
   },
 }));
+// แจ้งเตือน LINE เทสแยกไว้ใน tests/line.test.ts แล้ว ที่นี่จำลองไว้ ไม่ให้ไปคิวรี่ DB / ส่ง LINE
+jest.mock("@/lib/line", () => ({
+  notifyContractSent: jest.fn(),
+  notifyContractRejected: jest.fn(),
+  notifyContractConfirmed: jest.fn(),
+}));
 jest.mock("@/lib/r2", () => ({ uploadFile: jest.fn() }));
 
 const getSessionMock = getSession as jest.Mock;
@@ -25,6 +34,7 @@ const findContract = prisma.contract.findUnique as jest.Mock;
 const createContract = prisma.contract.create as jest.Mock;
 const updateContract = prisma.contract.update as jest.Mock;
 const uploadFileMock = uploadFile as jest.Mock;
+const notifyConfirmedMock = notifyContractConfirmed as jest.Mock;
 
 // ============================================================
 // บล็อก 1: ข้อมูลตัวอย่าง + ตัวช่วย
@@ -71,6 +81,13 @@ async function callReject(id: string, body: unknown) {
     body: JSON.stringify(body),
   });
   const response = await rejectContract(request, { params: Promise.resolve({ id }) });
+  return { status: response.status, data: await response.json() };
+}
+
+// ยิง POST /api/admin/contracts/{id}/confirm (ไม่มี body) แล้วได้ { status, data }
+async function callConfirm(id: string) {
+  const request = new Request(`http://localhost/api/admin/contracts/${id}/confirm`, { method: "POST" });
+  const response = await confirmContract(request, { params: Promise.resolve({ id }) });
   return { status: response.status, data: await response.json() };
 }
 
@@ -296,5 +313,92 @@ describe("ให้ลูกค้าเซ็นใหม่", () => {
     const { status } = await callReject("5", { note: "เซ็นใหม่" });
     expect(status).toBe(401);
     expect(updateContract).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+// บล็อก 4: ตรวจผ่าน ยืนยันใบสัญญา (confirm)
+// ============================================================
+describe("ยืนยันใบสัญญา", () => {
+  testCase(CT, {
+    no: "14",
+    category: "Contract",
+    scenario: "ยืนยันสำเร็จ → accepted + ล้างข้อความให้แก้ + แจ้งลูกค้าทาง LINE",
+    prerequisites: "login อยู่ · ใบสัญญา 5 สถานะ signed",
+    data: "ไม่มี body",
+    steps: ["POST /api/admin/contracts/5/confirm", "ตรวจข้อมูลที่บันทึก + การแจ้งเตือน"],
+    expected: '200 { status: "accepted" } · บันทึก status: accepted, review_note: null · เรียก notifyContractConfirmed(5)',
+  }, async () => {
+    const { status, data } = await callConfirm("5");
+    expect(status).toBe(200);
+    expect(data.status).toBe("accepted");
+    expect(updateContract).toHaveBeenCalledWith({
+      where: { contract_id: 5 },
+      data: { status: "accepted", review_note: null },
+    });
+    expect(notifyConfirmedMock).toHaveBeenCalledWith(5);
+  });
+
+  testCaseEach(CT, ["pending", "accepted"], {
+    no: "15",
+    category: "Business Logic",
+    scenario: "ใบที่ไม่ได้รอตรวจ (ลูกค้ายังไม่ส่ง / ยืนยันไปแล้ว) → 409",
+    prerequisites: "login อยู่ · ใบสัญญา 5 สถานะ pending / accepted",
+    data: "ไม่มี body",
+    steps: ["POST /api/admin/contracts/5/confirm"],
+    expected: "409 ใบสัญญานี้ไม่ได้รอตรวจ · ไม่บันทึก · ไม่ส่ง LINE",
+  }, async (currentStatus) => {
+    findContract.mockResolvedValue({ ...CONTRACT, status: currentStatus });
+    const { status, data } = await callConfirm("5");
+    expect(status).toBe(409);
+    expect(data.error).toBe("ใบสัญญานี้ไม่ได้รอตรวจ");
+    expect(updateContract).not.toHaveBeenCalled();
+    expect(notifyConfirmedMock).not.toHaveBeenCalled();
+  });
+
+  testCase(CT, {
+    no: "16",
+    category: "Validation",
+    scenario: "ไม่พบใบสัญญา → 404",
+    prerequisites: "login อยู่ · ไม่มีใบสัญญา 999",
+    data: "ไม่มี body",
+    steps: ["POST /api/admin/contracts/999/confirm"],
+    expected: "404 ไม่พบใบสัญญา",
+  }, async () => {
+    findContract.mockResolvedValue(null);
+    const { status, data } = await callConfirm("999");
+    expect(status).toBe(404);
+    expect(data.error).toBe("ไม่พบใบสัญญา");
+    expect(updateContract).not.toHaveBeenCalled();
+  });
+
+  testCaseEach(CT, ["abc", "-1"], {
+    no: "17",
+    category: "Validation",
+    scenario: "รหัสใบสัญญาไม่ใช่ตัวเลข → 404",
+    prerequisites: "login อยู่",
+    data: "id = abc / -1",
+    steps: ["POST /api/admin/contracts/{id}/confirm"],
+    expected: "404 ไม่พบใบสัญญา · ไม่ค้น DB",
+  }, async (id) => {
+    const { status } = await callConfirm(id);
+    expect(status).toBe(404);
+    expect(findContract).not.toHaveBeenCalled();
+  });
+
+  testCase(CT, {
+    no: "18",
+    category: "Authentication",
+    scenario: "ไม่ได้ login → 401",
+    prerequisites: "ไม่มี cookie แอดมิน",
+    data: "ไม่มี body",
+    steps: ["POST /api/admin/contracts/5/confirm"],
+    expected: "401 · ไม่บันทึก · ไม่ส่ง LINE",
+  }, async () => {
+    getSessionMock.mockResolvedValue(null);
+    const { status } = await callConfirm("5");
+    expect(status).toBe(401);
+    expect(updateContract).not.toHaveBeenCalled();
+    expect(notifyConfirmedMock).not.toHaveBeenCalled();
   });
 });
