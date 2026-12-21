@@ -1,0 +1,268 @@
+import "server-only";
+import {prisma} from '@/lib/prisma'
+
+
+//   to       = LINE User ID ของลูกค้า (customer.line_user_id)
+//   messages = ข้อความ 
+export async function sendLineMessage(to: string, messages: object[]) {
+  const res = await fetch("https://api.line.me/v2/bot/message/push", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${process.env.LINE_CHANNEL_ACCESS_TOKEN}`, 
+    },
+    body: JSON.stringify({ to, messages }),
+  });
+  // ไม่สำเร็จ LINE ตอบ JSON บอกสาเหตุ เช่น token ผิด / ลูกค้ายังไม่แอดเพื่อน 
+  if (!res.ok) throw new Error(`LINE push ${res.status}: ${await res.text()}`);
+}
+
+// ลิงก์เปิดหน้าใน LIFF: https://liff.line.me/{LIFF ID}/{path} ต่อ path ท้าย Endpoint URL (/liff) [F]
+function liffUrl(path: string) {
+  const liffId = process.env.NEXT_PUBLIC_LIFF_ID;
+  return liffId ? `https://liff.line.me/${liffId}/${path}` : null;
+}
+
+const baht = (n: number) => Number(n).toLocaleString("th-TH", { minimumFractionDigits: 2 });
+
+// การ์ด Flex แบบ bubble หัวข้อ / รายการ "ชื่อ: ค่า" / ปุ่มเปิด LIFF (ถ้ามี)
+function flexCard(altText: string, title: string, rows: [string, string][], button?: { label: string; url: string | null }) {
+  return {
+    type: "flex",
+    altText, // ข้อความที่ขึ้นในแจ้งเตือนและรายการแชท 
+    contents: {
+      type: "bubble",
+      body: {
+        type: "box",
+        layout: "vertical",
+        spacing: "md",
+        contents: [
+          { type: "text", text: title, weight: "bold", size: "lg", wrap: true },
+          ...rows.map(([label, value]) => ({
+            type: "box",
+            layout: "horizontal",
+            contents: [
+              { type: "text", text: label, size: "sm", color: "#888888", flex: 2 },
+              { type: "text", text: value, size: "sm", wrap: true, flex: 3 },
+            ],
+          })),
+        ],
+      },
+      ...(button?.url && {
+        footer: {
+          type: "box",
+          layout: "vertical",
+          contents: [
+            { type: "button", style: "primary", action: { type: "uri", label: button.label, uri: button.url } }, // [E]
+          ],
+        },
+      }),
+    },
+  };
+}
+
+// ส่งการ์ด แต่ส่งไม่สำเร็จจะไม่ทำให้งานหลักล้ม (บันทึก DB ไปแล้ว แค่ log ไว้)
+async function notify(lineUserId: string | null, message: object) {
+  if (!lineUserId) return; // ลูกค้ายังไม่เคยเข้า LIFF = ไม่มี LINE User ID
+  try {
+    await sendLineMessage(lineUserId, [message]);
+  } catch (e) {
+    console.error("แจ้งเตือน LINE ไม่สำเร็จ:", (e as Error).message);
+  }
+}
+/**
+ model quotation {
+  quotation_id          Int              @id @default(autoincrement())
+  estimate_id           Int              @unique
+  admin_id              Int
+  total_amount          Decimal          @db.Decimal(10, 2)
+  deposit_amount        Decimal          @db.Decimal(10, 2)
+  created_at            DateTime         @default(now()) @db.Timestamptz(6)
+  confirmed_at          DateTime?        @db.Timestamptz(6)
+  details               Json             @default("{}")
+  flowaccount_record_id BigInt?
+  flowaccount_serial    String?          @db.VarChar(50)
+  set_count             Int              @default(1)
+  status                String           @default("pending") @db.VarChar(20)
+  change_request_note   String?
+  contract              contract?
+  invoice               invoice[]
+  job                   job?
+  admin                 admin            @relation(fields: [admin_id], references: [admin_id], onDelete: NoAction, onUpdate: NoAction)
+  price_estimate        price_estimate   @relation(fields: [estimate_id], references: [estimate_id], onDelete: NoAction, onUpdate: NoAction)
+  quotation_item        quotation_item[]
+}
+ */
+
+// 1 แจ้งเตือนการสร้างใบเสนอราคา (มีใบเสนอราคาเข้า) Activity Diagram 3-4 "แจ้งเตือนลูกค้าผ่าน LINE OA"
+export async function notifyQuotationCreated(quotationId: number) {
+  //ดึงข้อมูลจาก quotation ที่ line_user_id 
+   const q = await prisma.quotation.findUnique({
+              where:{quotation_id: quotationId},
+              select:{
+                flowaccount_serial: true,
+                total_amount: true,
+                deposit_amount: true,
+                price_estimate: { select:
+                     { customer: { select: { line_user_id: true } } } },
+              },
+   })
+   if (!q) return; // ไม่เจอใบเสนอราคา = ไม่มีอะไรให้แจ้ง
+
+   const serial = q.flowaccount_serial ?? `Q${quotationId}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+   const message = flexCard(
+  `ใบเสนอราคา ${serial}`,
+  "ออกใบเสนอราคาแล้ว",
+  [
+    ["เลขที่", serial],
+    ["ยอดเงิน", `฿${baht(Number(q.total_amount))}`],
+    ["ยอดมัดจำ", `฿${baht(Number(q.deposit_amount))}`],
+  ],
+  {
+    label: "ดูใบเสนอราคา",
+    url: liffUrl(`documents/quotations/${quotationId}`)
+  }
+);
+   await notify(q.price_estimate.customer.line_user_id, message)
+
+}
+
+// 1.2 แจ้งเตือนการแก้ไขใบเสนอราคา (ลูกค้าแจ้งแก้ ร้านแก้แล้วส่งใหม่) Use Case 15 Alternate Flow, Activity Diagram 3-4
+//   เรียกหลังแอดมินแก้สำเร็จ (PUT /api/admin/quotations/{id}) ลูกค้าต้องตรวจสอบและยืนยันใหม่
+//   note = สิ่งที่ลูกค้าแจ้งแก้ ต้องส่งมาจาก route เพราะ route ล้าง change_request_note ใน DB ไปแล้วก่อนเรียกฟังก์ชันนี้
+export async function notifyQuotationRevised(quotationId: number, note: string | null) {
+    //ดึงข้อมูลจาก quotation ที่ line_user_id
+   const q = await prisma.quotation.findUnique({
+              where:{quotation_id: quotationId},
+              select:{
+                flowaccount_serial: true,
+                total_amount: true,
+                deposit_amount: true,
+                price_estimate: { select:
+                     { customer: { select: { line_user_id: true } } } },
+              },
+   })
+   if (!q) return; // ไม่เจอใบเสนอราคา = ไม่มีอะไรให้แจ้ง
+
+   const serial = q.flowaccount_serial ?? `Q${quotationId}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+   const message = flexCard(
+  `ใบเสนอราคา ${serial}`,
+  "แก้ไขใบเสนอราคาแล้ว กรุณาตรวจสอบและยืนยันอีกครั้ง",
+  [
+    ["เลขที่", serial],
+    ["ยอดเงิน", `฿${baht(Number(q.total_amount))}`], // ราคาอาจเปลี่ยนหลังแก้
+    ["ยอดมัดจำ", `฿${baht(Number(q.deposit_amount))}`],
+    ["ที่แจ้งแก้ไข", note ?? "-"], // ลูกค้าต้องพิมพ์ note ตอนขอแก้อยู่แล้ว "-" กันไว้เผื่อ (LINE ไม่รับข้อความว่าง)
+  ],
+  {
+    label: "ดูใบเสนอราคา",
+    url: liffUrl(`documents/quotations/${quotationId}`)
+  }
+);
+   await notify(q.price_estimate.customer.line_user_id, message)
+}
+
+// 2 ใบสัญญาซื้อขาย (Use Case 15 ข้อ 3) สถานะดูจากคอลัมน์ใน Data Dictionary ตารางที่ 3-34
+// แจ้งเตือนการส่งใบสัญญาซื้อขาย 
+// ใบสัญญาไม่มีเลขเอกสารของตัวเอง (ไม่ได้ออกใน FA) เลยอ้างเลขใบเสนอราคาแทน
+export async function notifyContractSent(contractId: number) {
+   const c = await prisma.contract.findUnique({
+              where:{contract_id: contractId},
+              select:{
+                quotation: { select: {
+                  quotation_id: true,
+                  flowaccount_serial: true,
+                  price_estimate: { select:
+                       { customer: { select: { line_user_id: true } } } },
+                } },
+              },
+   })
+   if (!c) return; // ไม่เจอใบสัญญา = ไม่มีอะไรให้แจ้ง
+
+   const serial = c.quotation.flowaccount_serial ?? `Q${c.quotation.quotation_id}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+   const message = flexCard(
+  `ใบสัญญาซื้อขาย ${serial}`,
+  "ร้านส่งใบสัญญาซื้อขายแล้ว กรุณาเซ็นและส่งกลับ",
+  [
+    ["ใบเสนอราคา", serial],
+  ],
+  {
+    label: "ดูใบสัญญา",
+    url: liffUrl("documents?type=contracts") // ใบสัญญาอยู่ในแท็บของหน้าเอกสาร ยังไม่มีหน้าแยกรายใบ
+  }
+);
+   await notify(c.quotation.price_estimate.customer.line_user_id, message)
+}
+
+// 2.2 แอดมินตรวจแล้วไม่ถูกต้อง ให้ลูกค้าแก้แล้วส่งใหม่
+//   note = สิ่งที่แอดมินให้แก้ (route บังคับว่าต้องพิมพ์ ไม่เป็นค่าว่าง)
+export async function notifyContractRejected(contractId: number, note: string) {
+   const c = await prisma.contract.findUnique({
+              where:{contract_id: contractId},
+              select:{
+                quotation: { select: {
+                  quotation_id: true,
+                  flowaccount_serial: true,
+                  price_estimate: { select:
+                       { customer: { select: { line_user_id: true } } } },
+                } },
+              },
+   })
+   if (!c) return; // ไม่เจอใบสัญญา = ไม่มีอะไรให้แจ้ง
+
+   const serial = c.quotation.flowaccount_serial ?? `Q${c.quotation.quotation_id}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+   const message = flexCard(
+  `ใบสัญญาซื้อขาย ${serial}`,
+  "ใบสัญญาที่ส่งมายังไม่ถูกต้อง กรุณาแก้แล้วส่งใหม่",
+  [
+    ["ใบเสนอราคา", serial],
+    ["ที่ต้องแก้", note],
+  ],
+  {
+    label: "ส่งใบสัญญาใหม่",
+    url: liffUrl("documents?type=contracts")
+  }
+);
+   await notify(c.quotation.price_estimate.customer.line_user_id, message)
+}
+
+// 3 แอดมินยืนยันใบสัญญาที่ลูกค้าเซ็นแล้ว (หลักฐานถูกต้อง)
+export async function notifyContractConfirmed(contractId: number) {
+  //ดึงข้อมูลจาก contract → quotation → price_estimate → customer เพื่อเอา line_user_id
+   const c = await prisma.contract.findUnique({
+              where:{contract_id: contractId},
+              select:{
+                quotation: { select: {
+                  quotation_id: true,
+                  flowaccount_serial: true,
+                  price_estimate: { select:
+                       { customer: { select: { line_user_id: true } } } },
+                } },
+              },
+   })
+   if (!c) return; // ไม่เจอใบสัญญา = ไม่มีอะไรให้แจ้ง
+
+   const serial = c.quotation.flowaccount_serial ?? `Q${c.quotation.quotation_id}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+   const message = flexCard(
+  `ใบสัญญาซื้อขาย ${serial}`,
+  "ร้านตรวจสอบใบสัญญาเรียบร้อยแล้ว",
+  [
+    ["ใบเสนอราคา", serial],
+  ],
+  {
+    label: "ดูใบสัญญา",
+    url: liffUrl("documents?type=contracts")
+  }
+);
+   await notify(c.quotation.price_estimate.customer.line_user_id, message)
+}
+
+// 4 แจ้งเตือนการออกใบแจ้งหนี้ (มัดจำ/ยอดคงเหลือ) ขอบเขต 1.3.6.2, Activity Diagram 3-4/3-5 "แจ้งเตือนลูกค้าผ่าน LINE OA"
+export async function notifyInvoiceIssued(invoiceId: number) {
+
+}
+
+
+
+
+

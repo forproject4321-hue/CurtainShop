@@ -23,6 +23,8 @@ jest.mock("@/lib/flowaccount", () => ({
   flowAccount: jest.fn(),
   shareLink: jest.fn(),
 }));
+// แจ้งเตือน LINE เทสแยกไว้ใน tests/line.test.ts แล้ว ที่นี่จำลองไว้ ไม่ให้ไปคิวรี่ DB / ส่ง LINE
+jest.mock("@/lib/line", () => ({ notifyQuotationCreated: jest.fn() }));
 
 const getSessionMock = getSession as jest.Mock;
 const findEstimate = prisma.price_estimate.findUnique as jest.Mock;

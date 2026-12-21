@@ -8,7 +8,7 @@ import { asObject, firstError  } from "@/lib/buyer-rules";
 import { faContactId, flowAccount } from "@/lib/flowaccount";
 import { buyerSnapshot, faDoc } from "@/lib/documents";
 import { faQuotationBody, priceItems, type SourceRow } from "@/lib/quotation";
-
+import { notifyQuotationCreated } from "@/lib/line";
 export async function POST(req: Request) {
   // บล็อก 1: ต้อง login เป็นแอดมิน → 401
    const session = await getSession();
@@ -153,7 +153,9 @@ export async function POST(req: Request) {
       flowaccount_serial: doc.documentSerial,
     },
   });
-
+  
+  // แจ้งลูกค้าทาง LINE
+  await notifyQuotationCreated(quotation.quotation_id);
   return NextResponse.json({ quotation: { quotation_id: quotation.quotation_id } }, { status: 201 });
  
   

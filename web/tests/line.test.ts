@@ -1,0 +1,251 @@
+// ทดสอบการ์ดแจ้งเตือน LINE (lib/line.ts)
+//   notifyQuotationCreated / notifyQuotationRevised       ใบเสนอราคา
+//   notifyContractSent / notifyContractRejected / notifyContractConfirmed   ใบสัญญา
+//   รันด้วย: npm test
+//   ไม่ต่อฐานข้อมูลจริง ไม่ส่ง LINE จริง: จำลอง prisma และ fetch
+import {
+  notifyQuotationCreated,
+  notifyQuotationRevised,
+  notifyContractSent,
+  notifyContractRejected,
+  notifyContractConfirmed,
+} from "@/lib/line";
+import { prisma } from "@/lib/prisma";
+import { testCase } from "./test-case";
+
+jest.mock("@/lib/prisma", () => ({
+  prisma: {
+    quotation: { findUnique: jest.fn() },
+    contract: { findUnique: jest.fn() },
+  },
+}));
+
+const findQuotation = prisma.quotation.findUnique as jest.Mock;
+const findContract = prisma.contract.findUnique as jest.Mock;
+const fetchMock = jest.fn();
+
+// ============================================================
+// บล็อก 1: ข้อมูลตัวอย่าง + ตัวช่วย
+// ============================================================
+const LIFF_ID = "1234-abcd";
+const LINE_USER_ID = "U1234567890";
+
+// ใบเสนอราคา 12 ที่ select มาแล้ว (หน้าตาเหมือนที่ prisma ส่งกลับ)
+const QUOTATION = {
+  quotation_id: 12,
+  flowaccount_serial: "QT2026120001",
+  total_amount: 12500,
+  deposit_amount: 6250,
+  price_estimate: { customer: { line_user_id: LINE_USER_ID } },
+};
+
+// ใบสัญญา 5 ของใบเสนอราคา 12
+const CONTRACT = { quotation: QUOTATION };
+
+// การ์ดที่ส่งไป LINE ครั้งแรก → { to, altText, title, rows, buttonLabel, buttonUrl }
+//   rows เช่น [["เลขที่", "QT2026120001"], ["ยอดเงิน", "฿12,500.00"]]
+function sentCard() {
+  const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+  const message = body.messages[0];
+  const lines = message.contents.body.contents;   // [หัวการ์ด, แถว 1, แถว 2, ...]
+  const rowBoxes = lines.slice(1);
+  const rows = rowBoxes.map((row: { contents: { text: string }[] }) => [row.contents[0].text, row.contents[1].text]);
+  const button = message.contents.footer.contents[0].action;
+  return {
+    to: body.to,
+    altText: message.altText,
+    title: lines[0].text,
+    rows: rows,
+    buttonLabel: button.label,
+    buttonUrl: button.uri,
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  process.env.NEXT_PUBLIC_LIFF_ID = LIFF_ID;
+  process.env.LINE_CHANNEL_ACCESS_TOKEN = "test-token";
+  global.fetch = fetchMock;
+  fetchMock.mockResolvedValue({ ok: true });       // LINE รับ
+  findQuotation.mockResolvedValue(QUOTATION);
+  findContract.mockResolvedValue(CONTRACT);
+});
+
+// TODO: เทียบเลข UC กับเล่ม (แจ้งเตือนลูกค้าผ่าน LINE OA · Activity Diagram 3-4)
+const LINE = { code: "LINE", ref: "UC 15", verified: false };
+
+// ============================================================
+// บล็อก 2: ใบเสนอราคา
+// ============================================================
+describe("แจ้งเตือนใบเสนอราคา", () => {
+  testCase(LINE, {
+    no: "01",
+    category: "Notification",
+    scenario: "ออกใบเสนอราคา → ส่งการ์ดเลขที่ ยอดเงิน มัดจำ ไปหาลูกค้า",
+    prerequisites: "ใบเสนอราคา 12 มีเลข FA · ลูกค้ามี LINE User ID",
+    data: "quotationId = 12",
+    steps: ["เรียก notifyQuotationCreated(12)", "ตรวจการ์ดที่ส่งไป LINE"],
+    expected: "ส่งถึง U1234567890 · แถว เลขที่ / ยอดเงิน / ยอดมัดจำ · ปุ่มเปิดหน้าใบเสนอราคา 12",
+  }, async () => {
+    await notifyQuotationCreated(12);
+    const card = sentCard();
+    expect(card.to).toBe(LINE_USER_ID);
+    expect(card.altText).toBe("ใบเสนอราคา QT2026120001");
+    expect(card.title).toBe("ออกใบเสนอราคาแล้ว");
+    expect(card.rows).toEqual([
+      ["เลขที่", "QT2026120001"],
+      ["ยอดเงิน", "฿12,500.00"],
+      ["ยอดมัดจำ", "฿6,250.00"],
+    ]);
+    expect(card.buttonUrl).toBe(`https://liff.line.me/${LIFF_ID}/documents/quotations/12`);
+  });
+
+  testCase(LINE, {
+    no: "02",
+    category: "Notification",
+    scenario: "ยังไม่มีเลขจาก FA → ใช้เลข Q{id} แทน",
+    prerequisites: "ใบเสนอราคา 12 flowaccount_serial = null",
+    data: "quotationId = 12",
+    steps: ["เรียก notifyQuotationCreated(12)"],
+    expected: "เลขที่ = Q12",
+  }, async () => {
+    findQuotation.mockResolvedValue({ ...QUOTATION, flowaccount_serial: null });
+    await notifyQuotationCreated(12);
+    expect(sentCard().rows[0]).toEqual(["เลขที่", "Q12"]);
+  });
+
+  testCase(LINE, {
+    no: "03",
+    category: "Notification",
+    scenario: "ไม่พบใบเสนอราคา → ไม่ส่งอะไร",
+    prerequisites: "ไม่มีใบเสนอราคา 99",
+    data: "quotationId = 99",
+    steps: ["เรียก notifyQuotationCreated(99)"],
+    expected: "ไม่เรียก LINE",
+  }, async () => {
+    findQuotation.mockResolvedValue(null);
+    await notifyQuotationCreated(99);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  testCase(LINE, {
+    no: "04",
+    category: "Notification",
+    scenario: "LINE ส่งไม่สำเร็จ → ไม่ throw (งานหลักไม่ล้ม) แค่ log",
+    prerequisites: "LINE ตอบ 400",
+    data: "quotationId = 12",
+    steps: ["เรียก notifyQuotationCreated(12)"],
+    expected: "ฟังก์ชันจบปกติ · console.error ถูกเรียก",
+  }, async () => {
+    fetchMock.mockResolvedValue({ ok: false, status: 400, text: async () => "Invalid reply token" });
+    const logError = jest.spyOn(console, "error").mockImplementation(() => {});
+    await expect(notifyQuotationCreated(12)).resolves.toBeUndefined();
+    expect(logError).toHaveBeenCalled();
+    logError.mockRestore();
+  });
+
+  testCase(LINE, {
+    no: "05",
+    category: "Notification",
+    scenario: "แก้ใบเสนอราคา → การ์ดบอกให้ตรวจใหม่ + โชว์สิ่งที่ลูกค้าแจ้งแก้",
+    prerequisites: "ใบเสนอราคา 12 แอดมินแก้เสร็จ",
+    data: "quotationId = 12 · note = ขอเปลี่ยนสีผ้าห้องนอน",
+    steps: ["เรียก notifyQuotationRevised(12, note)"],
+    expected: "หัวการ์ดบอกให้ตรวจสอบและยืนยันอีกครั้ง · แถวสุดท้าย ที่แจ้งแก้ไข = note",
+  }, async () => {
+    await notifyQuotationRevised(12, "ขอเปลี่ยนสีผ้าห้องนอน");
+    const card = sentCard();
+    expect(card.title).toBe("แก้ไขใบเสนอราคาแล้ว กรุณาตรวจสอบและยืนยันอีกครั้ง");
+    expect(card.rows).toEqual([
+      ["เลขที่", "QT2026120001"],
+      ["ยอดเงิน", "฿12,500.00"],
+      ["ยอดมัดจำ", "฿6,250.00"],
+      ["ที่แจ้งแก้ไข", "ขอเปลี่ยนสีผ้าห้องนอน"],
+    ]);
+  });
+
+  testCase(LINE, {
+    no: "06",
+    category: "Notification",
+    scenario: "note เป็น null → แสดง \"-\" (LINE ไม่รับข้อความว่าง)",
+    prerequisites: "ใบเสนอราคา 12",
+    data: "quotationId = 12 · note = null",
+    steps: ["เรียก notifyQuotationRevised(12, null)"],
+    expected: "ที่แจ้งแก้ไข = -",
+  }, async () => {
+    await notifyQuotationRevised(12, null);
+    expect(sentCard().rows[3]).toEqual(["ที่แจ้งแก้ไข", "-"]);
+  });
+});
+
+// ============================================================
+// บล็อก 3: ใบสัญญา
+// ============================================================
+describe("แจ้งเตือนใบสัญญา", () => {
+  const CONTRACTS_URL = `https://liff.line.me/${LIFF_ID}/documents?type=contracts`;
+
+  testCase(LINE, {
+    no: "07",
+    category: "Notification",
+    scenario: "ส่งใบสัญญา → การ์ดให้ลูกค้าเซ็น อ้างเลขใบเสนอราคา",
+    prerequisites: "ใบสัญญา 5 ของใบเสนอราคา 12",
+    data: "contractId = 5",
+    steps: ["เรียก notifyContractSent(5)"],
+    expected: "ส่งถึงลูกค้า · แถว ใบเสนอราคา = QT2026120001 · ปุ่มเปิดแท็บใบสัญญา",
+  }, async () => {
+    await notifyContractSent(5);
+    const card = sentCard();
+    expect(card.to).toBe(LINE_USER_ID);
+    expect(card.title).toBe("ร้านส่งใบสัญญาซื้อขายแล้ว กรุณาเซ็นและส่งกลับ");
+    expect(card.rows).toEqual([["ใบเสนอราคา", "QT2026120001"]]);
+    expect(card.buttonUrl).toBe(CONTRACTS_URL);
+  });
+
+  testCase(LINE, {
+    no: "08",
+    category: "Notification",
+    scenario: "ใบสัญญาไม่ถูกต้อง → การ์ดบอกสิ่งที่ต้องแก้",
+    prerequisites: "ใบสัญญา 5 แอดมินตรวจแล้วไม่ผ่าน",
+    data: "contractId = 5 · note = ยังไม่ได้เซ็นหน้า 2",
+    steps: ["เรียก notifyContractRejected(5, note)"],
+    expected: "แถว ที่ต้องแก้ = note · ปุ่มส่งใบสัญญาใหม่",
+  }, async () => {
+    await notifyContractRejected(5, "ยังไม่ได้เซ็นหน้า 2");
+    const card = sentCard();
+    expect(card.rows).toEqual([
+      ["ใบเสนอราคา", "QT2026120001"],
+      ["ที่ต้องแก้", "ยังไม่ได้เซ็นหน้า 2"],
+    ]);
+    expect(card.buttonLabel).toBe("ส่งใบสัญญาใหม่");
+    expect(card.buttonUrl).toBe(CONTRACTS_URL);
+  });
+
+  testCase(LINE, {
+    no: "09",
+    category: "Notification",
+    scenario: "ยืนยันใบสัญญา → การ์ดแจ้งตรวจเรียบร้อย",
+    prerequisites: "ใบสัญญา 5 แอดมินตรวจผ่าน",
+    data: "contractId = 5",
+    steps: ["เรียก notifyContractConfirmed(5)"],
+    expected: "หัวการ์ด ร้านตรวจสอบใบสัญญาเรียบร้อยแล้ว",
+  }, async () => {
+    await notifyContractConfirmed(5);
+    expect(sentCard().title).toBe("ร้านตรวจสอบใบสัญญาเรียบร้อยแล้ว");
+  });
+
+  testCase(LINE, {
+    no: "10",
+    category: "Notification",
+    scenario: "ไม่พบใบสัญญา → ไม่ส่งอะไร",
+    prerequisites: "ไม่มีใบสัญญา 99",
+    data: "contractId = 99",
+    steps: ["เรียก notifyContractSent / Rejected / Confirmed กับ 99"],
+    expected: "ไม่เรียก LINE",
+  }, async () => {
+    findContract.mockResolvedValue(null);
+    await notifyContractSent(99);
+    await notifyContractRejected(99, "x");
+    await notifyContractConfirmed(99);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

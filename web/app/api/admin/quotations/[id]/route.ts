@@ -10,6 +10,7 @@ import { flowAccount } from "@/lib/flowaccount";
 import { faDoc } from "@/lib/documents";
 import { faQuotationBody, priceFormItems, type QuotationDetails } from "@/lib/quotation";
 import { quotation as quotationFlow, canTransition } from "@/lib/status-rules";
+import { notifyQuotationRevised } from "@/lib/line";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -85,13 +86,15 @@ export async function PUT(req: Request, { params }: Params) {
           customer: customer,
         },
         status: "pending",          // แก้ตามที่แจ้งแล้ว → รอลูกค้าอนุมัติอีกครั้ง
-        change_request_note: null,
+        change_request_note: null, //ลบของเดิมทิ้ง
         // รายการสินค้า: ลบของเดิมทั้งหมด แล้วสร้างใหม่ตามฟอร์ม (เปลี่ยน / ลบ / เพิ่ม ครบในทีเดียว)
         quotation_item: { deleteMany: {}, create: priced.itemRows },
       },
     });
 
-    // TODO: แจ้งลูกค้าทาง LINE ให้ตรวจสอบใบเสนอราคาอีกครั้ง
+    // แจ้งลูกค้าทาง LINE
+    await notifyQuotationRevised(quotationId, quotation.change_request_note); // note เดิมก่อนถูกล้าง (อ่านไว้ในบล็อก 3)
+    
     return NextResponse.json({ quotation: { quotation_id: quotationId } });
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
