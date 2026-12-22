@@ -47,7 +47,7 @@ export function IssueDepositInvoiceButton({ quotationId, depositText }: {
     <>
       {/* สีหลักของร้าน = งานถัดไปที่แอดมินต้องทำ · มือถือกว้างเต็มแถบ */}
       <button type="button" onClick={() => setOpen(true)}
-        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-base font-semibold text-primary-foreground cursor-pointer hover:opacity-90 sm:w-auto">
+        className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-700 px-4 py-2.5 text-base font-semibold text-white cursor-pointer hover:bg-emerald-800 sm:w-auto">
         <ReceiptText size={18} /> ออกใบแจ้งหนี้มัดจำ
       </button>
 
@@ -59,7 +59,7 @@ export function IssueDepositInvoiceButton({ quotationId, depositText }: {
             className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl"
             onClick={(event) => event.stopPropagation()}>
 
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <ReceiptText size={22} />
             </div>
             <h2 id="issue-invoice-title" className="text-center font-serif text-lg font-bold">ออกใบแจ้งหนี้มัดจำ?</h2>
@@ -84,7 +84,7 @@ export function IssueDepositInvoiceButton({ quotationId, depositText }: {
               </button>
               
               <button type="button" onClick={send} disabled={sending}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground cursor-pointer transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+                className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white cursor-pointer transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">
                 {sending ? "กำลังออกใบแจ้งหนี้..." : "ออกใบแจ้งหนี้"}
               </button>
             </div>

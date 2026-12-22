@@ -64,7 +64,7 @@ export function SendContractButton({ quotationId }: { quotationId: number }) {
             className={`max-h-[90vh] w-full overflow-y-auto rounded-2xl border border-border bg-card p-6 shadow-xl ${previewUrl ? "max-w-2xl" : "max-w-sm"}`}
             onClick={(event) => event.stopPropagation()}>
 
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
               <FileSignature size={20} />
             </div>
             <h2 id="send-contract-title" className="text-center font-serif text-lg font-bold">ส่งใบสัญญาให้ลูกค้า?</h2>
@@ -92,7 +92,7 @@ export function SendContractButton({ quotationId }: { quotationId: number }) {
                 ยกเลิก
               </button>
               <button type="button" onClick={send} disabled={!file || sending}
-                className="rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground cursor-pointer transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+                className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white cursor-pointer transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">
                 {sending ? "กำลังส่ง..." : "ส่งใบสัญญา"}
               </button>
             </div>
