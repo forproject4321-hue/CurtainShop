@@ -70,29 +70,6 @@ async function notify(lineUserId: string | null, message: object) {
     console.error("แจ้งเตือน LINE ไม่สำเร็จ:", (e as Error).message);
   }
 }
-/**
- model quotation {
-  quotation_id          Int              @id @default(autoincrement())
-  estimate_id           Int              @unique
-  admin_id              Int
-  total_amount          Decimal          @db.Decimal(10, 2)
-  deposit_amount        Decimal          @db.Decimal(10, 2)
-  created_at            DateTime         @default(now()) @db.Timestamptz(6)
-  confirmed_at          DateTime?        @db.Timestamptz(6)
-  details               Json             @default("{}")
-  flowaccount_record_id BigInt?
-  flowaccount_serial    String?          @db.VarChar(50)
-  set_count             Int              @default(1)
-  status                String           @default("pending") @db.VarChar(20)
-  change_request_note   String?
-  contract              contract?
-  invoice               invoice[]
-  job                   job?
-  admin                 admin            @relation(fields: [admin_id], references: [admin_id], onDelete: NoAction, onUpdate: NoAction)
-  price_estimate        price_estimate   @relation(fields: [estimate_id], references: [estimate_id], onDelete: NoAction, onUpdate: NoAction)
-  quotation_item        quotation_item[]
-}
- */
 
 // 1 แจ้งเตือนการสร้างใบเสนอราคา (มีใบเสนอราคาเข้า) Activity Diagram 3-4 "แจ้งเตือนลูกค้าผ่าน LINE OA"
 export async function notifyQuotationCreated(quotationId: number) {
@@ -258,8 +235,45 @@ export async function notifyContractConfirmed(contractId: number) {
 }
 
 // 4 แจ้งเตือนการออกใบแจ้งหนี้ (มัดจำ/ยอดคงเหลือ) ขอบเขต 1.3.6.2, Activity Diagram 3-4/3-5 "แจ้งเตือนลูกค้าผ่าน LINE OA"
+//   ตอนนี้ออกได้แค่มัดจำ (type "deposit") · ยอดคงเหลือ (type "balance") ทำทีหลัง ข้อความรองรับไว้แล้ว
 export async function notifyInvoiceIssued(invoiceId: number) {
+  //ดึงข้อมูลจาก invoice → quotation → price_estimate → customer เพื่อเอา line_user_id
+   const invoice = await prisma.invoice.findUnique({
+              where:{invoice_id: invoiceId},
+              select:{
+                type: true,
+                amount: true,
+                due_date: true,
+                flowaccount_serial: true,
+                quotation: { select: {
+                  flowaccount_serial: true,
+                  price_estimate: { select:
+                       { customer: { select: { line_user_id: true } } } },
+                } },
+              },
+   })
+   if (!invoice) return; // ไม่เจอใบแจ้งหนี้ = ไม่มีอะไรให้แจ้ง
 
+   const serial = invoice.flowaccount_serial ?? `INV${invoiceId}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+   let label = "ยอดคงเหลือ";
+   if (invoice.type === "deposit") label = "ค่ามัดจำ";
+   // due_date เก็บเป็นวันที่ล้วน → แสดงแบบไทย เช่น 29 ธ.ค. 2569
+   const dueText = invoice.due_date.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+   const message = flexCard(
+  `ใบแจ้งหนี้ ${serial}`,
+  `ร้านออกใบแจ้งหนี้${label}แล้ว กรุณาชำระเงิน`,
+  [
+    ["เลขที่", serial],
+    ["ใบเสนอราคา", invoice.quotation.flowaccount_serial ?? "-"],
+    [label, `฿${baht(Number(invoice.amount))}`],
+    ["ครบกำหนด", dueText],
+  ],
+  {
+    label: "ดูใบแจ้งหนี้",
+    url: liffUrl("documents?type=invoices") // ใบแจ้งหนี้อยู่ในแท็บของหน้าเอกสาร ยังไม่มีหน้าแยกรายใบ
+  }
+);
+   await notify(invoice.quotation.price_estimate.customer.line_user_id, message)
 }
 
 

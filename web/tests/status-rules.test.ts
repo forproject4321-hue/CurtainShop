@@ -1,8 +1,8 @@
 // ทดสอบกฎสถานะ (lib/status-rules.ts)  รันด้วย: npm test
 //   เทคนิค State Transition Testing (ISTQB) ใช้ตาราง transition เป็นตัวตั้ง
-//   Valid   = เส้นที่อยู่ในตาราง ต้องได้สถานะถัดไปคืนมา
-//   Invalid = เส้นที่ไม่อยู่ในตาราง (ข้ามขั้น / ออกจากสถานะจบ / สถานะที่ไม่มีจริง) ต้อง error
-import { contract, invoice, job, payment, quotation, transition } from "@/lib/status-rules";
+//   Valid   = เส้นที่อยู่ในตาราง ต้องได้ true
+//   Invalid = เส้นที่ไม่อยู่ในตาราง (ข้ามขั้น / ออกจากสถานะจบ / สถานะที่ไม่มีจริง) ต้องได้ false
+import { canTransition, contract, invoice, job, meetsRequirements, payment, quotation, requires } from "@/lib/status-rules";
 import { testCaseEach } from "./test-case";
 
 // ยังไม่มีเลข UC รองรับ → Additional Test
@@ -27,13 +27,13 @@ describe("ใบเสนอราคา", () => {
     scenario: "ใบเสนอราคา: เส้นที่อนุญาตไปได้",
     prerequisites: "ตาราง quotation ใน lib/status-rules.ts",
     data: "pending→accepted, pending→rejected, pending→changes_requested, changes_requested→pending",
-    steps: ["transition(quotation, จาก, ไป)"],
-    expected: "คืนสถานะถัดไป",
+    steps: ["canTransition(quotation, จาก, ไป)"],
+    expected: "true",
   }, ([from, to]) => {
-    expect(transition(quotation, from, to)).toBe(to);
+    expect(canTransition(quotation, from, to)).toBe(true);
   });
 
-  // accepted / rejected → pending (แอดมินย้อน) ยังไม่ทำ รออาจารย์ → ตอนนี้ต้อง error
+  // accepted / rejected → pending (แอดมินย้อน) ยังไม่ทำ รออาจารย์ → ตอนนี้ต้องได้ false
   const invalidMoves: Move[] = [
     ["changes_requested", "accepted"], // ขอแก้อยู่ อนุมัติไม่ได้
     ["accepted", "pending"],
@@ -47,10 +47,10 @@ describe("ใบเสนอราคา", () => {
     scenario: "ใบเสนอราคา: เส้นที่ไม่อนุญาตถูกบล็อก",
     prerequisites: "ตาราง quotation ใน lib/status-rules.ts",
     data: "changes_requested→accepted, accepted→pending/rejected, rejected→pending/accepted",
-    steps: ["transition(quotation, จาก, ไป)"],
-    expected: "error Invalid transition",
+    steps: ["canTransition(quotation, จาก, ไป)"],
+    expected: "false",
   }, ([from, to]) => {
-    expect(() => transition(quotation, from, to)).toThrow("Invalid transition");
+    expect(canTransition(quotation, from, to)).toBe(false);
   });
 });
 
@@ -69,10 +69,10 @@ describe("ใบสัญญา", () => {
     scenario: "ใบสัญญา: เส้นที่อนุญาตไปได้",
     prerequisites: "ตาราง contract ใน lib/status-rules.ts",
     data: "pending→signed, signed→accepted, signed→pending",
-    steps: ["transition(contract, จาก, ไป)"],
-    expected: "คืนสถานะถัดไป",
+    steps: ["canTransition(contract, จาก, ไป)"],
+    expected: "true",
   }, ([from, to]) => {
-    expect(transition(contract, from, to)).toBe(to);
+    expect(canTransition(contract, from, to)).toBe(true);
   });
 
   const invalidMoves: Move[] = [
@@ -86,10 +86,10 @@ describe("ใบสัญญา", () => {
     scenario: "ใบสัญญา: เส้นที่ไม่อนุญาตถูกบล็อก",
     prerequisites: "ตาราง contract ใน lib/status-rules.ts",
     data: "pending→accepted, accepted→pending, accepted→signed",
-    steps: ["transition(contract, จาก, ไป)"],
-    expected: "error Invalid transition",
+    steps: ["canTransition(contract, จาก, ไป)"],
+    expected: "false",
   }, ([from, to]) => {
-    expect(() => transition(contract, from, to)).toThrow("Invalid transition");
+    expect(canTransition(contract, from, to)).toBe(false);
   });
 });
 
@@ -107,10 +107,10 @@ describe("ใบแจ้งหนี้", () => {
     scenario: "ใบแจ้งหนี้: เส้นที่อนุญาตไปได้",
     prerequisites: "ตาราง invoice ใน lib/status-rules.ts",
     data: "issued→changes_requested, changes_requested→issued",
-    steps: ["transition(invoice, จาก, ไป)"],
-    expected: "คืนสถานะถัดไป",
+    steps: ["canTransition(invoice, จาก, ไป)"],
+    expected: "true",
   }, ([from, to]) => {
-    expect(transition(invoice, from, to)).toBe(to);
+    expect(canTransition(invoice, from, to)).toBe(true);
   });
 
   const invalidMoves: Move[] = [
@@ -123,10 +123,10 @@ describe("ใบแจ้งหนี้", () => {
     scenario: "ใบแจ้งหนี้: เส้นที่ไม่อนุญาตถูกบล็อก",
     prerequisites: "ตาราง invoice ใน lib/status-rules.ts",
     data: "issued→paid, issued→issued",
-    steps: ["transition(invoice, จาก, ไป)"],
-    expected: "error Invalid transition",
+    steps: ["canTransition(invoice, จาก, ไป)"],
+    expected: "false",
   }, ([from, to]) => {
-    expect(() => transition(invoice, from, to)).toThrow("Invalid transition");
+    expect(canTransition(invoice, from, to)).toBe(false);
   });
 });
 
@@ -145,10 +145,10 @@ describe("งาน", () => {
     scenario: "งาน: เส้นที่อนุญาตไปได้",
     prerequisites: "ตาราง job ใน lib/status-rules.ts",
     data: "pending→in_progress, in_progress→completed, completed→closed",
-    steps: ["transition(job, จาก, ไป)"],
-    expected: "คืนสถานะถัดไป",
+    steps: ["canTransition(job, จาก, ไป)"],
+    expected: "true",
   }, ([from, to]) => {
-    expect(transition(job, from, to)).toBe(to);
+    expect(canTransition(job, from, to)).toBe(true);
   });
 
   const invalidMoves: Move[] = [
@@ -162,10 +162,10 @@ describe("งาน", () => {
     scenario: "งาน: เส้นที่ไม่อนุญาตถูกบล็อก",
     prerequisites: "ตาราง job ใน lib/status-rules.ts",
     data: "pending→completed, completed→in_progress, closed→pending",
-    steps: ["transition(job, จาก, ไป)"],
-    expected: "error Invalid transition",
+    steps: ["canTransition(job, จาก, ไป)"],
+    expected: "false",
   }, ([from, to]) => {
-    expect(() => transition(job, from, to)).toThrow("Invalid transition");
+    expect(canTransition(job, from, to)).toBe(false);
   });
 });
 
@@ -183,10 +183,10 @@ describe("การชำระเงิน", () => {
     scenario: "การชำระเงิน: เส้นที่อนุญาตไปได้",
     prerequisites: "ตาราง payment ใน lib/status-rules.ts",
     data: "pending→paid, pending→expired",
-    steps: ["transition(payment, จาก, ไป)"],
-    expected: "คืนสถานะถัดไป",
+    steps: ["canTransition(payment, จาก, ไป)"],
+    expected: "true",
   }, ([from, to]) => {
-    expect(transition(payment, from, to)).toBe(to);
+    expect(canTransition(payment, from, to)).toBe(true);
   });
 
   const invalidMoves: Move[] = [
@@ -200,10 +200,10 @@ describe("การชำระเงิน", () => {
     scenario: "การชำระเงิน: เส้นที่ไม่อนุญาตถูกบล็อก",
     prerequisites: "ตาราง payment ใน lib/status-rules.ts",
     data: "paid→paid, paid→pending, expired→paid",
-    steps: ["transition(payment, จาก, ไป)"],
-    expected: "error Invalid transition",
+    steps: ["canTransition(payment, จาก, ไป)"],
+    expected: "false",
   }, ([from, to]) => {
-    expect(() => transition(payment, from, to)).toThrow("Invalid transition");
+    expect(canTransition(payment, from, to)).toBe(false);
   });
 });
 
@@ -222,9 +222,50 @@ describe("สถานะที่ไม่มีในตาราง", () => {
     scenario: "สถานะปัจจุบันไม่มีในตาราง ถูกบล็อก",
     prerequisites: "ตาราง contract ใน lib/status-rules.ts",
     data: "acepted, submitted, ค่าว่าง",
-    steps: ["transition(contract, จาก, ไป)"],
-    expected: "error Invalid transition (ไม่พังเป็น error อื่น)",
+    steps: ["canTransition(contract, จาก, ไป)"],
+    expected: "false (ไม่พังเป็น error)",
   }, ([from, to]) => {
-    expect(() => transition(contract, from, to)).toThrow("Invalid transition");
+    expect(canTransition(contract, from, to)).toBe(false);
+  });
+});
+
+// ============================================================
+// บล็อก 7: เงื่อนไขข้ามเอกสาร (requires + meetsRequirements)
+//   ใบแจ้งหนี้ออกได้เมื่อใบสัญญาตรวจสอบแล้ว (accepted) เท่านั้น
+// ============================================================
+describe("เงื่อนไขก่อนออกใบแจ้งหนี้", () => {
+  type Case = [string, Record<string, string>];
+
+  const passCases: Case[] = [
+    ["ใบสัญญาตรวจสอบแล้ว", { contract: "accepted" }],
+  ];
+  testCaseEach(STATE, passCases, {
+    no: "12",
+    category: "State Transition",
+    scenario: "ใบแจ้งหนี้: เอกสารก่อนหน้าถึงสถานะที่กำหนด ออกได้",
+    prerequisites: "ตาราง requires.invoice ใน lib/status-rules.ts",
+    data: "contract = accepted",
+    steps: ["meetsRequirements(requires.invoice, สถานะจริง)"],
+    expected: "true",
+  }, ([, current]) => {
+    expect(meetsRequirements(requires.invoice, current)).toBe(true);
+  });
+
+  const blockCases: Case[] = [
+    ["ใบสัญญายังไม่เซ็น", { contract: "pending" }],
+    ["เซ็นแล้ว แต่แอดมินยังไม่ตรวจ", { contract: "signed" }],
+    ["ยังไม่มีใบสัญญาเลย", {}],
+    ["ใบเสนอราคาอนุมัติ แต่ไม่มีใบสัญญา", { quotation: "accepted" }],
+  ];
+  testCaseEach(STATE, blockCases, {
+    no: "13",
+    category: "State Transition",
+    scenario: "ใบแจ้งหนี้: เอกสารก่อนหน้ายังไม่ถึงสถานะที่กำหนด ถูกบล็อก",
+    prerequisites: "ตาราง requires.invoice ใน lib/status-rules.ts",
+    data: "contract = pending, contract = signed, ไม่มีใบสัญญา, มีแค่ quotation = accepted",
+    steps: ["meetsRequirements(requires.invoice, สถานะจริง)"],
+    expected: "false",
+  }, ([, current]) => {
+    expect(meetsRequirements(requires.invoice, current)).toBe(false);
   });
 });
