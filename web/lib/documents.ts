@@ -1,6 +1,5 @@
 // ตัวช่วยที่ใช้ร่วมกันตอนสร้างเอกสาร FlowAccount (ใบแจ้งหนี้ / ใบกำกับภาษี / ใบเสร็จ)
 import { branchText } from "./buyer-rules";
-import { SHOP_REMARKS } from "./quotation";
 
 export const VAT_RATE = 0.07;
 
@@ -91,13 +90,6 @@ export function itemListText( items: {
     number = number + 1;
     }
     return `รายการตามใบเสนอราคา ${set}\n` + lines.join("\n");
-}
-export function installmentRemarks(label: string, total: number, serial: string | null) {
-  const totalText = total.toLocaleString("th-TH", { minimumFractionDigits: 2 });
-  return [
-    `แบ่งชำระ${label} จากยอดรวม ${totalText} บาท ตามใบเสนอราคา ${serial}`,
-    ...SHOP_REMARKS,
-  ].join("\n");
 }
 // ยอดของใบแจ้งหนี้/ใบกำกับภาษี/ใบเสร็จ เป็นยอดรวม VAT แล้ว (มาจาก quotation.total_amount)
 // จึงส่งแบบ isVatInclusive แล้วแยก VAT ออกมา (× 7/107) เป็นรายการเดียว

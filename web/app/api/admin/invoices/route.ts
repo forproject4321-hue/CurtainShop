@@ -3,8 +3,9 @@ import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { meetsRequirements, requires } from "@/lib/status-rules";
 import { flowAccount } from "@/lib/flowaccount";
-import { amountFields, contactFields, FA_DOC_TYPE, faDoc, itemListText,installmentRemarks, today } from "@/lib/documents";
+import { amountFields, contactFields, FA_DOC_TYPE, faDoc, itemListText, today } from "@/lib/documents";
 import { notifyInvoiceIssued } from "@/lib/line";
+import { installmentRemarks } from "@/lib/quotation";
 
 export async function POST(req: Request) {
   // บล็อก 1: ต้อง login เป็นแอดมิน → 401
