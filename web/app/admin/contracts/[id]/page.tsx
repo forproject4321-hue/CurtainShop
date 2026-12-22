@@ -5,10 +5,11 @@ import { notFound } from "next/navigation";
 import { CircleCheck, Info, MessageSquareWarning } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
-import { Card, PageHeader, thDate } from "@/components/admin/ui";
+import { baht, Card, PageHeader, thDate } from "@/components/admin/ui";
 import { ContractStatusPill } from "@/components/admin/ContractStatusPill";
 import { RejectContractButton } from "./RejectContractButton";
 import { ConfirmContractButton } from "./ConfirmContractButton";
+import { IssueDepositInvoiceButton } from "./IssueDepositInvoiceButton";
 import { verifySession } from "@/lib/admin-auth";
 
 // บล็อก 1: หน้ารายละเอียด
@@ -21,11 +22,22 @@ export default async function ContractDetail({ params }: { params: Promise<{ id:
   // ใบสัญญา + ใบเสนอราคาที่ผูกอยู่ (เอาเลขที่กับชื่อลูกค้า)
   const contract = await prisma.contract.findUnique({
     where: { contract_id: Number(id) },
-    include: { quotation: { select: { flowaccount_serial: true, details: true } } },
+    include: {
+      quotation: {
+        select: {
+          flowaccount_serial: true,
+          details: true,
+          deposit_amount: true, // ยอดในหน้าต่างออกใบแจ้งหนี้มัดจำ
+          invoice: { where: { type: "deposit" }, select: { flowaccount_serial: true } }, // ออกมัดจำไปแล้วหรือยัง
+        },
+      },
+    },
   });
   if (!contract) notFound();
   const details = contract.quotation.details as QuotationDetails;
   const customer = details.customer?.name ?? "";
+  // ใบแจ้งหนี้มัดจำที่ออกแล้ว · ยังไม่ออก = undefined (แสดงปุ่มออกใบแจ้งหนี้)
+  const depositInvoice = contract.quotation.invoice[0];
 
   return (
     <>
@@ -56,14 +68,23 @@ export default async function ContractDetail({ params }: { params: Promise<{ id:
         </div>
       )}
 
-      {/* ร้านยืนยันแล้ว → บอกขั้นต่อไป (ปุ่มออกใบแจ้งหนี้ค่อยเพิ่มตอนทำหน้าใบแจ้งหนี้) */}
+      {/* ร้านยืนยันแล้ว → บอกขั้นต่อไป + ปุ่มออกใบแจ้งหนี้มัดจำ (ออกแล้ว = บอกเลขที่แทนปุ่ม) */}
       {contract.status === "accepted" && (
-        <div className="flex items-start gap-3 rounded-2xl bg-emerald-50 px-5 py-4 text-base text-emerald-900 shadow-card">
-          <CircleCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" />
-          <div>
-            <p className="font-semibold">ผ่าน · ยืนยันใบสัญญาแล้ว</p>
-            <p>แจ้งลูกค้าทาง LINE แล้ว · ขั้นต่อไป ออกใบแจ้งหนี้มัดจำ</p>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-emerald-50 px-5 py-4 shadow-card">
+          <div className="flex items-start gap-3 text-base text-emerald-900">
+            <CircleCheck size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+            <div>
+              <p className="font-semibold">ผ่าน · ยืนยันใบสัญญาแล้ว</p>
+              {depositInvoice ? (
+                <p>ออกใบแจ้งหนี้มัดจำแล้ว{depositInvoice.flowaccount_serial && ` · ${depositInvoice.flowaccount_serial}`} · รอลูกค้าชำระ</p>
+              ) : (
+                <p>แจ้งลูกค้าทาง LINE แล้ว · ขั้นต่อไป ออกใบแจ้งหนี้มัดจำ</p>
+              )}
+            </div>
           </div>
+          {!depositInvoice && (
+            <IssueDepositInvoiceButton quotationId={contract.quotation_id} depositText={baht(Number(contract.quotation.deposit_amount))} />
+          )}
         </div>
       )}
 

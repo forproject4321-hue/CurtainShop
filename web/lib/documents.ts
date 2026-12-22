@@ -1,5 +1,6 @@
 // ตัวช่วยที่ใช้ร่วมกันตอนสร้างเอกสาร FlowAccount (ใบแจ้งหนี้ / ใบกำกับภาษี / ใบเสร็จ)
 import { branchText } from "./buyer-rules";
+import { SHOP_REMARKS } from "./quotation";
 
 export const VAT_RATE = 0.07;
 
@@ -53,10 +54,54 @@ export function contactFields(c: any) {
     contactId: c.fa_contact_id ? Number(c.fa_contact_id) : undefined,
   };
 }
+export function itemListText( items: {
+    width: unknown;          // Decimal | null (null = ชิ้น/ชุด ไม่มีขนาด)
+    height: unknown;         // Decimal | null
+    quantity: number;        // จำนวนต่อ 1 ชุด
+    room_name: string | null;
+    product: { name: string };
+  }[],
+  setCount: number){
+    let set = "";
+    if (setCount > 1) {
+      set = `ติดเหมือนกัน ${setCount} ชุด`;
+    }
+    // รายการสินค้า เช่น ["1. BK-101 ผ้าม่าน (ห้องนอน) กว้าง 3 × สูง 2.8 ม. × 1", ...]
+    const lines: string[] = [];
+    let number = 1;
+    for (const item of items) {
+    let text = `${number}. ${item.product.name}`;
 
+    // ห้อง: มีค่อยใส่
+    if (item.room_name) {
+        text = text + ` (${item.room_name})`;
+    }
+
+    // ขนาด: ชิ้น/ชุด ไม่มีขนาด (width = null)
+    if (item.width !== null) {
+        text = text + ` กว้าง ${Number(item.width)}`;
+        if (item.height !== null) {
+        text = text + ` × สูง ${Number(item.height)}`;
+        }
+        text = text + " ม.";
+    }
+
+    text = text + ` × ${item.quantity}`;
+    lines.push(text);
+    number = number + 1;
+    }
+    return `รายการตามใบเสนอราคา ${set}\n` + lines.join("\n");
+}
+export function installmentRemarks(label: string, total: number, serial: string | null) {
+  const totalText = total.toLocaleString("th-TH", { minimumFractionDigits: 2 });
+  return [
+    `แบ่งชำระ${label} จากยอดรวม ${totalText} บาท ตามใบเสนอราคา ${serial}`,
+    ...SHOP_REMARKS,
+  ].join("\n");
+}
 // ยอดของใบแจ้งหนี้/ใบกำกับภาษี/ใบเสร็จ เป็นยอดรวม VAT แล้ว (มาจาก quotation.total_amount)
 // จึงส่งแบบ isVatInclusive แล้วแยก VAT ออกมา (× 7/107) เป็นรายการเดียว
-export function amountFields(amount: number, itemName: string) {
+export function amountFields(amount: number, itemName: string,description: string) {
   return {
     isVatInclusive: true, // required
     isVat: true, // required
@@ -65,7 +110,7 @@ export function amountFields(amount: number, itemName: string) {
     totalAfterDiscount: amount, // required
     vatAmount: splitVat(amount).vat,
     grandTotal: amount, // required
-    items: [{ type: 3, name: itemName, quantity: 1, unitName: "งาน", pricePerUnit: amount, total: amount }], // required
+    items: [{ type: 3, name: itemName, description: description,quantity: 1, unitName: "งาน", pricePerUnit: amount, total: amount }], // required
   };
 }
 

@@ -1,6 +1,7 @@
 // ทดสอบการ์ดแจ้งเตือน LINE (lib/line.ts)
 //   notifyQuotationCreated / notifyQuotationRevised       ใบเสนอราคา
 //   notifyContractSent / notifyContractRejected / notifyContractConfirmed   ใบสัญญา
+//   notifyInvoiceIssued                                   ใบแจ้งหนี้
 //   รันด้วย: npm test
 //   ไม่ต่อฐานข้อมูลจริง ไม่ส่ง LINE จริง: จำลอง prisma และ fetch
 import {
@@ -9,6 +10,7 @@ import {
   notifyContractSent,
   notifyContractRejected,
   notifyContractConfirmed,
+  notifyInvoiceIssued,
 } from "@/lib/line";
 import { prisma } from "@/lib/prisma";
 import { testCase } from "./test-case";
@@ -17,11 +19,13 @@ jest.mock("@/lib/prisma", () => ({
   prisma: {
     quotation: { findUnique: jest.fn() },
     contract: { findUnique: jest.fn() },
+    invoice: { findUnique: jest.fn() },
   },
 }));
 
 const findQuotation = prisma.quotation.findUnique as jest.Mock;
 const findContract = prisma.contract.findUnique as jest.Mock;
+const findInvoice = prisma.invoice.findUnique as jest.Mock;
 const fetchMock = jest.fn();
 
 // ============================================================
@@ -41,6 +45,15 @@ const QUOTATION = {
 
 // ใบสัญญา 5 ของใบเสนอราคา 12
 const CONTRACT = { quotation: QUOTATION };
+
+// ใบแจ้งหนี้มัดจำ 40 ของใบเสนอราคา 12 (due_date เป็นวันที่ล้วน เหมือนคอลัมน์ @db.Date)
+const INVOICE = {
+  type: "deposit",
+  amount: 6250,
+  due_date: new Date("2026-12-29"),
+  flowaccount_serial: "BN2026120001",
+  quotation: QUOTATION,
+};
 
 // การ์ดที่ส่งไป LINE ครั้งแรก → { to, altText, title, rows, buttonLabel, buttonUrl }
 //   rows เช่น [["เลขที่", "QT2026120001"], ["ยอดเงิน", "฿12,500.00"]]
@@ -69,6 +82,7 @@ beforeEach(() => {
   fetchMock.mockResolvedValue({ ok: true });       // LINE รับ
   findQuotation.mockResolvedValue(QUOTATION);
   findContract.mockResolvedValue(CONTRACT);
+  findInvoice.mockResolvedValue(INVOICE);
 });
 
 // TODO: เทียบเลข UC กับเล่ม (แจ้งเตือนลูกค้าผ่าน LINE OA · Activity Diagram 3-4)
@@ -246,6 +260,51 @@ describe("แจ้งเตือนใบสัญญา", () => {
     await notifyContractSent(99);
     await notifyContractRejected(99, "x");
     await notifyContractConfirmed(99);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+// บล็อก 4: ใบแจ้งหนี้
+// ============================================================
+describe("แจ้งเตือนใบแจ้งหนี้", () => {
+  testCase(LINE, {
+    no: "11",
+    category: "Notification",
+    scenario: "ออกใบแจ้งหนี้มัดจำ → การ์ดบอกยอดมัดจำ + วันครบกำหนด",
+    prerequisites: "ใบแจ้งหนี้ 40 (มัดจำ) ของใบเสนอราคา 12 · ลูกค้ามี LINE User ID",
+    data: "invoiceId = 40",
+    steps: ["เรียก notifyInvoiceIssued(40)"],
+    expected: "ส่งถึงลูกค้า · หัวการ์ด ค่ามัดจำ · แถว เลขที่ / ใบเสนอราคา / ค่ามัดจำ / ครบกำหนด (ปี พ.ศ.) · ปุ่มเปิดแท็บใบแจ้งหนี้",
+  }, async () => {
+    await notifyInvoiceIssued(40);
+    const card = sentCard();
+    expect(card.to).toBe(LINE_USER_ID);
+    expect(card.altText).toBe("ใบแจ้งหนี้ BN2026120001");
+    expect(card.title).toBe("ร้านออกใบแจ้งหนี้ค่ามัดจำแล้ว กรุณาชำระเงิน");
+    expect(card.rows).toEqual([
+      ["เลขที่", "BN2026120001"],
+      ["ใบเสนอราคา", "QT2026120001"],
+      ["ค่ามัดจำ", "฿6,250.00"],
+      ["ครบกำหนด", "29 ธ.ค. 2569"],
+    ]);
+    expect(card.buttonLabel).toBe("ดูใบแจ้งหนี้");
+    expect(card.buttonUrl).toBe(`https://liff.line.me/${LIFF_ID}/documents?type=invoices`);
+  });
+
+  testCase(LINE, {
+    no: "12",
+    category: "Notification",
+    scenario: "ไม่พบใบแจ้งหนี้ / ลูกค้าไม่มี LINE User ID → ไม่ส่งอะไร",
+    prerequisites: "ไม่มีใบแจ้งหนี้ 99 · หรือลูกค้ายังไม่เคยเข้า LIFF",
+    data: "invoiceId = 99 · line_user_id = null",
+    steps: ["เรียก notifyInvoiceIssued กับทั้ง 2 กรณี"],
+    expected: "ไม่เรียก LINE",
+  }, async () => {
+    findInvoice.mockResolvedValue(null);
+    await notifyInvoiceIssued(99);
+    findInvoice.mockResolvedValue({ ...INVOICE, quotation: { ...QUOTATION, price_estimate: { customer: { line_user_id: null } } } });
+    await notifyInvoiceIssued(40);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

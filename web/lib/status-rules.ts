@@ -29,18 +29,22 @@ export const payment = {
   expired: [] //QR หมดอายุ
 }
 
-// เช็คว่าเปลี่ยนจากสถานะปัจจุบันไปสถานะถัดไปได้ไหม ถ้าไม่ได้ = error
-export function transition(flow:Record<string, string[]>, current: string, next: string) {
-    const allowed = flow[current] ?? [];
-
-    if (!allowed.includes(next)) {
-        throw new Error("Invalid transition");
-    }
-    return next;
+//ส่วนเชื่อม ตารางนอก ไว้เชื่อมสถานะ นอกเอกสาร เช่น ใบแจ้งหนี้กับใบสัญญา
+export const requires = {
+  invoice: {contract:"accepted"}, //ใบสัญญาสถานะผ่านการตรวจสอบ->ใบแจ้งหนี้
 }
 
-// เหมือน transition แต่คืน true / false ไม่ error · ใช้ใน API (ไม่ได้ = 409)
+// เช็คว่าเปลี่ยนจากสถานะปัจจุบันไปสถานะถัดไปได้ไหม คืน true / false ไม่ error · ใช้ใน API (ไม่ได้ = 409)
 export function canTransition(flow: Record<string, string[]>, current: string, next: string): boolean {
     const allowed = flow[current] ?? [];
     return allowed.includes(next);
+}
+
+export function meetsRequirements(
+  rule: Record<string, string>,
+  current: Record<string, string>
+): boolean {
+  return Object.entries(rule).every(([key, value]) => {
+    return current[key] === value;
+  });
 }
