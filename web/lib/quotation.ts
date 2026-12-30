@@ -311,3 +311,12 @@ export async function findStandardRail() {
     product_details: product.details as Record<string, unknown> | null,
   };
 }
+
+// หมายเหตุท้ายใบแจ้งหนี้: งวดไหนของยอดเต็ม + เงื่อนไขร้าน 3 ข้อ (ใช้ SHOP_REMARKS ในไฟล์นี้)
+export function installmentRemarks(label: string, total: number, serial: string | null) {
+  const totalText = total.toLocaleString("th-TH", { minimumFractionDigits: 2 });
+  return [
+    `แบ่งชำระ${label} จากยอดรวม ${totalText} บาท ตามใบเสนอราคา ${serial}`,
+    ...SHOP_REMARKS,
+  ].join("\n");
+}

@@ -2,6 +2,7 @@
 //   notifyQuotationCreated / notifyQuotationRevised       ใบเสนอราคา
 //   notifyContractSent / notifyContractRejected / notifyContractConfirmed   ใบสัญญา
 //   notifyInvoiceIssued                                   ใบแจ้งหนี้
+//   notifyPaymentReceived                                 ได้รับชำระเงิน
 //   รันด้วย: npm test
 //   ไม่ต่อฐานข้อมูลจริง ไม่ส่ง LINE จริง: จำลอง prisma และ fetch
 import {
@@ -11,6 +12,7 @@ import {
   notifyContractRejected,
   notifyContractConfirmed,
   notifyInvoiceIssued,
+  notifyPaymentReceived,
 } from "@/lib/line";
 import { prisma } from "@/lib/prisma";
 import { testCase } from "./test-case";
@@ -20,12 +22,14 @@ jest.mock("@/lib/prisma", () => ({
     quotation: { findUnique: jest.fn() },
     contract: { findUnique: jest.fn() },
     invoice: { findUnique: jest.fn() },
+    payment: { findUnique: jest.fn() },
   },
 }));
 
 const findQuotation = prisma.quotation.findUnique as jest.Mock;
 const findContract = prisma.contract.findUnique as jest.Mock;
 const findInvoice = prisma.invoice.findUnique as jest.Mock;
+const findPayment = prisma.payment.findUnique as jest.Mock;
 const fetchMock = jest.fn();
 
 // ============================================================
@@ -306,5 +310,81 @@ describe("แจ้งเตือนใบแจ้งหนี้", () => {
     findInvoice.mockResolvedValue({ ...INVOICE, quotation: { ...QUOTATION, price_estimate: { customer: { line_user_id: null } } } });
     await notifyInvoiceIssued(40);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+// บล็อก 5: ได้รับชำระเงิน
+// ============================================================
+describe("แจ้งเตือนได้รับชำระเงิน", () => {
+  // payment 12 จ่ายมัดจำผ่าน QR · 07:30 UTC = 14:30 เวลาไทย
+  const PAYMENT = {
+    amount: 6250,
+    pay_method: "qr_code",
+    paid_at: new Date("2026-12-31T07:30:00Z"),
+    invoice: { ...INVOICE, invoice_id: 40 },
+  };
+
+  testCase(LINE, {
+    no: "13",
+    category: "Notification",
+    scenario: "จ่ายมัดจำผ่าน QR → การ์ดบอกยอด ช่องทาง และเวลาไทย",
+    prerequisites: "payment 12 ชำระแล้ว · ลูกค้ามี LINE User ID",
+    data: "paymentId = 12",
+    steps: ["เรียก notifyPaymentReceived(12)"],
+    expected: "ส่งถึงลูกค้า · แถว ใบแจ้งหนี้ / ค่ามัดจำ / ช่องทาง / เวลา",
+  }, async () => {
+    findPayment.mockResolvedValue(PAYMENT);
+    await notifyPaymentReceived(12);
+    const card = sentCard();
+    expect(card.to).toBe(LINE_USER_ID);
+    expect(card.title).toBe("ได้รับชำระเงินแล้ว");
+    expect(card.rows.slice(0, 3)).toEqual([
+      ["ใบแจ้งหนี้", "BN2026120001"],
+      ["ค่ามัดจำ", "฿6,250.00"],
+      ["ช่องทาง", "QR พร้อมเพย์"],
+    ]);
+    expect(card.rows[3][1]).toContain("31 ธ.ค. 2569");
+    expect(card.rows[3][1]).toContain("14:30");
+  });
+
+  testCase(LINE, {
+    no: "14",
+    category: "Notification",
+    scenario: "จ่ายยอดคงเหลือเป็นเงินสด → ชื่อรายการและช่องทางถูก",
+    prerequisites: "payment เงินสดของใบแจ้งหนี้ balance",
+    data: "type = balance · pay_method = cash",
+    steps: ["เรียก notifyPaymentReceived(12)"],
+    expected: "ยอดคงเหลือ / เงินสด",
+  }, async () => {
+    findPayment.mockResolvedValue({ ...PAYMENT, pay_method: "cash", invoice: { ...PAYMENT.invoice, type: "balance" } });
+    await notifyPaymentReceived(12);
+    const card = sentCard();
+    expect(card.altText).toBe("ร้านได้รับยอดคงเหลือแล้ว");
+    expect(card.rows[1][0]).toBe("ยอดคงเหลือ");
+    expect(card.rows[2]).toEqual(["ช่องทาง", "เงินสด"]);
+  });
+
+  testCase(LINE, {
+    no: "15",
+    category: "Notification",
+    scenario: "ไม่พบ payment / ยังไม่จ่าย → ไม่ส่ง · LINE ล่ม → ไม่ error",
+    prerequisites: "-",
+    data: "null · paid_at = null · LINE ตอบไม่สำเร็จ",
+    steps: ["เรียก notifyPaymentReceived ทั้ง 3 กรณี"],
+    expected: "2 กรณีแรกไม่เรียก LINE · กรณีหลังไม่ throw",
+  }, async () => {
+    findPayment.mockResolvedValue(null);
+    await notifyPaymentReceived(99);
+    findPayment.mockResolvedValue({ ...PAYMENT, paid_at: null });
+    await notifyPaymentReceived(12);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const logError = jest.spyOn(console, "error").mockImplementation(() => {});
+    findPayment.mockResolvedValue(PAYMENT);
+    fetchMock.mockResolvedValue({ ok: false, status: 500, text: async () => "down" });
+    await expect(notifyPaymentReceived(12)).resolves.toBeUndefined();
+    expect(logError).toHaveBeenCalled();
+    logError.mockRestore();
   });
 });

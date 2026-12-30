@@ -99,6 +99,7 @@ async function findInvoices(customerId: number, invoiceId: number | null, newest
 
     rows.push({
       invoice_id: invoice.invoice_id,
+      status: invoice.status,
       type: invoice.type,
       amount: Number(invoice.amount),
       due_date: invoice.due_date,
