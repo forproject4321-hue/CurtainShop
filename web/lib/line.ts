@@ -276,7 +276,43 @@ export async function notifyInvoiceIssued(invoiceId: number) {
    await notify(invoice.quotation.price_estimate.customer.line_user_id, message)
 }
 
+// ร้านได้รับเงินแล้ว ใช้ทั้ง QR (webhook) และเงินสด (แอดมิน) · เรียกหลังบันทึก paid สำเร็จแล้วเท่านั้น
+export async function notifyPaymentReceived(paymentId: number) {
+  const payment = await prisma.payment.findUnique({
+    where: { payment_id: paymentId },
+    select: {
+      amount: true,
+      pay_method: true,
+      paid_at: true,
+      invoice: { select: {
+        invoice_id: true,
+        type: true,
+        flowaccount_serial: true,
+        quotation: { select: { price_estimate: { select: { customer: { select: { line_user_id: true } } } } } },
+      } },
+    },
+  });
+  if (!payment || !payment.paid_at) return; // ไม่เจอ หรือยังไม่จ่าย = ไม่มีอะไรให้แจ้ง
 
+  const invoice = payment.invoice;
+  const serial = invoice.flowaccount_serial ?? `INV${invoice.invoice_id}`; // ยังไม่มีเลขจาก FA ใช้เลขฝั่งเราแทน
+  let label = "ยอดคงเหลือ";
+  if (invoice.type === "deposit") label = "ค่ามัดจำ";
+  let method = "เงินสด";
+  if (payment.pay_method === "qr_code") method = "QR พร้อมเพย์";
+  // เวลาไทย เช่น 31 ธ.ค. 2569 14:30
+  const paidText = payment.paid_at.toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" });
 
-
-
+  const message = flexCard(
+    `ร้านได้รับ${label}แล้ว`,
+    "ได้รับชำระเงินแล้ว",
+    [
+      ["ใบแจ้งหนี้", serial],
+      [label, `฿${baht(Number(payment.amount))}`],
+      ["ช่องทาง", method],
+      ["เวลา", paidText],
+    ],
+    { label: "ดูใบแจ้งหนี้", url: liffUrl("documents?type=invoices") },
+  );
+  await notify(invoice.quotation.price_estimate.customer.line_user_id, message);
+}

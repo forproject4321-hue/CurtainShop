@@ -11,9 +11,11 @@ export const contract = {
   accepted: [] //ตรวจสอบแล้ว
 }
 
+// จ่ายแล้วหรือยัง ดูที่ payment (status = "paid") ไม่เก็บซ้ำในใบแจ้งหนี้
 export const invoice = {
   issued: ["changes_requested"], //ออกใบแล้ว 
   changes_requested: ["issued"] //ลูกค้าขอแก้ไข หรือรอแก้ไข
+  
 }
 
 export const job = {
