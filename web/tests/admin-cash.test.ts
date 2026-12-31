@@ -25,7 +25,9 @@ const cancelIntentMock = cancelIntent as jest.Mock;
 const markPaidMock = markPaid as jest.Mock;
 const notifyMock = notifyPaymentReceived as jest.Mock;
 const createPayment = jest.fn();
-const tx = { payment: { create: createPayment } }; // prisma ใน transaction
+const lockInvoice = jest.fn();     // SELECT ... FOR UPDATE
+const findPaidPayment = jest.fn(); // เช็กใหม่หลังได้ล็อก
+const tx = { $queryRaw: lockInvoice, payment: { create: createPayment, findFirst: findPaidPayment } }; // prisma ใน transaction
 
 // ============================================================
 // บล็อก 1: ข้อมูลตัวอย่าง + ตัวช่วย
@@ -51,6 +53,7 @@ beforeEach(() => {
   getSessionMock.mockResolvedValue({ admin_id: 2, role: "staff" });
   findInvoice.mockResolvedValue(INVOICE);
   cancelIntentMock.mockResolvedValue(true);
+  findPaidPayment.mockResolvedValue(null); // ยังไม่มีใครรับเงิน
   createPayment.mockResolvedValue({ payment_id: 50 });
   transaction.mockImplementation((run) => run(tx));
 });
@@ -168,5 +171,48 @@ describe("POST /api/admin/invoices/[id]/cash", () => {
     markPaidMock.mockRejectedValue(new Error("db down"));
     expect((await receiveCash("5")).status).toBe(500);
     expect(notifyMock).not.toHaveBeenCalled();
+  });
+
+  testCase(CASH, {
+    no: "10", category: "Business Logic",
+    scenario: "ระหว่างรอล็อก แอดมินอีกคนรับเงินไปแล้ว → ไม่บันทึกซ้ำ",
+    prerequisites: "ตอนเช็กรอบแรกยังไม่จ่าย แต่หลังได้ล็อกเจอ payment paid", data: "id 5",
+    steps: ["POST /api/admin/invoices/5/cash"], expected: "ล็อกก่อนเช็กใหม่ → 409 ใบนี้ชำระแล้ว ไม่แจ้ง LINE",
+  }, async () => {
+    findPaidPayment.mockResolvedValue({ payment_id: 49, status: "paid" });
+    const { status, data } = await receiveCash("5");
+    expect(status).toBe(409);
+    expect(data.error).toBe("ใบนี้ชำระแล้ว");
+    expect(findPaidPayment).toHaveBeenCalledWith({ where: { invoice_id: 5, status: "paid" } });
+    expect(lockInvoice.mock.calls[0][0].join("?")).toContain("FOR UPDATE");
+    expect(lockInvoice.mock.calls[0][1]).toBe(5);
+    expect(lockInvoice.mock.invocationCallOrder[0]).toBeLessThan(findPaidPayment.mock.invocationCallOrder[0]);
+    expectNothingSaved();
+  });
+
+  testCase(CASH, {
+    no: "11", category: "Business Logic",
+    scenario: "แอดมิน 2 คนกดพร้อมกัน → บันทึกเงินครั้งเดียว",
+    prerequisites: "ใบยังไม่จ่าย, จำลองล็อกให้คนที่สองรอคนแรกจบ", data: "id 5 ยิง 2 ครั้งพร้อมกัน",
+    steps: ["POST 2 ครั้งพร้อมกัน"], expected: "คนแรก 201 คนที่สอง 409, บันทึกและแจ้ง LINE 1 ครั้ง",
+  }, async () => {
+    let paid = false;                      // DB จำลอง: ใบนี้จ่ายหรือยัง
+    let lastTransaction = Promise.resolve(); // transaction ล่าสุด คนถัดไปต้องรออันนี้จบ
+    transaction.mockImplementation(async (run) => {
+      let release = () => {};
+      const previous = lastTransaction;
+      lastTransaction = new Promise((resolve) => { release = resolve; });
+      lockInvoice.mockImplementationOnce(() => previous);
+      const result = await run(tx);
+      release(); // จบ transaction = ปลดล็อก
+      return result;
+    });
+    findPaidPayment.mockImplementation(async () => (paid ? { payment_id: 50 } : null));
+    markPaidMock.mockImplementation(async () => { paid = true; });
+
+    const answers = await Promise.all([receiveCash("5"), receiveCash("5")]);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409]);
+    expect(createPayment).toHaveBeenCalledTimes(1);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
   });
 });
