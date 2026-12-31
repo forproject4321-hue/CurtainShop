@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ใบแจ้งหนี้: รับเงินสด + ยกเลิก (แบบร่าง)</title>
+<!-- แบบร่าง: หน้ารายการใบแจ้งหนี้ + ปุ่มรับเงินสด · ชื่อและตัวเลขเป็นตัวอย่าง
+     ใช้ชิ้นส่วนเดิม: ListCard / FilterPills / ListTable / MobileList / Pill (components/admin/list-ui.tsx)
+     หน้าต่างยืนยัน: ท่าเดียวกับ app/admin/contracts/[id]/ConfirmContractButton.tsx -->
+<style>
+*{box-sizing:border-box;margin:0}
+body{font-family:"IBM Plex Sans Thai","Noto Sans Thai","Leelawadee UI",sans-serif;background:#e8e2d8;color:#1c1410;padding:32px;font-size:15px;line-height:1.5;width:1280px}
+h3{font-size:16px;margin:36px 0 10px}h3:first-of-type{margin-top:0}h3 small{font-weight:400;color:#7a6a58}
+.screen{display:flex;border-radius:16px;overflow:hidden;background:#f3f0eb;box-shadow:0 8px 24px #1c141014;position:relative}
+.side{width:210px;background:#241b12;color:#fff;padding:22px 12px;flex:none}
+.side b{display:block;padding:0 10px 16px}.side span{display:block;padding:9px 12px;border-radius:10px;font-size:14px}.side .on{background:#fafaf9;color:#1c1410;font-weight:600}
+.main{flex:1;padding:22px 26px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}.top b{font-size:20px}
+.search{background:#fff;border:1.5px solid #a0825066;border-radius:12px;padding:9px 14px;width:300px}.search.on{border-color:#b5831f;box-shadow:0 0 0 3px #b5831f22}
+.card{background:#fff;border-radius:16px;box-shadow:0 1px 3px #1c14100f,0 8px 24px #1c14100a;padding:20px 24px}
+.head{display:flex;gap:22px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.head b{font-size:20px;display:block}
+.muted{color:#7a6a58}.sm{font-size:14px}
+.pills{display:flex;gap:8px;flex-wrap:wrap}.pills span{border:1px solid #ece8e2;border-radius:99px;padding:5px 14px;font-size:14px;color:#7a6a58}.pills .on{background:#b5831f;border-color:#b5831f;color:#fff}
+table{width:100%;border-collapse:collapse}th{font-size:14px;font-weight:500;color:#7a6a58;text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid #ece8e2}td{padding:16px 12px 16px 0;border-bottom:1px solid #ece8e2}tr:last-child td{border:0}
+.r{text-align:right}.num{font-variant-numeric:tabular-nums}
+.pill{display:inline-block;border-radius:99px;padding:3px 12px;font-size:14px;font-weight:500;white-space:nowrap}
+.amber{background:#fffbeb;color:#b45309}.green{background:#ecfdf5;color:#047857}.red{background:#fef2f2;color:#b91c1c}
+.btn{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;font-weight:600;white-space:nowrap;border:1px solid transparent}
+.go{background:#047857;color:#fff}.line{background:#fff;border-color:#a0825055}.off{opacity:.5}
+.dim{position:absolute;inset:0;background:#0006;display:flex;align-items:center;justify-content:center;padding:14px}
+.dialog{background:#fff;border-radius:18px;padding:24px;width:384px;max-width:100%;box-shadow:0 20px 50px #0004;text-align:center}
+.icon{width:48px;height:48px;border-radius:50%;background:#d1fae5;color:#047857;display:flex;align-items:center;justify-content:center;margin:0 auto 12px;font-size:22px;font-weight:700}
+.dialog h2{font-size:19px}.big{font-size:38px;font-weight:700;margin:12px 0 2px}
+.info{text-align:left;background:#ede8e1;border-radius:12px;padding:12px 16px 12px 32px;margin:14px 0 0;font-size:14px;line-height:1.7}
+.two{display:grid;grid-template-columns:1fr 1.5fr;gap:10px;margin-top:20px}.err{color:#b91c1c;font-size:14px;margin-top:12px;text-align:center;background:#fef2f2;border-radius:12px;padding:10px 12px}
+.ok{background:#ecfdf5;color:#065f46;border-radius:14px;padding:14px 18px;margin-bottom:16px}
+.phones{display:flex;gap:26px}.phone{width:375px;height:640px;background:#f3f0eb;border-radius:26px;overflow:hidden;position:relative;padding:18px 14px;box-shadow:0 8px 24px #1c141014}
+.item{border-bottom:1px solid #ece8e2;padding:14px 0}.item:last-child{border:0}.row{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.gray{background:#ede8e1;color:#7a6a58}.stop{background:#b91c1c;color:#fff}.icon.bad{background:#fee2e2;color:#b91c1c}
+.dots{font-size:22px;display:inline-flex;width:44px;height:44px;align-items:center;justify-content:center;border-radius:12px;font-weight:700;color:#7a6a58;margin-left:4px;vertical-align:middle}.dots.on{background:#ede8e1}
+.acts{white-space:nowrap}.menu{position:absolute;right:22px;top:214px;background:#fff;border-radius:12px;box-shadow:0 8px 28px #1c141030;padding:6px;width:190px;z-index:2}.menu span{display:block;padding:11px 14px;color:#b91c1c;font-weight:600}
+.void td{color:#7a6a58}.void b{font-weight:500}
+.why td,.why th{padding:9px 12px 9px 0}
+</style>
+</head>
+<body>
+
+<h3>① หาใบของลูกค้า <small>(แอดมินพิมพ์ชื่อลูกค้า · ปุ่มอยู่ในแถวเลย ไม่ต้องเปิดเข้าไปอีกหน้า)</small></h3>
+<div class="screen">
+  <div class="side"><b>พีดีดีไซน์</b><span>ภาพรวม</span><span>ใบประเมินราคา</span><span>ใบเสนอราคา</span><span>ใบสัญญาซื้อขาย</span><span class="on">ออกบิล / ใบเสร็จ</span><span>งานและสถานะงาน</span></div>
+  <div class="main">
+    <div class="top"><b>ออกบิล / ใบเสร็จ</b><div class="search on">🔍 มาลี</div></div>
+    <div class="card">
+      <div class="head"><div><b>ใบแจ้งหนี้</b><span class="muted sm">ค้นเจอ 4 ใบ</span></div>
+        <div class="pills"><span class="on">ทั้งหมด 4</span><span>รอชำระ 2</span><span>ชำระแล้ว 1</span><span>ยกเลิก 1</span></div></div>
+      <table>
+        <tr><th>เลขที่</th><th>ลูกค้า</th><th>งวด</th><th>สถานะ</th><th>ครบกำหนด</th><th class="r">ยอด</th><th></th></tr>
+        <tr><td class="num">BL202612220003</td><td><b>คุณมาลี ใจดี</b></td><td>มัดจำ</td><td><span class="pill amber">รอชำระ</span></td><td class="num muted">5 ม.ค. 70</td><td class="r num"><b>฿1,855.40</b></td><td class="r acts"><span class="btn go">รับเงินสด</span><span class="dots">⋮</span></td></tr>
+        <tr><td class="num">BL202612200001</td><td><b>คุณมาลี ศรีสุข</b></td><td>คงเหลือ</td><td><span class="pill red">เกินกำหนด 4 วัน</span></td><td class="num muted">27 ธ.ค. 69</td><td class="r num"><b>฿4,990.00</b></td><td class="r acts"><span class="btn go">รับเงินสด</span><span class="dots">⋮</span></td></tr>
+        <tr><td class="num">BL202612150002</td><td><b>คุณมาลี ศรีสุข</b></td><td>มัดจำ</td><td><span class="pill green">ชำระแล้ว</span></td><td class="num muted">22 ธ.ค. 69</td><td class="r num"><b>฿4,990.00</b></td><td class="r muted sm">16 ธ.ค. 69<br>QR พร้อมเพย์</td></tr>
+        <tr class="void"><td class="num">BL202612100004</td><td><b>คุณมาลี ทองดี</b></td><td>มัดจำ</td><td><span class="pill gray">ยกเลิก</span></td><td class="num muted">17 ธ.ค. 69</td><td class="r num">฿3,200.00</td><td></td></tr>
+      </table>
+    </div>
+  </div>
+</div>
+
+<h3>② กด "รับเงินสด" → ตรวจชื่อกับยอด แล้วนับเงิน <small>(ยอดตัวใหญ่สุด · ยอดล็อกไว้ พิมพ์แก้ไม่ได้)</small></h3>
+<div class="screen" style="height:520px">
+  <div class="side"><b>พีดีดีไซน์</b><span class="on">ออกบิล / ใบเสร็จ</span></div><div class="main"><div class="top"><b>ออกบิล / ใบเสร็จ</b></div></div>
+  <div class="dim" style="gap:40px">
+    <div class="dialog"><div class="icon">฿</div><h2>รับเงินสดใบนี้?</h2>
+      <p class="muted sm">คุณมาลี ใจดี · มัดจำ<br>BL202612220003</p><p class="big num">฿1,855.40</p>
+      <ul class="info"><li>นับเงินให้ครบก่อนกด</li><li>ลูกค้าจะได้รับแจ้งทาง LINE ทันที</li><li>กดแล้วย้อนกลับไม่ได้</li></ul>
+      <div class="two"><span class="btn line">ยกเลิก</span><span class="btn go">รับเงินแล้ว ฿1,855.40</span></div></div>
+    <div class="dialog"><div class="icon">฿</div><h2>รับเงินสดใบนี้?</h2>
+      <p class="muted sm">คุณมาลี ใจดี · มัดจำ<br>BL202612220003</p><p class="big num">฿1,855.40</p>
+      <p class="err"><b>ยังรับเงินสดไม่ได้</b><br>ลูกค้าอาจเพิ่งจ่ายผ่าน QR กรุณารอสักครู่แล้วเปิดดูใหม่</p>
+      <div class="two"><span class="btn line">ปิด</span><span class="btn go off">รับเงินแล้ว ฿1,855.40</span></div></div>
+  </div>
+</div>
+<p class="muted sm" style="margin-top:8px">ซ้าย = ปกติ · ขวา = ลูกค้าเปิด QR ค้างไว้ และยกเลิก QR ไม่สำเร็จ (หลังบ้านตอบ 409)</p>
+
+<h3>③ รับเงินแล้ว <small>(ปุ่มหายไป ป้ายเปลี่ยนเป็นเขียว กดซ้ำไม่ได้)</small></h3>
+<div class="screen">
+  <div class="side"><b>พีดีดีไซน์</b><span class="on">ออกบิล / ใบเสร็จ</span></div>
+  <div class="main">
+    <div class="ok"><b>✓ รับเงินสด ฿1,855.40 จากคุณมาลี ใจดี แล้ว</b><br><span class="sm">บันทึกแล้ว · ขั้นต่อไป: นัดวันติดตั้ง</span></div>
+    <div class="card"><table>
+      <tr><th>เลขที่</th><th>ลูกค้า</th><th>งวด</th><th>สถานะ</th><th class="r">ยอด</th><th class="r">รับเงินเมื่อ</th></tr>
+      <tr><td class="num">BL202612220003</td><td><b>คุณมาลี ใจดี</b></td><td>มัดจำ</td><td><span class="pill green">ชำระแล้ว</span></td><td class="r num"><b>฿1,855.40</b></td><td class="r sm muted">31 ธ.ค. 69 14:05<br>เงินสด · รับโดย สมหญิง</td></tr>
+    </table></div>
+  </div>
+</div>
+
+<h3>④ ยกเลิกงาน <small>(ทำทีหลัง · ซ่อนใน ⋮ เพราะนานๆ ใช้ที · มีเฉพาะใบที่ยังไม่ชำระ)</small></h3>
+<div class="screen" style="height:470px">
+  <div class="side"><b>พีดีดีไซน์</b><span class="on">ออกบิล / ใบเสร็จ</span></div>
+  <div class="main"><div class="top"><b>ออกบิล / ใบเสร็จ</b></div>
+    <div class="card" style="width:560px"><div class="item" style="position:relative"><div class="row"><span class="sm muted num">BL202612220003</span><span class="pill amber">รอชำระ</span></div>
+      <div class="row" style="margin-top:8px"><span><b>คุณมาลี ใจดี</b><br><b class="num">฿1,855.40</b></span><span class="acts"><span class="btn go">รับเงินสด</span><span class="dots on">⋮</span></span></div>
+      <div class="menu" style="top:104px;right:0"><span>ยกเลิกงานนี้</span></div></div><div style="height:70px"></div></div></div>
+  <div style="flex:none;width:430px;background:#8f8c88;display:flex;align-items:center;justify-content:center">
+    <div class="dialog"><div class="icon bad">✕</div><h2>ยกเลิกงานของคุณมาลี ใจดี?</h2>
+      <p class="muted sm" style="margin-top:4px">เอกสาร 3 ใบนี้จะถูกยกเลิกพร้อมกัน</p>
+      <ul class="info"><li>ใบเสนอราคา QT202612170001</li><li>ใบสัญญา #5</li><li>ใบแจ้งหนี้มัดจำ BL202612220003</li></ul>
+      <p class="sm" style="margin-top:12px;color:#b91c1c">ยกเลิกแล้วย้อนกลับไม่ได้</p>
+      <div class="two"><span class="btn line">ไม่ยกเลิก</span><span class="btn stop">ยกเลิกงานนี้</span></div></div></div>
+</div>
+
+<h3>⑤ มือถือ / iPad แนวตั้ง <small>(เป็นการ์ด ปุ่มเต็มความกว้าง กดง่าย)</small></h3>
+<div class="phones">
+  <div class="phone"><div class="top" style="margin-bottom:10px"><b>ออกบิล / ใบเสร็จ</b></div><div class="search on" style="width:100%;margin-bottom:12px">🔍 มาลี</div>
+    <div class="card" style="padding:14px 16px"><div class="pills"><span class="on">ทั้งหมด 4</span><span>รอชำระ 2</span><span>ชำระแล้ว 1</span><span>ยกเลิก 1</span></div>
+      <div class="item"><div class="row"><span class="sm muted num">BL202612220003</span><span class="pill amber">รอชำระ</span></div><div class="row" style="margin:6px 0 10px"><span><b>คุณมาลี ใจดี</b><br><span class="sm muted">มัดจำ · ครบ 5 ม.ค. 70</span></span><b class="num" style="font-size:18px">฿1,855.40</b></div><div style="display:flex"><span class="btn go" style="flex:1">รับเงินสด</span><span class="dots">⋮</span></div></div>
+      <div class="item"><div class="row"><span class="sm muted num">BL202612200001</span><span class="pill red">เกินกำหนด 4 วัน</span></div><div class="row" style="margin:6px 0 10px"><span><b>คุณมาลี ศรีสุข</b><br><span class="sm muted">คงเหลือ · ครบ 27 ธ.ค. 69</span></span><b class="num" style="font-size:18px">฿4,990.00</b></div><div style="display:flex"><span class="btn go" style="flex:1">รับเงินสด</span><span class="dots">⋮</span></div></div>
+    </div></div>
+  <div class="phone"><b style="font-size:20px">ออกบิล / ใบเสร็จ</b><div class="dim"><div class="dialog" style="padding:20px"><div class="icon">฿</div><h2>รับเงินสดใบนี้?</h2>
+      <p class="muted sm">คุณมาลี ใจดี · มัดจำ<br>BL202612220003</p><p class="big num">฿1,855.40</p>
+      <ul class="info"><li>นับเงินให้ครบก่อนกด</li><li>ลูกค้าจะได้รับแจ้งทาง LINE ทันที</li><li>กดแล้วย้อนกลับไม่ได้</li></ul>
+      <div style="display:grid;gap:10px;margin-top:18px"><span class="btn go">รับเงินแล้ว ฿1,855.40</span><span class="btn line">ยกเลิก</span></div></div></div></div>
+  <div class="phone"><div class="top" style="margin-bottom:10px"><b>ออกบิล / ใบเสร็จ</b></div>
+    <div class="ok"><b>✓ รับเงินสด ฿1,855.40 แล้ว</b><br><span class="sm">คุณมาลี ใจดี · ขั้นต่อไป: นัดวันติดตั้ง</span></div>
+    <div class="card" style="padding:4px 16px"><div class="item"><div class="row"><span class="sm muted num">BL202612220003</span><span class="pill green">ชำระแล้ว</span></div><div class="row" style="margin-top:6px"><span><b>คุณมาลี ใจดี</b><br><span class="sm muted">มัดจำ · เงินสด · รับโดย สมหญิง</span></span><b class="num" style="font-size:18px">฿1,855.40</b></div></div></div></div>
+</div>
+
+<h3>ป้ายสถานะมาจากไหน <small>(ไล่จากบนลงล่าง เข้าข้อไหนก่อนใช้ข้อนั้น · 1 ใบมีป้ายเดียว)</small></h3>
+<div class="card"><table class="why">
+  <tr><th style="width:180px">ป้าย</th><th style="width:480px">เงื่อนไข</th><th>ปุ่มที่ขึ้น</th></tr>
+  <tr><td><span class="pill green">ชำระแล้ว</span></td><td>มี payment ที่ status = paid</td><td>ไม่มี</td></tr>
+  <tr><td><span class="pill gray">ยกเลิก</span></td><td>invoice.status = cancelled</td><td>ไม่มี</td></tr>
+  <tr><td><span class="pill red">เกินกำหนด</span></td><td>ยังไม่จ่าย และเลยวันครบกำหนด</td><td>รับเงินสด · ⋮ ยกเลิก</td></tr>
+  <tr><td><span class="pill amber">รอชำระ</span></td><td>นอกนั้น</td><td>รับเงินสด · ⋮ ยกเลิก</td></tr>
+</table></div>
+
+<h3>เหตุผลของแบบ</h3>
+<div class="card"><table class="why">
+  <tr><th style="width:300px">เรื่อง</th><th>ทำไม</th></tr>
+  <tr><td>ปุ่มอยู่ในแถวเลย</td><td>ลูกค้ายืนรออยู่ พิมพ์ชื่อแล้วกดได้ทันที</td></tr>
+  <tr><td>ชื่อลูกค้า + ยอดในหน้าต่าง</td><td>กันกดผิดใบ เช่น ชื่อซ้ำกัน 2 คน</td></tr>
+  <tr><td>ไม่มีช่องให้พิมพ์ยอด / วันที่</td><td>1 ใบจ่ายครั้งเดียวเต็มจำนวน และรับเงินตอนนั้นเลย ไม่มีทางคีย์ผิด</td></tr>
+  <tr><td>ปุ่มเขียนว่า "รับเงินแล้ว ฿1,855.40"</td><td>เห็นยอดอีกครั้งตรงจุดที่กด ไม่ใช่แค่ "ยืนยัน"</td></tr>
+  <tr><td>"เงินสด / QR" เป็นตัวเล็กสีเทา</td><td>เป็นวิธีจ่าย ไม่ใช่สถานะ เลยไม่อยู่ในป้าย</td></tr>
+  <tr><td>ปุ่มเขียนว่า "ไม่ยกเลิก" ไม่ใช่ "ยกเลิก"</td><td>ถ้ามีปุ่ม "ยกเลิก" 2 ปุ่ม จะไม่รู้ว่าอันไหนยกเลิกงาน อันไหนปิดหน้าต่าง</td></tr>
+  <tr><td>โชว์ "รับโดย"</td><td>รู้ว่าใครรับเงินไป ตรวจเงินสดสิ้นวันได้ (payment.admin_id)</td></tr>
+</table></div>
+</body></html>

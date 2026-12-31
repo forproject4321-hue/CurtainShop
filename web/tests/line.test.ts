@@ -3,6 +3,7 @@
 //   notifyContractSent / notifyContractRejected / notifyContractConfirmed   ใบสัญญา
 //   notifyInvoiceIssued                                   ใบแจ้งหนี้
 //   notifyPaymentReceived                                 ได้รับชำระเงิน
+//   notifyJobStatus                                       สถานะงาน
 //   รันด้วย: npm test
 //   ไม่ต่อฐานข้อมูลจริง ไม่ส่ง LINE จริง: จำลอง prisma และ fetch
 import {
@@ -13,9 +14,10 @@ import {
   notifyContractConfirmed,
   notifyInvoiceIssued,
   notifyPaymentReceived,
+  notifyJobStatus,
 } from "@/lib/line";
 import { prisma } from "@/lib/prisma";
-import { testCase } from "./test-case";
+import { testCase, testCaseEach } from "./test-case";
 
 jest.mock("@/lib/prisma", () => ({
   prisma: {
@@ -23,6 +25,7 @@ jest.mock("@/lib/prisma", () => ({
     contract: { findUnique: jest.fn() },
     invoice: { findUnique: jest.fn() },
     payment: { findUnique: jest.fn() },
+    job: { findUnique: jest.fn() },
   },
 }));
 
@@ -30,6 +33,7 @@ const findQuotation = prisma.quotation.findUnique as jest.Mock;
 const findContract = prisma.contract.findUnique as jest.Mock;
 const findInvoice = prisma.invoice.findUnique as jest.Mock;
 const findPayment = prisma.payment.findUnique as jest.Mock;
+const findJob = prisma.job.findUnique as jest.Mock;
 const fetchMock = jest.fn();
 
 // ============================================================
@@ -67,14 +71,14 @@ function sentCard() {
   const lines = message.contents.body.contents;   // [หัวการ์ด, แถว 1, แถว 2, ...]
   const rowBoxes = lines.slice(1);
   const rows = rowBoxes.map((row: { contents: { text: string }[] }) => [row.contents[0].text, row.contents[1].text]);
-  const button = message.contents.footer.contents[0].action;
+  const button = message.contents.footer?.contents[0].action; // การ์ดสถานะงานยังไม่มีปุ่ม
   return {
     to: body.to,
     altText: message.altText,
     title: lines[0].text,
     rows: rows,
-    buttonLabel: button.label,
-    buttonUrl: button.uri,
+    buttonLabel: button?.label,
+    buttonUrl: button?.uri,
   };
 }
 
@@ -386,5 +390,48 @@ describe("แจ้งเตือนได้รับชำระเงิน"
     await expect(notifyPaymentReceived(12)).resolves.toBeUndefined();
     expect(logError).toHaveBeenCalled();
     logError.mockRestore();
+  });
+});
+
+// ============================================================
+// สถานะงาน
+// ============================================================
+describe("แจ้งเตือนสถานะงาน", () => {
+  const JOB_CASES = [
+    { status: "pending", text: "รอดำเนินการ" },
+    { status: "in_progress", text: "กำลังดำเนินการ" },
+    { status: "completed", text: "ดำเนินการเสร็จสิ้น" },
+    { status: "closed", text: "ปิดงาน" },
+  ];
+  testCaseEach(LINE, JOB_CASES, {
+    no: "16",
+    category: "Notification",
+    scenario: "งานแต่ละสถานะ → การ์ดบอกเลขงานและชื่อสถานะภาษาไทย",
+    prerequisites: "งาน 21 · ลูกค้ามี LINE User ID",
+    data: "pending, in_progress, completed, closed",
+    steps: ["เรียก notifyJobStatus(21)"],
+    expected: "ส่งถึงลูกค้า · แถว งาน / สถานะ · ไม่มีปุ่ม",
+  }, async (jobCase) => {
+    findJob.mockResolvedValue({ status: jobCase.status, quotation: QUOTATION });
+    await notifyJobStatus(21);
+    const card = sentCard();
+    expect(card.to).toBe(LINE_USER_ID);
+    expect(card.altText).toBe(`งาน #21: ${jobCase.text}`);
+    expect(card.rows).toEqual([["งาน", "#21"], ["สถานะ", jobCase.text]]);
+    expect(card.buttonUrl).toBeUndefined();
+  });
+
+  testCase(LINE, {
+    no: "17",
+    category: "Notification",
+    scenario: "ไม่พบงาน → ไม่ส่ง",
+    prerequisites: "-",
+    data: "jobId = 99",
+    steps: ["เรียก notifyJobStatus(99)"],
+    expected: "ไม่เรียก LINE",
+  }, async () => {
+    findJob.mockResolvedValue(null);
+    await notifyJobStatus(99);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

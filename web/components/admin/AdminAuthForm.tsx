@@ -80,7 +80,7 @@ export function AdminAuthForm() {
             <p className="mt-3 text-lg text-muted-foreground">ระบบหลังบ้านสำหรับเจ้าของร้านและพนักงาน</p>
           </header>
 
-          <form onSubmit={handleSubmit} className="space-y-6">
+          <form  method="post" onSubmit={handleSubmit} className="space-y-6">
             <label className="block space-y-2">
               <span className="text-base font-semibold">ชื่อผู้ใช้</span>
               <span className="relative block">

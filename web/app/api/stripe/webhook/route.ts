@@ -2,7 +2,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { markPaid } from "@/lib/payments";
-import { notifyPaymentReceived } from "@/lib/line";
+import { notifyJobStatus, notifyPaymentReceived } from "@/lib/line";
 import { verifyWebhook } from "@/lib/stripe";
 
 export async function POST(req: Request) {
@@ -25,7 +25,10 @@ export async function POST(req: Request) {
         return await markPaid(tx, payment.payment_id);
       });
       // ส่ง LINE หลังบันทึกสำเร็จ null = เคยบันทึกแล้ว (Stripe แจ้งซ้ำ) ไม่ส่งซ้ำ
-      if (result !== null) await notifyPaymentReceived(payment.payment_id);
+      if (result !== null) {
+        await notifyPaymentReceived(payment.payment_id);
+        if (result.job !== null) await notifyJobStatus(result.job.job_id); // มัดจำ = มีงานใหม่ "รอดำเนินการ"
+      }
 
     } else if (event.type === "payment_intent.payment_failed" || event.type === "payment_intent.canceled") {
       await prisma.payment.updateMany({
