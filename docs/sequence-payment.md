@@ -10,8 +10,10 @@
 - [x] `POST /api/liff/payments` ขอ QR
 - [x] `POST /api/stripe/webhook` + LINE "ได้รับชำระเงินแล้ว"
 - [x] `GET /api/liff/payments/[id]` polling
-- [ ] หน้าจอลูกค้า (LIFF) ← ต่อไป
-- [ ] ลองทั้งเส้นกับ Stripe โหมดทดสอบ + DB จริง (ที่ผ่านมาเทสแบบจำลอง)
+- [x] หน้าจอลูกค้า (LIFF) `/liff/payments/[id]` + `GET /api/liff/invoices/[id]`
+- [x] ลองทั้งเส้นกับ Stripe โหมดทดสอบ + DB จริง (ขอ QR / หมดเวลา / จ่ายไม่สำเร็จ / จ่ายสำเร็จ / Stripe แจ้งซ้ำ)
+- [x] เทสหน้าจอ `e2e/payment.spec.ts`
+- [ ] ← ต่อไป: route เงินสดของแอดมิน
 
 ค้างไว้ทำทีหลัง
 - **polling ยังไม่ส่ง `invoice_status`** (ภาพข้อ 1 วาดไว้แล้ว) เพิ่มตอนทำปุ่มแก้ไข/ยกเลิกใบแจ้งหนี้
