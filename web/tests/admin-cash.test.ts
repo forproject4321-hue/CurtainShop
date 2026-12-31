@@ -4,7 +4,7 @@
 //   ไม่ต่อฐานข้อมูลจริง ไม่ยิง Stripe / LINE จริง: จำลอง getSession, prisma, lib/stripe, lib/payments, lib/line
 import { POST } from "@/app/api/admin/invoices/[id]/cash/route";
 import { getSession } from "@/lib/admin-auth";
-import { notifyPaymentReceived } from "@/lib/line";
+import { notifyJobStatus, notifyPaymentReceived } from "@/lib/line";
 import { markPaid } from "@/lib/payments";
 import { prisma } from "@/lib/prisma";
 import { cancelIntent } from "@/lib/stripe";
@@ -16,7 +16,7 @@ jest.mock("@/lib/prisma", () => ({
 }));
 jest.mock("@/lib/stripe", () => ({ cancelIntent: jest.fn() }));
 jest.mock("@/lib/payments", () => ({ markPaid: jest.fn() }));
-jest.mock("@/lib/line", () => ({ notifyPaymentReceived: jest.fn() }));
+jest.mock("@/lib/line", () => ({ notifyJobStatus: jest.fn(), notifyPaymentReceived: jest.fn() }));
 
 const getSessionMock = getSession as jest.Mock;
 const findInvoice = prisma.invoice.findUnique as jest.Mock;
@@ -24,6 +24,7 @@ const transaction = prisma.$transaction as jest.Mock;
 const cancelIntentMock = cancelIntent as jest.Mock;
 const markPaidMock = markPaid as jest.Mock;
 const notifyMock = notifyPaymentReceived as jest.Mock;
+const notifyJobMock = notifyJobStatus as jest.Mock;
 const createPayment = jest.fn();
 const lockInvoice = jest.fn();     // SELECT ... FOR UPDATE
 const findPaidPayment = jest.fn(); // เช็กใหม่หลังได้ล็อก
@@ -46,6 +47,7 @@ function expectNothingSaved() {
   expect(createPayment).not.toHaveBeenCalled();
   expect(markPaidMock).not.toHaveBeenCalled();
   expect(notifyMock).not.toHaveBeenCalled();
+  expect(notifyJobMock).not.toHaveBeenCalled();
 }
 
 beforeEach(() => {
@@ -55,6 +57,7 @@ beforeEach(() => {
   cancelIntentMock.mockResolvedValue(true);
   findPaidPayment.mockResolvedValue(null); // ยังไม่มีใครรับเงิน
   createPayment.mockResolvedValue({ payment_id: 50 });
+  markPaidMock.mockResolvedValue({ payment: { payment_id: 50 }, job: { job_id: 21 } }); // มัดจำ = ได้งานใหม่
   transaction.mockImplementation((run) => run(tx));
 });
 
@@ -79,6 +82,19 @@ describe("POST /api/admin/invoices/[id]/cash", () => {
     expect(cancelIntentMock).not.toHaveBeenCalled();
     expect(notifyMock).toHaveBeenCalledTimes(1);
     expect(notifyMock).toHaveBeenCalledWith(50);
+    expect(notifyJobMock.mock.calls).toEqual([[21]]);
+  });
+
+  testCase(CASH, {
+    no: "12", category: "Notification",
+    scenario: "รับเงินสดงวดคงเหลือ → แจ้งรับเงินอย่างเดียว",
+    prerequisites: "ใบ balance, markPaid ไม่สร้างงาน", data: "id 5",
+    steps: ["POST /api/admin/invoices/5/cash"], expected: "201 ไม่แจ้งสถานะงาน",
+  }, async () => {
+    markPaidMock.mockResolvedValue({ payment: { payment_id: 50 }, job: null });
+    expect((await receiveCash("5")).status).toBe(201);
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    expect(notifyJobMock).not.toHaveBeenCalled();
   });
 
   testCase(CASH, {
@@ -208,7 +224,7 @@ describe("POST /api/admin/invoices/[id]/cash", () => {
       return result;
     });
     findPaidPayment.mockImplementation(async () => (paid ? { payment_id: 50 } : null));
-    markPaidMock.mockImplementation(async () => { paid = true; });
+    markPaidMock.mockImplementation(async () => { paid = true; return { payment: { payment_id: 50 }, job: { job_id: 21 } }; });
 
     const answers = await Promise.all([receiveCash("5"), receiveCash("5")]);
     expect(answers.map((answer) => answer.status).sort()).toEqual([201, 409]);

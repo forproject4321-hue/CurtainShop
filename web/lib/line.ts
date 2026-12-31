@@ -1,5 +1,6 @@
 import "server-only";
 import {prisma} from '@/lib/prisma'
+import { JOB_STATUS } from "@/components/admin/ui";
 
 
 //   to       = LINE User ID ของลูกค้า (customer.line_user_id)
@@ -315,4 +316,29 @@ export async function notifyPaymentReceived(paymentId: number) {
     { label: "ดูใบแจ้งหนี้", url: liffUrl("documents?type=invoices") },
   );
   await notify(invoice.quotation.price_estimate.customer.line_user_id, message);
+}
+
+// สถานะงานเปลี่ยน (ใช้ได้ทุกสถานะ ตั้งแต่งานถูกสร้าง) · เรียกหลังบันทึกงานสำเร็จแล้วเท่านั้น
+//   งาน 21 สถานะ pending → การ์ด "งาน: #21 / สถานะ: รอดำเนินการ"
+export async function notifyJobStatus(jobId: number) {
+  const job = await prisma.job.findUnique({
+    where: { job_id: jobId },
+    select: {
+      status: true,
+      quotation: { select: { price_estimate: { select: { customer: { select: { line_user_id: true } } } } } },
+    },
+  });
+  if (!job) return; // ไม่เจองาน = ไม่มีอะไรให้แจ้ง
+
+  const [statusText] = JOB_STATUS[job.status]; // ["รอดำเนินการ", "amber"] → เอาแค่ชื่อสถานะ
+  // TODO: ใส่ปุ่ม "ดูสถานะงาน" ตอนทำหน้า /liff/jobs เสร็จ (ตอนนี้ยังไม่มีหน้าให้เปิด)
+  const message = flexCard(
+    `งาน #${jobId}: ${statusText}`,
+    "อัปเดตสถานะงาน",
+    [
+      ["งาน", `#${jobId}`],
+      ["สถานะ", statusText],
+    ],
+  );
+  await notify(job.quotation.price_estimate.customer.line_user_id, message);
 }

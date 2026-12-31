@@ -5,7 +5,7 @@ import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { cancelIntent } from "@/lib/stripe";
 import { markPaid } from "@/lib/payments";
-import { notifyPaymentReceived } from "@/lib/line";
+import { notifyJobStatus, notifyPaymentReceived } from "@/lib/line";
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, { params }: Params) {
@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: Params) {
 
   try {
     // บล็อก 5: บันทึกเงินสด + เปลี่ยนเป็นจ่ายแล้ว + สร้างงาน (พังตรงไหนย้อนกลับทั้งหมด)
-    const paymentId = await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       // ล็อกใบนี้ไว้ คนที่กดทีหลังต้องรอจนคนแรกบันทึกเสร็จ
       await tx.$queryRaw`SELECT invoice_id FROM invoice WHERE invoice_id = ${invoice.invoice_id} FOR UPDATE`;
 
@@ -62,16 +62,16 @@ export async function POST(req: Request, { params }: Params) {
           pay_method: "cash",
         },
       });
-      await markPaid(tx, payment.payment_id);
-      return payment.payment_id;
+      return await markPaid(tx, payment.payment_id); // ได้ { payment, job }
     });
-    if (paymentId === null) {
+    if (result === null) {
       return NextResponse.json({ error: "ใบนี้ชำระแล้ว" }, { status: 409 });
     }
 
     // บล็อก 6: แจ้งลูกค้าทาง LINE (หลังบันทึกสำเร็จแล้วเท่านั้น)
-    await notifyPaymentReceived(paymentId);
-    return NextResponse.json({ payment_id: paymentId }, { status: 201 });
+    await notifyPaymentReceived(result.payment.payment_id);
+    if (result.job !== null) await notifyJobStatus(result.job.job_id); // มัดจำ = มีงานใหม่ "รอดำเนินการ"
+    return NextResponse.json({ payment_id: result.payment.payment_id }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: (error as Error).message }, { status: 500 });
   }

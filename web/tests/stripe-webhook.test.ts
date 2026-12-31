@@ -3,7 +3,7 @@
 import Stripe from "stripe";
 import { prisma } from "@/lib/prisma";
 import { markPaid } from "@/lib/payments";
-import { notifyPaymentReceived } from "@/lib/line";
+import { notifyJobStatus, notifyPaymentReceived } from "@/lib/line";
 import { testCase, testCaseEach } from "./test-case";
 
 const mockTx = { name: "tx" };
@@ -14,13 +14,14 @@ jest.mock("@/lib/prisma", () => ({
   },
 }));
 jest.mock("@/lib/payments", () => ({ markPaid: jest.fn() }));
-jest.mock("@/lib/line", () => ({ notifyPaymentReceived: jest.fn() }));
+jest.mock("@/lib/line", () => ({ notifyJobStatus: jest.fn(), notifyPaymentReceived: jest.fn() }));
 
 const findPayment = prisma.payment.findFirst as jest.Mock;
 const updatePayments = prisma.payment.updateMany as jest.Mock;
 const transaction = prisma.$transaction as unknown as jest.Mock;
 const markPaidMock = markPaid as jest.Mock;
 const notifyMock = notifyPaymentReceived as jest.Mock;
+const notifyJobMock = notifyJobStatus as jest.Mock;
 
 // ============================================================
 // บล็อก 1: ข้อมูลตัวอย่าง + ตัวช่วย
@@ -104,6 +105,23 @@ describe("ผลการชำระ", () => {
     expect(findPayment).toHaveBeenCalledWith({ where: { qr_ref: "pi_AAA" } });
     expect(markPaidMock).toHaveBeenCalledWith(mockTx, 12);
     expect(notifyMock).toHaveBeenCalledWith(12);
+    expect(notifyJobMock).not.toHaveBeenCalled(); // งวดคงเหลือ ไม่มีงานใหม่
+  });
+
+  testCase(HOOK, {
+    no: "07",
+    category: "Notification",
+    scenario: "จ่ายมัดจำสำเร็จ → แจ้งรับเงินก่อน แล้วแจ้งงานรอดำเนินการ",
+    prerequisites: "markPaid สร้างงาน 21",
+    data: "payment_intent.succeeded",
+    steps: ["POST webhook ลายเซ็นถูก"],
+    expected: "200 ส่ง LINE 2 ข้อความตามลำดับ",
+  }, async () => {
+    markPaidMock.mockResolvedValue({ payment: { payment_id: 12 }, job: { job_id: 21 } });
+    const body = eventText("payment_intent.succeeded");
+    expect(await send(body, sign(body))).toBe(200);
+    expect(notifyJobMock.mock.calls).toEqual([[21]]);
+    expect(notifyMock.mock.invocationCallOrder[0]).toBeLessThan(notifyJobMock.mock.invocationCallOrder[0]);
   });
 
   testCaseEach(HOOK, ["payment_intent.payment_failed", "payment_intent.canceled"], {
