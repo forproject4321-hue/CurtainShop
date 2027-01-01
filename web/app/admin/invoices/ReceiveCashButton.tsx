@@ -50,9 +50,10 @@ export function ReceiveCashButton({ serial, customer, typeLabel, status, amount,
 
   return (
     <>
-      {/* มือถือ + iPad แนวตั้ง = เต็มความกว้างการ์ด */}
+      {/* ขอบเขียวพื้นขาว = ทางเลือก (ลูกค้าจ่าย QR เองก็ได้) ต่างจาก "ออกใบเสร็จ" ที่เขียวทึบ = ต้องทำ
+          มือถือ + iPad แนวตั้ง = เต็มความกว้างการ์ด */}
       <button type="button" onClick={() => setOpen(true)}
-        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-emerald-700 px-4 text-base font-semibold whitespace-nowrap text-white cursor-pointer hover:bg-emerald-800 lg:w-auto">
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl border border-emerald-700 px-4 text-base font-semibold whitespace-nowrap text-emerald-700 cursor-pointer hover:bg-emerald-50 lg:w-32">
         รับเงินสด
       </button>
 

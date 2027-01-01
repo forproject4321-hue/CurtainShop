@@ -42,17 +42,6 @@ function detailValue(details: unknown, key: string): unknown {
   return value;
 }
 
-// ลูกค้าขอใบกำกับภาษีไหม: ดู details.want_tax_invoice ก่อน ไม่มีค่อยดู details.customer.want_tax_invoice (ใบเก่า)
-//   { want_tax_invoice: true } → true · { customer: { want_tax_invoice: true } } → true · {} → false
-function wantsTaxInvoice(details: unknown): boolean {
-  const quotationDetails = asDetails(details);
-  let value = quotationDetails.want_tax_invoice;
-  if (value === undefined || value === null) {
-    value = asDetails(quotationDetails.customer).want_tax_invoice;
-  }
-  return value === true || value === "true";
-}
-
 // เลขเอกสาร FlowAccount: BigInt → ข้อความ · ไม่มี → null   103632360n → "103632360"
 function recordIdText(recordId: bigint | null): string | null {
   if (recordId === null) {
@@ -134,7 +123,7 @@ export async function customerPaymentHistory(customerId: number) {
     where: { status: "paid", invoice: { quotation: ownedBy(customerId) } },
     orderBy: { paid_at: "desc" },
     include: {
-      invoice: { select: { type: true, flowaccount_serial: true, quotation: { select: { flowaccount_serial: true, details: true } } } },
+      invoice: { select: { type: true, flowaccount_serial: true, quotation: { select: { flowaccount_serial: true } } } },
       receipt: { select: { flowaccount_serial: true, flowaccount_record_id: true } },
       tax_invoice: { select: { flowaccount_serial: true, flowaccount_record_id: true } },
     },
@@ -142,12 +131,6 @@ export async function customerPaymentHistory(customerId: number) {
 
   const rows = [];
   for (const payment of payments) {
-    // เลขใบกำกับภาษีโชว์เฉพาะลูกค้าที่ขอใบกำกับภาษี
-    let taxSerial = null;
-    if (payment.tax_invoice !== null && wantsTaxInvoice(payment.invoice.quotation.details)) {
-      taxSerial = payment.tax_invoice.flowaccount_serial;
-    }
-
     rows.push({
       payment_id: payment.payment_id,
       amount: Number(payment.amount),
@@ -157,7 +140,7 @@ export async function customerPaymentHistory(customerId: number) {
       inv_serial: payment.invoice.flowaccount_serial,
       qt_serial: payment.invoice.quotation.flowaccount_serial,
       receipt_serial: payment.receipt?.flowaccount_serial ?? null,
-      tax_serial: taxSerial,
+      tax_serial: payment.tax_invoice?.flowaccount_serial ?? null,
       receipt_record_id: recordIdText(payment.receipt?.flowaccount_record_id ?? null),
       tax_record_id: recordIdText(payment.tax_invoice?.flowaccount_record_id ?? null),
     });
@@ -222,20 +205,19 @@ export async function customerQuotation(customerId: number, quotationId: number)
 // ============================================================
 // บล็อก 5: เอกสารทั้งหมดของลูกค้า แยกตามประเภท (Use Case 8)
 // ============================================================
-// ใบกำกับภาษี (เฉพาะลูกค้าที่ขอใบกำกับภาษี) ใหม่ก่อน
+// ใบกำกับภาษี (ร้านออกให้ทุกคนที่จ่ายเงิน) ใหม่ก่อน
 async function findTaxInvoices(customerId: number) {
   const taxInvoices = await prisma.tax_invoice.findMany({
     where: { payment: { invoice: { quotation: ownedBy(customerId) } } },
     orderBy: { created_at: "desc" },
     include: {
-      payment: { select: { amount: true, invoice: { select: { type: true, quotation: { select: { flowaccount_serial: true, details: true } } } } } },
+      payment: { select: { amount: true, invoice: { select: { type: true, quotation: { select: { flowaccount_serial: true } } } } } },
     },
   });
 
   const rows = [];
   for (const taxInvoice of taxInvoices) {
     const quotation = taxInvoice.payment.invoice.quotation;
-    if (!wantsTaxInvoice(quotation.details)) continue;
     rows.push({
       tax_invoice_id: taxInvoice.tax_invoice_id,
       serial: taxInvoice.flowaccount_serial,
@@ -334,10 +316,9 @@ export async function ownsDocument(customerId: number, docType: string, recordId
   if (docType === "tax-invoices") {
     const taxInvoice = await prisma.tax_invoice.findFirst({
       where: { flowaccount_record_id: recordId, payment: { invoice: { quotation: ownedBy(customerId) } } },
-      select: { payment: { select: { invoice: { select: { quotation: { select: { details: true } } } } } } },
+      select: { tax_invoice_id: true },
     });
-    // ใบกำกับภาษีเปิดได้เฉพาะลูกค้าที่ขอใบกำกับภาษี (เหมือนรายการในบล็อก 5)
-    return taxInvoice !== null && wantsTaxInvoice(taxInvoice.payment.invoice.quotation.details);
+    return taxInvoice !== null;
   }
 
   if (docType === "receipts") {

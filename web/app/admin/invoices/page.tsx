@@ -3,16 +3,21 @@ import { baht, thDate } from "@/components/admin/ui";
 import { InvoiceStatusPill } from "@/components/admin/InvoiceStatusPill";
 import { FilterPills, ListCard, ListEmpty, ListHeader, listHref, ListTable, MobileList } from "@/components/admin/list-ui";
 import { currentAdmin } from "@/lib/admin-auth";
+import { DocumentsButton } from "./DocumentsButton";
 import { InvoiceMenu } from "./InvoiceMenu";
+import { IssueReceiptButton } from "./IssueReceiptButton";
 import { ReceiveCashButton } from "./ReceiveCashButton";
 import { prisma } from "@/lib/prisma";
+import type { DocType } from "@/lib/flowaccount";
 import type { QuotationDetails } from "@/lib/quotation";
 
 // บล็อก 1: ข้อมูลของ 1 แถว
 
 type InvoiceRow = {
   invoice_id: number;
+  payment_id: number;      // การจ่ายที่สำเร็จ · ยังไม่จ่าย = 0
   serial: string;          // เลขที่จาก FlowAccount
+  invoice_link: string;    // ลิงก์เปิดใบแจ้งหนี้ · ไม่มีใน FlowAccount = ""
   customer: string;
   type: string;            // deposit / balance
   status: string;          // ป้ายที่โชว์: waiting / overdue / paid (คิดจาก invoice + payment ไม่ใช่ค่าใน invoice.status)
@@ -21,9 +26,15 @@ type InvoiceRow = {
   received_by: string;     // แอดมินที่รับเงินสด · จ่ายด้วย QR = ""
   due_date: Date;
   paid_at: Date | null;  // ยังไม่จ่าย = null
+  tax_id: string;          // เลขผู้เสียภาษีของลูกค้า · ไม่ได้ให้ไว้ = ""
+  needs_receipt: boolean;  // จ่ายแล้ว แต่ยังไม่ได้ออกใบเสร็จ
+  tax_serial: string;      // เลขที่ใบกำกับภาษี · ยังไม่ออก = ""
+  tax_link: string;        // ลิงก์เปิดใบกำกับภาษี
+  receipt_serial: string;  // เลขที่ใบเสร็จ · ยังไม่ออก = ""
+  receipt_link: string;    // ลิงก์เปิดใบเสร็จ
 };
 
-const TABS = ["all", "unpaid", "paid"] as const;
+const TABS = ["all", "unpaid", "receipt", "paid"] as const;
 
 // บล็อก 2: หน้ารายการ
 
@@ -41,7 +52,11 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
       quotation: { select: { details: true } }, // ชื่อลูกค้าอยู่ใน details
       payment: {
         where: { status: "paid" },              // เอาเฉพาะที่จ่ายสำเร็จ
-        include: { admin: { select: { full_name: true } } },              // ใครรับเงินสด
+        include: {
+          admin: { select: { full_name: true } },       // ใครรับเงินสด
+          tax_invoice: { select: { flowaccount_serial: true, flowaccount_record_id: true } },
+          receipt: { select: { flowaccount_serial: true, flowaccount_record_id: true } }, // ไม่มี = ยังไม่ออกใบเสร็จ
+        },
       },
     },
   });
@@ -55,9 +70,15 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
     let status = "waiting";
     if (paidPayment !== null) status = "paid";
 
+    const hasReceipt = Boolean(paidPayment?.receipt);
+    // ใบแจ้งหนี้ที่ไม่มีใน FlowAccount ออกใบเสร็จต่อไม่ได้ (ข้อมูลทดสอบเก่า) → ไม่ต้องขึ้นปุ่ม
+    const needsReceipt = paidPayment !== null && !hasReceipt && invoice.flowaccount_serial !== null;
+
     rows.push({
       invoice_id: invoice.invoice_id,
+      payment_id: paidPayment?.payment_id ?? 0,
       serial: invoice.flowaccount_serial ?? `#${invoice.invoice_id}`,
+      invoice_link: documentLink("billing-notes", invoice.flowaccount_record_id),
       customer: details.customer?.name ?? "",
       type: invoice.type,
       status: status,
@@ -66,6 +87,12 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
       paid_at: paidPayment?.paid_at ?? null,
       pay_method: paidPayment?.pay_method ?? "",
       received_by: paidPayment?.admin?.full_name ?? "",
+      tax_id: String(details.customer?.tax_id ?? ""),
+      needs_receipt: needsReceipt,
+      tax_serial: paidPayment?.tax_invoice?.flowaccount_serial ?? "",
+      tax_link: documentLink("tax-invoices", paidPayment?.tax_invoice?.flowaccount_record_id ?? null),
+      receipt_serial: paidPayment?.receipt?.flowaccount_serial ?? "",
+      receipt_link: documentLink("receipts", paidPayment?.receipt?.flowaccount_record_id ?? null),
     });
   }
 
@@ -73,7 +100,8 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
   const found = rows.filter((row) => matchesSearch(row, search));
   const unpaid = found.filter((row) => row.status !== "paid"); // รอชำระ + เกินกำหนด
   const paid = found.filter((row) => row.status === "paid");
-  const list = { all: found, unpaid, paid }[tab];
+  const receipt = found.filter((row) => row.needs_receipt);    // จ่ายแล้ว รอออกใบเสร็จ
+  const list = { all: found, unpaid, receipt, paid }[tab];
 
   return (
     <ListCard>
@@ -84,6 +112,7 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
           tabs={[
             { key: "all", label: "ทั้งหมด", count: found.length, href: listHref("/admin/invoices", { q: search }) },
             { key: "unpaid", label: "รอชำระ", count: unpaid.length, href: listHref("/admin/invoices", { tab: "unpaid", q: search }) },
+            { key: "receipt", label: "รอออกใบเสร็จ", count: receipt.length, href: listHref("/admin/invoices", { tab: "receipt", q: search }) },
             { key: "paid", label: "ชำระแล้ว", count: paid.length, href: listHref("/admin/invoices", { tab: "paid", q: search }) },
           ]}
         />
@@ -103,18 +132,20 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
               <th className="py-3 pr-4 font-medium">งวด</th>
               <th className="py-3 pr-4 font-medium">สถานะ</th>
               <th className="py-3 pr-4 font-medium whitespace-nowrap">ครบกำหนด</th>
+              <th className="py-3 pr-4 font-medium whitespace-nowrap">ชำระเมื่อ</th>
               <th className="py-3 pr-4 font-medium text-right">ยอด</th>
-              <th className="py-3"><span className="sr-only">รับเงิน</span></th>
+              <th className="py-3"><span className="sr-only">รับเงินและใบเสร็จ</span></th>
             </tr>
           </thead>
           <tbody>
             {list.map((row) => (
               <tr key={row.invoice_id} className="border-b border-soft-line last:border-0">
-                <td className="py-5 pr-4 whitespace-nowrap tabular-nums">{row.serial}</td>
+                <td className="py-5 pr-4 whitespace-nowrap tabular-nums"><InvoiceNumber row={row} /></td>
                 <td className="py-5 pr-4 font-semibold">{row.customer}</td>
                 <td className="py-5 pr-4 whitespace-nowrap">{typeLabel(row.type)}</td>
                 <td className="py-5 pr-4"><InvoiceStatusPill status={row.status} /></td>
                 <td className="py-5 pr-4 whitespace-nowrap text-muted-foreground tabular-nums">{thDate(row.due_date)}</td>
+                <td className="py-5 pr-4 whitespace-nowrap text-muted-foreground tabular-nums">{row.paid_at === null ? "-" : thDate(row.paid_at)}</td>
                 <td className="py-5 pr-4 text-right font-semibold whitespace-nowrap tabular-nums">{baht(row.amount)}</td>
                 <td className="py-3 text-right"><PayCell row={row} adminName={adminName} /></td>
               </tr>
@@ -129,13 +160,13 @@ export default async function Invoices({ searchParams }: { searchParams: Promise
           {list.map((row) => (
             <div key={row.invoice_id} className="border-b border-soft-line py-4 last:border-0">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-sm text-muted-foreground tabular-nums">{row.serial}</span>
+                <span className="text-sm text-muted-foreground tabular-nums"><InvoiceNumber row={row} /></span>
                 <InvoiceStatusPill status={row.status} />
               </div>
               <div className="mt-1.5 mb-3 flex items-end justify-between gap-3">
                 <div>
                   <p className="text-base font-semibold">{row.customer}</p>
-                  <p className="text-sm text-muted-foreground tabular-nums">{typeLabel(row.type)} ครบกำหนด {thDate(row.due_date)}</p>
+                  <p className="text-sm text-muted-foreground tabular-nums">{typeLabel(row.type)} {dateText(row)}</p>
                 </div>
                 <p className="text-lg font-semibold whitespace-nowrap tabular-nums">{baht(row.amount)}</p>
               </div>
@@ -160,7 +191,26 @@ function matchesSearch(row: InvoiceRow, search: string): boolean {
   return row.customer.toLowerCase().includes(keyword);
 }
 
-// ช่องท้ายแถว: ยังไม่จ่าย → ปุ่มรับเงินสด + เมนู ⋮ · จ่ายแล้ว → วันที่จ่าย + วิธีจ่าย
+// ลิงก์เปิดเอกสารใน FlowAccount (route เดิมที่ใช้กับใบเสนอราคา)
+//   ("billing-notes", 123) → "/api/admin/flowaccount/billing-notes/123/link" · (..., null) → ""
+function documentLink(docType: DocType, recordId: bigint | null): string {
+  if (recordId === null) return "";
+  return `/api/admin/flowaccount/${docType}/${recordId}/link`;
+}
+
+// เลขที่ใบแจ้งหนี้ กดแล้วเปิดใบในแท็บใหม่ (ไม่มีใบใน FlowAccount = ตัวหนังสือธรรมดา)
+function InvoiceNumber({ row }: { row: InvoiceRow }) {
+  if (row.invoice_link === "") return row.serial;
+  return (
+    <a href={row.invoice_link} target="_blank" rel="noopener noreferrer" title="เปิดดูใบแจ้งหนี้"
+      className="inline-block py-1 underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary">
+      {row.serial}
+    </a>
+  );
+}
+
+// ช่องท้ายแถว มีปุ่มหลักปุ่มเดียวตามขั้นของใบนั้น
+//   ยังไม่จ่าย → รับเงินสด (+ เมนู ⋮) · จ่ายแล้ว → ออกใบเสร็จ · ออกแล้ว → ดูเอกสาร
 function PayCell({ row, adminName }: { row: InvoiceRow; adminName: string }) {
   if (row.paid_at === null) {
     return (
@@ -178,12 +228,48 @@ function PayCell({ row, adminName }: { row: InvoiceRow; adminName: string }) {
       </div>
     );
   }
-  return (
-    <div className="text-sm text-muted-foreground tabular-nums">
-      <p>จ่ายเมื่อ {thDate(row.paid_at)}</p>
-      <p>{payMethodText(row)}</p>
-    </div>
-  );
+  // lg:pr-12 = เว้นที่เท่าปุ่ม ⋮ ของแถวที่ยังไม่จ่าย ปุ่มทุกแถวจะได้ตรงแนวกัน
+  if (row.needs_receipt) {
+    return (
+      <div className="lg:pr-12">
+        <IssueReceiptButton
+          paymentId={row.payment_id}
+          serial={row.serial}
+          customer={row.customer}
+          taxId={row.tax_id}
+          typeLabel={typeLabel(row.type)}
+          amount={row.amount}
+          paidDate={thDate(row.paid_at)}
+          payMethod={payMethodText(row)}
+        />
+      </div>
+    );
+  }
+  if (row.receipt_serial !== "") {
+    return (
+      <div className="lg:pr-12">
+        <DocumentsButton
+          serial={row.serial}
+          customer={row.customer}
+          amount={row.amount}
+          paidDate={thDate(row.paid_at)}
+          payMethod={payMethodText(row)}
+          invoiceLink={row.invoice_link}
+          taxSerial={row.tax_serial}
+          taxLink={row.tax_link}
+          receiptSerial={row.receipt_serial}
+          receiptLink={row.receipt_link}
+        />
+      </div>
+    );
+  }
+  return null; // ข้อมูลทดสอบเก่าที่ไม่มีใบใน FlowAccount
+}
+
+// วันที่ในการ์ดมือถือ: ยังไม่จ่าย → "ครบกำหนด 31 ธ.ค. 69" · จ่ายแล้ว → "ชำระเมื่อ 1 ม.ค. 70"
+function dateText(row: InvoiceRow): string {
+  if (row.paid_at === null) return `ครบกำหนด ${thDate(row.due_date)}`;
+  return `ชำระเมื่อ ${thDate(row.paid_at)}`;
 }
 
 // "deposit" → "มัดจำ" · "balance" → "คงเหลือ"

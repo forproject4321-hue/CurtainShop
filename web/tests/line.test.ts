@@ -4,6 +4,7 @@
 //   notifyInvoiceIssued                                   ใบแจ้งหนี้
 //   notifyPaymentReceived                                 ได้รับชำระเงิน
 //   notifyJobStatus                                       สถานะงาน
+//   notifyReceiptIssued                                   ใบกำกับภาษี + ใบเสร็จ (การ์ดเดียว)
 //   รันด้วย: npm test
 //   ไม่ต่อฐานข้อมูลจริง ไม่ส่ง LINE จริง: จำลอง prisma และ fetch
 import {
@@ -15,6 +16,7 @@ import {
   notifyInvoiceIssued,
   notifyPaymentReceived,
   notifyJobStatus,
+  notifyReceiptIssued,
 } from "@/lib/line";
 import { prisma } from "@/lib/prisma";
 import { testCase, testCaseEach } from "./test-case";
@@ -26,6 +28,7 @@ jest.mock("@/lib/prisma", () => ({
     invoice: { findUnique: jest.fn() },
     payment: { findUnique: jest.fn() },
     job: { findUnique: jest.fn() },
+    receipt: { findUnique: jest.fn() },
   },
 }));
 
@@ -34,6 +37,7 @@ const findContract = prisma.contract.findUnique as jest.Mock;
 const findInvoice = prisma.invoice.findUnique as jest.Mock;
 const findPayment = prisma.payment.findUnique as jest.Mock;
 const findJob = prisma.job.findUnique as jest.Mock;
+const findReceipt = prisma.receipt.findUnique as jest.Mock;
 const fetchMock = jest.fn();
 
 // ============================================================
@@ -433,5 +437,35 @@ describe("แจ้งเตือนสถานะงาน", () => {
     findJob.mockResolvedValue(null);
     await notifyJobStatus(99);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+// ใบกำกับภาษี / ใบเสร็จ
+// ============================================================
+describe("แจ้งเตือนใบกำกับภาษีและใบเสร็จ", () => {
+  testCase(LINE, {
+    no: "18",
+    category: "Notification",
+    scenario: "ออกเอกสารแล้ว → การ์ดเดียวบอกเลขทั้ง 2 ใบ · ไม่พบใบเสร็จ → ไม่ส่ง",
+    prerequisites: "ลูกค้ามี LINE User ID",
+    data: "มัดจำ 4,585 · TAX001 · RE001",
+    steps: ["เรียกตอนไม่พบใบเสร็จ", "เรียกตอนพบใบเสร็จ"],
+    expected: "ครั้งแรกไม่เรียก LINE · ครั้งหลังส่ง 1 การ์ด",
+  }, async () => {
+    findReceipt.mockResolvedValue(null);
+    await notifyReceiptIssued(99);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    findReceipt.mockResolvedValue({
+      flowaccount_serial: "RE001",
+      payment: { amount: 4585, tax_invoice: { flowaccount_serial: "TAX001" }, invoice: { type: "deposit", quotation: QUOTATION } },
+    });
+    await notifyReceiptIssued(8);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const card = sentCard();
+    expect(card.to).toBe(LINE_USER_ID);
+    expect(card.rows).toEqual([["ใบกำกับภาษี", "TAX001"], ["ใบเสร็จ", "RE001"], ["ค่ามัดจำ", "฿4,585.00"]]);
+    expect(card.buttonUrl).toContain("documents?type=receipts");
   });
 });
