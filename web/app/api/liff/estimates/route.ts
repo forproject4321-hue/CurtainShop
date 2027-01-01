@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   if (!c) return unauthorized();
 
   const body = await req.json().catch(() => ({}));
-  const input: { product_id: number; width?: number | null; height?: number | null; quantity?: number; room_name?: unknown; rail_id?: number | null; rail_qty?: number | null }[] = Array.isArray(body.items) ? body.items : [];
+  const input: { product_id: number; width?: number | null; height?: number | null; quantity?: number; room_name?: unknown; rail_id?: number | null; rail_qty?: number | null; no_rail?: boolean }[] = Array.isArray(body.items) ? body.items : [];
   if (!input.length) return NextResponse.json({ error: "กรุณาเลือกสินค้าอย่างน้อย 1 รายการ" }, { status: 400 });
   // ชื่อห้อง: ทำให้สะอาดก่อน (ตัดช่องว่าง / ว่าง = null) แล้วตรวจความยาวไม่เกินขนาดคอลัมน์
   //   หน้าเว็บจำกัดความยาวไว้แล้ว ตรวจซ้ำกันคนยิง API ตรง
@@ -81,19 +81,15 @@ export async function POST(req: Request) {
     // rail_id ต้องเป็นสินค้าที่มีอยู่ และติด tag "ราง" (กันส่ง id ผ้าม่านมาเป็นราง)
     const badRail = input.some((i) => i.rail_id != null && !isRailProduct(byId.get(Number(i.rail_id))?.product_details?.tags));
     if (badRail) return NextResponse.json({ error: "รางที่เลือกไม่ถูกต้อง กรุณาเลือกใหม่" }, { status: 400 });
-    // รางส่งมาเป็นรายการเดี่ยวไม่ได้ (ผ้าม่านได้รางของตัวเองอยู่แล้ว ใส่แยก = คิดค่ารางซ้ำ)
-    //   หน้าเว็บซ่อนปุ่มใส่ตะกร้าของรางไว้แล้ว ตรวจซ้ำกันคนยิง API ตรง / ตะกร้าเก่าที่ใส่รางไว้ก่อนแก้
-    const standaloneRail = input.some((i) => isRailProduct(byId.get(Number(i.product_id))?.product_details?.tags));
-    if (standaloneRail) {
-      return NextResponse.json({ error: "รางเลือกได้ตอนกรอกขนาดผ้าม่าน กรุณาลบรางที่ใส่แยกออกจากใบสรุปราคา" }, { status: 400 });
-    }
+  
 
     // รางมาตรฐาน (lib/quotation.ts) · หาไม่เจอ = แอดมินเผลอลบ/ซ่อน → 400 กันใบที่ไม่มีค่ารางหลุดเข้าระบบ
     const standardRail = await findStandardRail();
-    const hasCurtain = input.some((i) => isAreaUnit(byId.get(Number(i.product_id))?.price_unit));
-    if (hasCurtain && standardRail === null) {
+    const needsRail = input.some((i) => i.no_rail !== true && isAreaUnit(byId.get(Number(i.product_id))?.price_unit));
+        if (needsRail && standardRail === null) {
       return NextResponse.json({ error: "ไม่พบรางมาตรฐาน กรุณาติดต่อร้าน" }, { status: 400 });
     }
+
 
     // สร้างแถวที่จะคิดราคา: สินค้าที่ลูกค้าส่งมา + แถวรางต่อท้ายผ้าม่านแต่ละรายการ
     //   rowRooms[แถว] = ชื่อห้องของแถวนั้น (แถวรางใช้ห้องเดียวกับผ้าม่าน)
@@ -110,6 +106,8 @@ export async function POST(req: Request) {
       rowRooms.push(roomNames[idx]);
 
       if (!isAreaUnit(product.price_unit) || standardRail === null) continue; // รางมีเฉพาะผ้าม่าน (null เช็กไปแล้วข้างบน)
+      if (item.no_rail === true) continue; // ลูกค้าไม่เอาราง → ไม่สร้างแถวราง
+
       let rail: ProductRow = standardRail;
       // จำนวนราง: รางพิเศษที่ส่งจำนวนมา = ใช้ตามนั้น / อื่นๆ = จำนวนบานเดียวกับผ้าม่าน
       //   ตรวจ 1–MAX_QTY ใน priceItems เหมือนจำนวนของทุกแถว (ส่ง 0 / 1.5 / "abc" มา = error)

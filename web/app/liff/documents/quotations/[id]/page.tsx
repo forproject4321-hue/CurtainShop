@@ -10,7 +10,7 @@ import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { DocButton } from "@/components/liff/DocButton";
 import { PageTitle, Panel, Tag } from "@/components/liff/ui";
 import { BuyerGrid, type Buyer } from "@/components/liff/BuyerInfo";
-import { billedQuantity, isAreaUnit, lineTotal, usesSize } from "@/lib/pricing";
+import { billedQuantity, lineTotal, sizeText, usesSize } from "@/lib/pricing";
 import { splitVat } from "@/lib/documents";
 
 type Quotation = 
@@ -146,11 +146,9 @@ export default function QuotationDetail({ params }: { params: Promise<{ id: stri
             }
             // ที่มาของจำนวน: ผ้าม่าน = กว้าง × สูง × หน้าต่าง / ราง = กว้าง × หน้าต่าง / ชิ้น-ชุด = ไม่มี
             //   "กว้าง 1 × สูง 1 ม. × 2 หน้าต่าง = 5.03 หลา" · "กว้าง 1 ม. × 2 หน้าต่าง = 2.00 เมตร"
-            let size: string | null = null;
-            if (isAreaUnit(i.price_unit)) {
-              size = `กว้าง ${Number(i.width)} × สูง ${Number(i.height)} ม. × ${i.quantity} หน้าต่าง = ${qty}`;
-            } else if (usesSize(i.price_unit)) {
-              size = `กว้าง ${Number(i.width)} ม. × ${i.quantity} หน้าต่าง = ${qty}`;
+            let size = sizeText(i.width, i.height, i.price_unit);
+            if (size !== null) {
+              size = `${size} × ${i.quantity} หน้าต่าง = ${qty}`;
             }
             return (
               <div key={i.quotation_item_id} className="space-y-0.5 py-3 border-b border-border last:border-b-0">

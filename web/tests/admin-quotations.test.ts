@@ -175,7 +175,7 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     prerequisites: "เหมือน TC-UC12-01",
     data: "ใบ 30 ยอด ฿3,650",
     steps: ["POST /api/admin/quotations", "ตรวจคำขอที่ส่ง FA"],
-    expected: "POST /quotations 1 ครั้ง · isVatInclusive · grandTotal 3,650 · reference \"Q30\" · contactId 123 · รายละเอียด \"ห้องนอน: 1 ม. x 1 ม. x 1 หน้าต่าง\"",
+    expected: "POST /quotations 1 ครั้ง · isVatInclusive · grandTotal 3,650 · reference \"Q30\" · contactId 123 · รายละเอียด \"ห้องนอน: กว้าง 1 × สูง 1 ม. × 1 หน้าต่าง\"",
   }, async () => {
     await callPost(BODY);
     expect(flowAccountMock).toHaveBeenCalledTimes(1);
@@ -186,7 +186,7 @@ describe("สร้างใบเสนอราคา: สำเร็จ", ()
     expect(faBody.grandTotal).toBe(3650);
     expect(faBody.reference).toBe("Q30");
     expect(faBody.contactId).toBe(123);
-    expect(faBody.items[0].description).toBe("ห้องนอน: 1 ม. x 1 ม. x 1 หน้าต่าง");
+    expect(faBody.items[0].description).toBe("ห้องนอน: กว้าง 1 × สูง 1 ม. × 1 หน้าต่าง");
   });
 
   testCase(UC12, {

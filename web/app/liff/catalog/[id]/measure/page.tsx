@@ -29,13 +29,12 @@ type Win = {
   qty: string; // จำนวนบาน
   railId: number; // รางที่เลือก (ผ้าม่านเท่านั้น) = product_id ของราง · เริ่มที่รางมาตรฐาน (STANDARD_RAIL_PRODUCT_ID)
   railQty: string; // จำนวนราง (เฉพาะรางที่ขายเป็นชุด ลูกค้ากรอกเอง ดูความยาวต่อชุดในหน้ารายละเอียดราง)
+  noRail: boolean; // true = ลูกค้าไม่เอาราง
 };
 
-// สร้างกล่องใหม่: กว้าง/สูงยังว่าง จำนวนเริ่มที่ 1 รางเริ่มที่รางมาตรฐาน
 function newWin(id: number): Win {
-  return { id: id, w: "", h: "", qty: "1", railId: STANDARD_RAIL_PRODUCT_ID, railQty: "1" };
+  return { id: id, w: "", h: "", qty: "1", railId: STANDARD_RAIL_PRODUCT_ID, railQty: "1", noRail: false };
 }
-
 // กลับมาจากหน้าเลือกราง → กล่องที่จำไว้ + ใส่รางที่เลือกให้กล่องนั้น / ไม่มีอะไรต้องทำ = null
 //   ?win=2&rail=95 → กล่องที่ 2 ได้ราง 95 · ?win=2 (กดย้อนกลับ ไม่ได้เลือก) → รางเดิม
 //   ไม่มี ?win= หรือใช้ค่าที่จำไว้ไปแล้ว → null (ใช้กล่องที่มีอยู่ต่อ)
@@ -56,7 +55,7 @@ function returnedWins(productId: string, winParam?: string, railParam?: string):
       return win;
     }
     // จำนวนรางเริ่มที่จำนวนบาน (1 บาน = 1 ชุด) ลูกค้าแก้เองได้
-    return { ...win, railId: railId, railQty: win.qty };
+    return { ...win, railId: railId, railQty: win.qty, noRail: false };
   });
 }
 
@@ -191,9 +190,13 @@ function railQtyError(win: Win, rails: Product[]): string | null {
 
 // ราคารางของกล่อง (บาท)
 //   สินค้าที่ไม่ใช่ผ้าม่าน หรือกรอกยังไม่ครบ → 0
+//   ไม่เอาราง → 0
 //   รางเมตร (รวมรางมาตรฐาน) = กว้าง × จำนวนบาน × ราคา   กว้าง 2 ม. × 1 บาน × ฿950 → 1900
 //   รางชุด = จำนวนชุดที่ลูกค้ากรอก × ราคา              2 ชุด × ฿1,800 → 3600
 function railTotal(win: Win, product: Product, rails: Product[]): number {
+  if (win.noRail) {
+    return 0;
+  }
   if (!isAreaUnit(product.price_unit) || winError(win, product.price_unit) || railQtyError(win, rails)) {
     return 0;
   }
@@ -230,7 +233,7 @@ export default function MeasurePage({ params, searchParams }: {
   const { data, error } = useLiffData<{ product: Product }>(`/api/liff/catalog/${id}`);
   // แคตตาล็อกทั้งหมด ไว้หารางพิเศษ (สินค้าที่ติด tag "ราง")
   const catalog = useLiffData<{ products: (Product & { tags: unknown })[] }>("/api/liff/catalog");
-  const { add } = useCart();
+  const { addMany } = useCart();
 
   // ============================================================
   // บล็อก 3: state ของหน้า (ต้องอยู่ก่อน return เพราะเป็น hook)
@@ -328,10 +331,22 @@ export default function MeasurePage({ params, searchParams }: {
       if (win.id !== winId) {
         return win;
       }
-      return { ...win, railId: STANDARD_RAIL_PRODUCT_ID };
+      return { ...win, railId: STANDARD_RAIL_PRODUCT_ID, noRail: false};
     });
     setWins(newWins);
   }
+
+  // ลูกค้ากด "ไม่เอาราง" ของกล่องที่ id = winId        
+  function chooseNoRail(winId: number) {
+    setAdded(false);
+    const newWins = wins.map((win) => {
+      if (win.id !== winId) {
+        return win;
+      }
+      return { ...win, railId: STANDARD_RAIL_PRODUCT_ID, noRail: true };
+    });
+    setWins(newWins);
+  }        
 
   // ลูกค้ากด "รางพิเศษ" / "เปลี่ยน" → จำค่าที่กรอกไว้ แล้วไปเลือกรางที่หน้าแคตตาล็อก (เฉพาะราง)
   function pickSpecialRail(winId: number) {
@@ -371,6 +386,7 @@ export default function MeasurePage({ params, searchParams }: {
     }
 
     // 1 กล่อง = 1 รายการในตะกร้า (เก็บแค่ขนาด/จำนวน ไม่เก็บราคา ราคาดึงใหม่ตอนเปิดใบสรุป)
+    const newItems = [];
     for (const win of wins) {
       let width: number | undefined = undefined;
       if (showWidth) {
@@ -389,16 +405,17 @@ export default function MeasurePage({ params, searchParams }: {
           railQty = Number(win.railQty);
         }
       }
-      add({
+      newItems.push({
         product_id: p.product_id,
         quantity: Number(win.qty),
         width: width,
         height: height,
         rail_id: railId,
         rail_qty: railQty,
+        no_rail: win.noRail,
       });
     }
-
+    addMany(newItems);   
     // เริ่มฟอร์มใหม่ให้กรอกชุดถัดไปได้เลย
     setWins([newWin(1)]);
     setTried(false);
@@ -470,8 +487,8 @@ export default function MeasurePage({ params, searchParams }: {
               {showRail && (
                 <fieldset className="space-y-2">
                   <legend className="mb-1 text-sm text-stone-500">ราง</legend>
-                  <label className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${x.railId === STANDARD_RAIL_PRODUCT_ID ? "border-primary bg-primary/5" : "border-stone-300"}`}>
-                    <input type="radio" name={`rail-${x.id}`} checked={x.railId === STANDARD_RAIL_PRODUCT_ID}
+                  <label className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${x.railId === STANDARD_RAIL_PRODUCT_ID && !x.noRail ? "border-primary bg-primary/5" : "border-stone-300"}`}>
+                    <input type="radio" name={`rail-${x.id}`} checked={x.railId === STANDARD_RAIL_PRODUCT_ID && !x.noRail}
                       onChange={() => chooseStandardRail(x.id)} className="accent-[var(--primary)]" />
                     <span className="flex-1">รางมาตรฐาน ({standardRailOf(rails).name})</span>
                     <span className="tabular-nums text-stone-500">{baht(standardRailOf(rails).base_price)}/{standardRailOf(rails).price_unit}</span>
@@ -502,6 +519,13 @@ export default function MeasurePage({ params, searchParams }: {
                       {railQtyError(x, rails) && <span className="mt-1 block text-sm text-red-600">{railQtyError(x, rails)}</span>}
                     </label>
                   )}
+                  {/* ไม่เอาราง: ลูกค้ามีรางอยู่แล้ว สั่งแค่ผ้าม่าน */}
+                  <label className={`flex items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${x.noRail ? "border-primary bg-primary/5" : "border-stone-300"}`}>
+                    <input type="radio" name={`rail-${x.id}`} checked={x.noRail}
+                      onChange={() => chooseNoRail(x.id)} className="accent-[var(--primary)]" />
+                    <span className="flex-1">ไม่เอาราง</span>
+                    <span className="text-stone-500">มีรางอยู่แล้ว</span>
+                  </label>
                 </fieldset>
               )}
 
@@ -517,7 +541,7 @@ export default function MeasurePage({ params, searchParams }: {
                 <p className="text-right text-xs tabular-nums text-stone-400">
                   {mode === "piece" ? (num(x.qty) || 0) : winSize(x, p).toFixed(2)} {p.price_unit} × {baht(p.base_price)}/{p.price_unit}
                 </p>
-                {showRail && (
+                {showRail && !x.noRail && (
                   <div className="flex justify-between">
                     <span className="text-stone-500">{winRail(x, rails).name}</span>
                     <span className="tabular-nums">{baht(railTotal(x, p, rails))}</span>

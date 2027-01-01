@@ -13,7 +13,7 @@ import { useApi, useLiffData } from "@/components/liff/LiffProvider";
 import { useCart, type CartItem } from "@/components/liff/CartProvider";
 import { Panel } from "@/components/liff/ui";
 import { BuyerGrid, cleanEstimateBuyer, EstimateBuyerForm, estimateBuyerErrors, estimateBuyerFrom, estimateBuyerProblem, type EstimateBuyer, type Me } from "@/components/liff/BuyerInfo";
-import { isAreaUnit, lineArea, lineTotal, missingSize, STANDARD_RAIL_PRODUCT_ID } from "@/lib/pricing";
+import { isAreaUnit, lineArea, lineTotal, missingSize, sizeText, STANDARD_RAIL_PRODUCT_ID } from "@/lib/pricing";
 import { r2, splitVat } from "@/lib/documents";
 import { MAX_ROOMS } from "@/lib/room";
 
@@ -34,6 +34,7 @@ type Item = {
   rail_id: number | null;
   rail_qty: number | null;
   railOf: string | null;
+  no_rail: boolean; // true = ลูกค้าไม่เอาราง ไว้ส่งให้ server
 };
 
 // ============================================================
@@ -54,10 +55,10 @@ function joinCart(cart: CartItem[], products: Product[]): Item[] {
     const curtain: Item = {
       id: c.key, product_id: c.product_id, name: p.name, price_unit: p.price_unit,
       width: c.width ?? null, height: c.height ?? null, quantity: c.quantity, unit_price: p.base_price,
-      room: c.room ?? null, rail_id: null, rail_qty: null, railOf: null,
+      room: c.room ?? null, rail_id: null, rail_qty: null, railOf: null, no_rail: c.no_rail ?? false,
     };
     items.push(curtain);
-
+    if (curtain.no_rail) continue; // ไม่เอาราง → ไม่เพิ่มแถวราง
     if (!isAreaUnit(p.price_unit) || missingSize(curtain, p.price_unit)) continue;
     let rail = standardRail;
     const special = c.rail_id === undefined ? undefined : byId.get(c.rail_id);
@@ -186,7 +187,7 @@ export default function LiffEstimate() {
       const res = await api<{ estimate: { estimate_id: number } }>("/api/liff/estimates", {
         method: "POST",
         body: JSON.stringify({
-          items: selectedCurtains.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity, room_name: i.room, rail_id: i.rail_id, rail_qty: i.rail_qty })),
+          items: selectedCurtains.map((i) => ({ product_id: i.product_id, width: i.width, height: i.height, quantity: i.quantity, room_name: i.room, rail_id: i.rail_id, rail_qty: i.rail_qty, no_rail: i.no_rail })),
           set_count: rooms,
           billing: buyer,
         }),
@@ -402,9 +403,7 @@ function ItemRow({ i, unpicked, onToggle, onRemove }: {
         {/* ที่มาของจำนวน: ผ้าม่าน = กว้าง × สูง × บาน / หน่วยเมตร = กว้าง × บาน */}
         {size !== null && !noSize && (
           <span className="block text-sm text-muted-foreground">
-            {isAreaUnit(i.price_unit)
-              ? `กว้าง ${i.width} × สูง ${i.height} ม. × ${i.quantity} หน้าต่าง = ${qty}`
-              : `กว้าง ${i.width} ม. × ${i.quantity} หน้าต่าง = ${qty}`}
+            {sizeText(i.width, i.height, i.price_unit)} × {i.quantity} หน้าต่าง = {qty}
           </span>
         )}
         <span className="block text-sm text-muted-foreground">

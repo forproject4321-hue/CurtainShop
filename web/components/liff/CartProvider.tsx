@@ -16,6 +16,7 @@ export type CartItem = {
   room?: string;      // ห้องที่ติดตั้ง (ไม่บังคับ) ไม่มี = ไม่ระบุห้อง
   rail_id?: number;   // รางพิเศษ (product_id ของราง) ไม่มี = รางมาตรฐาน / ใช้กับผ้าม่านเท่านั้น
   rail_qty?: number;  // จำนวนราง เฉพาะรางที่ขายเป็นชุด (ลูกค้ากรอกเอง) ไม่มี = คิดตามความกว้าง
+  no_rail?: boolean;  // true = ลูกค้าไม่เอาราง / ไม่มี = เอาราง
 };
 
 type Cart = {
@@ -26,6 +27,7 @@ type Cart = {
   loaded: boolean;                              // อ่าน localStorage เสร็จแล้วหรือยัง (แยก "ว่างจริง" กับ "ยังโหลดไม่เสร็จ")
   lastAddAt: number;                            // เวลาที่ใส่ของสำเร็จครั้งล่าสุด (รวมกรณีเพิ่มจำนวนรายการเดิม) ใช้สั่งจุดแดงให้เด้ง
   add: (item: Omit<CartItem, "key">) => void;   // ปุ่มเข้าตะกร้าทุกที่เรียกตัวนี้
+    addMany: (items: Omit<CartItem, "key" | "room">[]) => void; // ใส่หลายรายการพร้อมกัน (เรียก add วนไม่ได้ เพราะแต่ละครั้งเห็นตะกร้าเดิม)
   remove: (key: string) => void;
   removeMany: (keys: string[]) => void;         // ลบหลายรายการพร้อมกัน (เรียก remove วนหลายครั้งไม่ได้ เพราะแต่ละครั้งเห็นตะกร้าเดิม)
   clear: () => void;                            // เรียกหลังส่งใบประเมินสำเร็จ
@@ -81,7 +83,16 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     save([...items, { ...item, key: crypto.randomUUID() }]);
     setLastAddAt(Date.now());
   }
-
+   // ใส่หลายรายการพร้อมกัน (หน้ากรอกขนาด: หลายหน้าต่างในครั้งเดียว) บันทึกครั้งเดียว ไม่ทับกัน
+  function addMany(newItems: Omit<CartItem, "key" | "room">[]) {
+    const added = newItems.map((item) => ({
+      ...item,
+      room: room || undefined,
+      key: crypto.randomUUID(),
+    }));
+    save([...items, ...added]);
+    setLastAddAt(Date.now());
+  }
   const value: Cart = {
     items,
     room,
@@ -90,6 +101,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     loaded,
     lastAddAt,
     add,
+    addMany,
     remove: (key) => save(items.filter((i) => i.key !== key)),
     removeMany: (keys) => save(items.filter((i) => !keys.includes(i.key))),
     clear: () => save([]),

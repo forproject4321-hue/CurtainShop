@@ -1,5 +1,6 @@
 // ตัวช่วยที่ใช้ร่วมกันตอนสร้างเอกสาร FlowAccount (ใบแจ้งหนี้ / ใบกำกับภาษี / ใบเสร็จ)
 import { branchText } from "./buyer-rules";
+import { sizeText } from "./pricing";
 
 export const VAT_RATE = 0.07;
 
@@ -58,7 +59,7 @@ export function itemListText( items: {
     height: unknown;         // Decimal | null
     quantity: number;        // จำนวนต่อ 1 ชุด
     room_name: string | null;
-    product: { name: string };
+    product: { name: string; price_unit: string };
   }[],
   setCount: number){
     let set = "";
@@ -76,13 +77,10 @@ export function itemListText( items: {
         text = text + ` (${item.room_name})`;
     }
 
-    // ขนาด: ชิ้น/ชุด ไม่มีขนาด (width = null)
-    if (item.width !== null) {
-        text = text + ` กว้าง ${Number(item.width)}`;
-        if (item.height !== null) {
-        text = text + ` × สูง ${Number(item.height)}`;
-        }
-        text = text + " ม.";
+    // ขนาด: ชิ้น/ชุด ไม่มีขนาด (null)
+    const size = sizeText(item.width, item.height, item.product.price_unit);
+    if (size !== null) {
+        text = text + ` ${size}`;
     }
 
     text = text + ` × ${item.quantity}`;

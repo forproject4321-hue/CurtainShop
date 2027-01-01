@@ -75,10 +75,10 @@ export default async function EstimateDetail({ params }: { params: Promise<{ id:
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* รายการที่ลูกค้าเลือก */}
-        <Card title={`รายการที่ลูกค้าเลือก (ต่อ 1 ชุด · ลูกค้ามี ${sets} ชุด)`} className="lg:col-span-2" size="lg">
+        <Card title={`รายการที่ลูกค้าเลือก (ต่อ 1 ชุด ลูกค้ามี ${sets} ชุด)`} className="lg:col-span-2" size="lg">
           <ItemTable items={items} />
           <p className="px-5 py-4 text-sm text-muted-foreground">
-            ขนาดที่ลูกค้ากรอกเอง · ราคาต่อหน่วยเป็นราคาสินค้าปัจจุบัน ถ้าร้านเปลี่ยนราคาภายหลัง รวมรายการอาจไม่ตรงกับราคาประเมิน
+            ราคาต่อหน่วยเป็นราคาสินค้าปัจจุบัน ถ้าร้านเปลี่ยนราคาภายหลัง รวมรายการอาจไม่ตรงกับราคาประเมิน
           </p>
         </Card>
 
@@ -86,7 +86,7 @@ export default async function EstimateDetail({ params }: { params: Promise<{ id:
           <CustomerCard name={buyer.name || estimate.customer.display_name} lineName={estimate.customer.display_name}
             phone={buyer.phone} address={`${buyer.address ?? ""} ${buyer.zip_code ?? ""}`.trim()} taxId={buyer.tax_id} />
 
-          <SummaryCard title="ราคาประเมิน" total={total} sets={sets} />
+          <SummaryCard title="ราคาประเมิน" total={total} sets={sets} perSet={total / sets} />
         </div>
       </div>
     </>

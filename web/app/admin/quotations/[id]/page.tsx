@@ -26,6 +26,7 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
     where: { quotation_id: Number(id) },
     include: {
       admin: { select: { full_name: true } },
+      price_estimate: { select: { customer: { select: { display_name: true } } } }, // ชื่อ LINE ของลูกค้า
       quotation_item: {
         orderBy: { quotation_item_id: "asc" },
         include: { product: { select: { name: true, price_unit: true } } },
@@ -157,7 +158,8 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
         </Card>
 
         <div className="space-y-4">
-          <CustomerCard name={c.name ?? ""} phone={c.phone} address={c.address} taxId={c.tax_id} projectName={details.project_name} />
+          <CustomerCard name={c.name ?? ""} lineName={quotation.price_estimate.customer.display_name} phone={c.phone}
+            address={`${c.address ?? ""} ${c.zip_code ?? ""}`.trim()} taxId={c.tax_id} projectName={details.project_name} />
 
           <SummaryCard title="สรุปยอดเงิน" total={total} sets={rooms} perSet={roomSubTotal} deposit={deposit} />
         </div>
