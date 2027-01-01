@@ -5,8 +5,7 @@ import { currentAdmin, verifySession } from "@/lib/admin-auth";
 import { buyerSnapshot } from "@/lib/documents";
 import { QuotationForm } from "./QuotationForm";
 import {prisma} from "@/lib/prisma";
-import { isAreaUnit, isRailProduct } from "@/lib/pricing";
-import { findStandardRail } from "@/lib/quotation";
+
 
 export default async function NewQuotation({ searchParams }: { searchParams: Promise<{ estimate_id?: string }> }) {
   await verifySession()
@@ -52,58 +51,24 @@ export default async function NewQuotation({ searchParams }: { searchParams: Pro
             name: true,
             price_unit: true,
             base_price: true,
-            details: true, // ใช้ดู tag "ราง" (รู้ว่าแถวนี้เป็นรางพิเศษ)
           }
         }
       }
     }),
     currentAdmin(), // ผู้จัดทำ = แอดมินที่เข้าสู่ระบบ
   ])
-  // แปลงรายการให้ตรงกับ type Item ของ QuotationForm + เติมแถว "รางมาตรฐาน" ให้ใบประเมินเก่า
-  //   ทำไมต้องเติม: ใบประเมินก่อน 15 ธ.ค. 2569 ไม่ได้บันทึกรางมาตรฐานเป็นแถว (ตอนนั้นเป็น product_id 0)
-  //   ใบใหม่บันทึกรางเป็นแถวแล้ว → แถวถัดไปเป็นราง → ไม่เติมซ้ำ
-  //   ใช้รางมาตรฐาน (findStandardRail) หาไม่เจอ = ไม่เติม
-  //   รู้ได้ยังไงว่าม่านผืนไหนใช้รางมาตรฐาน: LIFF บันทึกรางพิเศษเป็นแถวถัดจากม่านทันที
-  //   → ม่านที่แถวถัดไปไม่ใช่ราง (ไม่มี tag "ราง") = ใช้รางมาตรฐาน
-  //   เช่น [ม่าน A, รางไม้ B, ม่าน C] → [ม่าน A, รางไม้ B, ม่าน C, รางมาตรฐาน (ของม่าน C)]
-  const standardRail = await findStandardRail();
-  const initialItems = [];
-  for (let index = 0; index < items.length; index++) {
-    const item = items[index];
-    initialItems.push({
-      item_id: item.item_id,
-      product_id: item.product_id,
-      name: item.product.name,
-      price_unit: item.product.price_unit,
-      unit_price: Number(item.product.base_price),
-      width: Number(item.width),
-      height: Number(item.height),
-      quantity: item.quantity,
-      room_name: item.room_name,
-    });
-
-    if (!isAreaUnit(item.product.price_unit)) continue; // รางมีเฉพาะผ้าม่าน
-    const nextItem = items[index + 1];
-    const productDetails = nextItem?.product.details as { tags?: unknown } | null | undefined;
-    const hasSpecialRail = nextItem !== undefined && isRailProduct(productDetails?.tags);
-    if (hasSpecialRail || standardRail === null) continue;
-
-    // แถวที่เติมไม่มีในตาราง price_estimate_item จึงไม่มี item_id จริง
-    //   ใช้เลขติดลบของม่าน (เช่น ม่าน item_id 12 → ราง -12) ไม่ซ้ำกับแถวจริงแน่นอน
-    //   กว้าง = กว้างของม่าน / จำนวน = จำนวนบานของม่าน (เหมือน LIFF)
-    initialItems.push({
-      item_id: -item.item_id,
-      product_id: standardRail.product_id, // สินค้าจริง บันทึกได้ตามปกติ
-      name: standardRail.name,
-      price_unit: standardRail.price_unit,
-      unit_price: standardRail.base_price,
-      width: Number(item.width),
-      height: null,
-      quantity: item.quantity,
-      room_name: item.room_name,
-    });
-  }
-
+   // แปลงรายการให้ตรงกับ type Item ของ QuotationForm (รางเป็นแถวจริงอยู่แล้ว ไม่ต้องเติม)
+  const initialItems = items.map((item) => ({
+    item_id: item.item_id,
+    product_id: item.product_id,
+    name: item.product.name,
+    price_unit: item.product.price_unit,
+    unit_price: Number(item.product.base_price),
+    width: Number(item.width),
+    height: Number(item.height),
+    quantity: item.quantity,
+    room_name: item.room_name,
+  }));
   // ดึงรายการสินค้าปัจจุบันจากฐานข้อมูล (ใช้เลือกสินค้าใหม่แทนของเดิม)
   const productsRows = await prisma.product.findMany({
     select: {

@@ -204,16 +204,16 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
   testCase(UC12, {
     no: "31",
     category: "Integration (FlowAccount)",
-    scenario: "แบบเบสิก (ไม่ระบุห้อง 1 ชุด): ผ้ามีแค่ขนาด / ราง-อุปกรณ์ไม่มีรายละเอียด",
+    scenario: "แบบเบสิก (ไม่ระบุห้อง 1 ชุด): ผ้ากับรางบอกขนาด / อุปกรณ์ไม่มีรายละเอียด",
     prerequisites: "ใบตัวอย่างเดียวกับ TC-UC12-25",
     data: "1 ชุด ไม่ระบุห้อง",
     steps: ["faQuotationBody()", "ตรวจ description ของรีโมท / ผ้า / ราง"],
-    expected: "รีโมท \"\" · ผ้า \"1 ม. x 1 ม. x 1 หน้าต่าง\" · ราง \"\"",
+    expected: "รีโมท \"\" · ผ้า \"กว้าง 1 × สูง 1 ม. × 1 หน้าต่าง\" · ราง \"กว้าง 2 ม. × 1 หน้าต่าง\"",
   }, () => {
     const body = faBody(SAMPLE_ROWS, 1);
     expect(body.items[0].description).toBe("");                          // รีโมท
-    expect(body.items[2].description).toBe("1 ม. x 1 ม. x 1 หน้าต่าง"); // ผ้า
-    expect(body.items[3].description).toBe("");                          // ราง
+    expect(body.items[2].description).toBe("กว้าง 1 × สูง 1 ม. × 1 หน้าต่าง"); // ผ้า
+    expect(body.items[3].description).toBe("กว้าง 2 ม. × 1 หน้าต่าง");                          // ราง
   });
 
   testCase(UC12, {
@@ -223,15 +223,15 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
     prerequisites: "-",
     data: "ผ้า A 2 × 1.5 ม. ห้องนอน + ราง B 2 ม. ห้องนอน",
     steps: ["faQuotationBody()", "ตรวจ description"],
-    expected: "ผ้า \"ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง\" · ราง \"ห้องนอน\"",
+    expected: "ผ้า \"ห้องนอน: กว้าง 2 × สูง 1.5 ม. × 1 หน้าต่าง\" · ราง \"ห้องนอน: กว้าง 2 ม. × 1 หน้าต่าง\"",
   }, () => {
     const rows = [
       row(1, "ผ้าม่าน A", 1750, "ตร.ม.", 2, 1.5, 1, "ห้องนอน"),
       row(2, "ราง B", 950, "เมตร", 2, null, 1, "ห้องนอน"),
     ];
     const body = faBody(rows, 1);
-    expect(body.items[0].description).toBe("ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง");
-    expect(body.items[1].description).toBe("ห้องนอน");
+    expect(body.items[0].description).toBe("ห้องนอน: กว้าง 2 × สูง 1.5 ม. × 1 หน้าต่าง");
+    expect(body.items[1].description).toBe("ห้องนอน: กว้าง 2 ม. × 1 หน้าต่าง");
   });
 
   testCase(UC12, {
@@ -248,8 +248,8 @@ describe("faQuotationBody: ส่ง FA แบบราคารวม VAT", () 
       row(2, "ราง B", 950, "เมตร", 2, null, 1),
     ];
     const body = faBody(rows, 7);
-    expect(body.items[0].description).toBe("ห้องน้ำ: 1 ม. x 1 ม. x 1 หน้าต่าง (ติดเหมือนกัน 7 ชุด)");
-    expect(body.items[1].description).toBe("ติดเหมือนกัน 7 ชุด");
+    expect(body.items[0].description).toBe("ห้องน้ำ: กว้าง 1 × สูง 1 ม. × 1 หน้าต่าง (ติดเหมือนกัน 7 ชุด)");
+    expect(body.items[1].description).toBe("กว้าง 2 ม. × 1 หน้าต่าง (ติดเหมือนกัน 7 ชุด)");
     expect(body.items[0].quantity).toBe(7);  // 1 ตร.ม. × 7 ชุด
     expect(body.items[1].quantity).toBe(14); // 2 ม. × 7 ชุด
   });

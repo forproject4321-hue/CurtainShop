@@ -59,8 +59,8 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
   if (!data) return <div className="-mx-4 -mt-4 aspect-square animate-pulse bg-stone-200" />;
 
   const p = data.product;
-  // ราง: ดูรายละเอียดได้ แต่ใส่ตะกร้าเองไม่ได้ ต้องเลือกเป็น "รางพิเศษ" ตอนกรอกขนาดผ้าม่าน
-  //   (ใส่แยกแล้วผ้าม่านยังได้รางมาตรฐานอีกชุด = ลูกค้าจ่ายค่ารางซ้ำ) docs/notes-rail-accessories.md
+  // ราง: ซื้อเดี่ยวได้ (ลูกค้าบางคนเปลี่ยนแค่ราง) แต่โชว์คำเตือนด้วย
+  //   ซื้อผ้าม่านพร้อมกันต้องเลือกรางตอนกรอกขนาด ไม่งั้นได้รางมาตรฐานอีกชุด = จ่ายค่ารางซ้ำ
   const isRail = isRailProduct(p.details.tags);
   const d = p.details;
   // รูปหลักใน details.images ถ้าไม่มีใช้ image_url / ตัดรูปที่โหลดไม่ขึ้นออก
@@ -172,16 +172,15 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
       </section>
 
       {/* ของชิ้น/ชุดใส่ตะกร้าจากหน้านี้เลย จึงให้เลือกห้องตรงนี้ (ผ้าม่านไปเลือกที่หน้ากรอกขนาด) */}
-      {!usesSize(p.price_unit) && !isRail && (
+      {!usesSize(p.price_unit) && (
         <div className="px-4 pt-6">
           <RoomBar />
         </div>
       )}
 
       {isRail && (
-        <p className="px-4 pt-6 text-sm text-stone-500">เลือกรางนี้ได้ตอนกรอกขนาดผ้าม่าน</p>
+        <p className="px-4 pt-6 text-sm text-stone-500">หากต้องการซื้อพร้อมผ้าม่าน สามารถเลือกรางตอนประเมินราคาผ้าม่านได้</p>
       )}
-      {!isRail && (
       <div className="flex gap-3 px-4 pt-6">
         {/* TODO: ยังไม่มีหน้าจำลอง ปุ่มเลยยังไม่ทำงาน */}
         {/* หมวดอุปกรณ์ (ราง ขาจับ ฯลฯ) จำลองในห้องไม่ได้ ไม่มีปุ่มนี้ */}
@@ -227,7 +226,6 @@ export default function ProductDetail({ params }: { params: Promise<{ id: string
         )}
         
       </div>
-      )}
         
     </div>
   );

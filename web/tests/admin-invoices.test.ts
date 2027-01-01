@@ -41,8 +41,8 @@ const QUOTATION = {
   set_count: 2, // ติดเหมือนกัน 2 ชุด
   // ผ้ามีห้อง + ขนาด · รางแบบชุดไม่มีห้องและไม่มีขนาด (width/height = null)
   quotation_item: [
-    { width: "2.00", height: "2.50", quantity: 1, room_name: "ห้องนอน", product: { name: "BK-101 ผ้าม่านกันแสงสีเทา" } },
-    { width: null, height: null, quantity: 2, room_name: null, product: { name: "RL-01 รางม่านอลูมิเนียม" } },
+    { width: "2.00", height: "2.50", quantity: 1, room_name: "ห้องนอน", product: { name: "BK-101 ผ้าม่านกันแสงสีเทา", price_unit: "ตร.ม." } },
+    { width: null, height: null, quantity: 2, room_name: null, product: { name: "RL-01 รางม่านอลูมิเนียม", price_unit: "ชุด" } },
   ],
   details: {
     project_name: "บ้านคุณสมชาย",

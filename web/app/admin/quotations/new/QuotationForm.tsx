@@ -6,7 +6,7 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useState } from "react";
 import { baht, Card } from "@/components/admin/ui";
-import { isAreaUnit, lineArea, lineTotal, missingSize, usesSize } from "@/lib/pricing";
+import { isAreaUnit, lineArea, lineTotal, missingSize, sizeText, usesSize } from "@/lib/pricing";
 import { splitVat } from "@/lib/documents";
 import { MAX_ROOMS } from "@/lib/room";
 import { cleanEstimateBuyer, estimateBuyerErrors, type EstimateBuyer } from "@/components/liff/BuyerInfo";
@@ -45,16 +45,17 @@ function sortByRoom(list: Item[]): Item[] {
 }
 
 // ประโยควิธีคิดราคาบนการ์ด (ตัวเลขมาจาก lib/pricing.ts ที่นี่แค่จัดเป็นข้อความ)
-//   ผ้าม่าน หลา: กว้าง 2 สูง 2.5 1 บาน → "2 × 2.5 ม. × 1 หน้าต่าง = 5.03 หลา × ฿500.00"
-//   ราง เมตร:   กว้าง 2.4 2 บาน    → "2.4 ม. × 2 บาน = 4.80 เมตร × ฿950.00"
+//   ผ้าม่าน หลา: กว้าง 2 สูง 2.5 1 บาน → "กว้าง 2 × สูง 2.5 ม. × 1 หน้าต่าง = 5.03 หลา × ฿500.00"
+//   ราง เมตร:   กว้าง 2.4 2 บาน    → "กว้าง 2.4 ม. × 2 บาน = 4.80 เมตร × ฿950.00"
 //   อุปกรณ์ ชุด: 2 ชุด              → "2 ชุด × ฿6,500.00"
 function priceSentence(item: Item): string {
   const billed = lineArea(item, item.price_unit) ?? 0;
+  const size = sizeText(item.width, item.height, item.price_unit);
   if (isAreaUnit(item.price_unit)) {
-    return `${item.width ?? 0} × ${item.height ?? 0} ม. × ${item.quantity} หน้าต่าง = ${billed.toFixed(2)} ${item.price_unit} × ${baht(item.unit_price)}`;
+    return `${size} × ${item.quantity} หน้าต่าง = ${billed.toFixed(2)} ${item.price_unit} × ${baht(item.unit_price)}`;
   }
   if (usesSize(item.price_unit)) {
-    return `${item.width ?? 0} ม. × ${item.quantity} บาน = ${billed.toFixed(2)} ${item.price_unit} × ${baht(item.unit_price)}`;
+    return `${size} × ${item.quantity} บาน = ${billed.toFixed(2)} ${item.price_unit} × ${baht(item.unit_price)}`;
   }
   return `${item.quantity} ${item.price_unit} × ${baht(item.unit_price)}`;
 }

@@ -1,7 +1,7 @@
 // ทดสอบสูตรราคา (lib/pricing.ts)  รันด้วย: npm test
 //   ตัวเลขที่คาดหวังทุกตัว คิดมือไว้ก่อน แล้วให้โค้ดคิดเทียบ ถ้าไม่ตรง = สูตรในโค้ดผิด
-import { billedQuantity, lineTotal, missingSize } from "@/lib/pricing";
-import { testCase } from "./test-case";
+import { billedQuantity, lineTotal, missingSize, sizeText } from "@/lib/pricing";
+import { testCase, testCaseEach } from "./test-case";
 
 // เทสในไฟล์นี้ = สูตรราคาที่ใช้ตอนลูกค้ากรอกขนาด / ประเมินราคา (และใบเสนอราคาใช้สูตรเดียวกัน)
 //   TODO: ยังไม่ได้เทียบเลข UC กับเล่ม (น่าจะ UC 4–5 กรอกขนาด / ประเมินราคา) → แก้ code + ref + verified: true
@@ -200,5 +200,29 @@ describe("missingSize: กรอกขนาดครบไหม", () => {
     expected: "false (ครบ)",
   }, () => {
     expect(missingSize({ width: null, height: null, quantity: 1, unit_price: 100 }, "ชุด")).toBe(false);
+  });
+});
+
+// ============================================================
+// ข้อความขนาด (ใช้เหมือนกันทุกหน้าและทุกเอกสาร)
+// ============================================================
+describe("sizeText: ข้อความขนาด", () => {
+  const SIZE_CASES = [
+    { unit: "หลา", width: 2, height: 1.5, text: "กว้าง 2 × สูง 1.5 ม." },
+    { unit: "ตร.ม.", width: "2.00", height: "2.50", text: "กว้าง 2 × สูง 2.5 ม." },
+    { unit: "เมตร", width: 11, height: 0, text: "กว้าง 11 ม." },
+    { unit: "เมตร", width: 11, height: null, text: "กว้าง 11 ม." },
+    { unit: "ชุด", width: 0, height: 0, text: null },
+  ];
+  testCaseEach(PRICING, SIZE_CASES, {
+    no: "20",
+    category: "Display",
+    scenario: "หน่วย $unit กว้าง $width สูง $height → $text",
+    prerequisites: "-",
+    data: "กว้าง $width สูง $height หน่วย $unit",
+    steps: ["sizeText(กว้าง, สูง, หน่วย)"],
+    expected: "$text",
+  }, ({ unit, width, height, text }) => {
+    expect(sizeText(width, height, unit)).toBe(text);
   });
 });

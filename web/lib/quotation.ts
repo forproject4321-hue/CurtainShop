@@ -3,7 +3,7 @@
 //   สินค้า ราคาต่อหน่วย (base_price) จำนวนห้อง และมัดจำ 50% ระบบกำหนดเอง
 import "server-only";
 import { contactFields, r2, splitVat, today } from "./documents";
-import { billedQuantity, isAreaUnit, lineTotal, missingSize, STANDARD_RAIL_PRODUCT_ID, usesSize } from "./pricing";
+import { billedQuantity, isAreaUnit, lineTotal, missingSize, sizeText, STANDARD_RAIL_PRODUCT_ID, usesSize } from "./pricing";
 import { MAX_QTY } from "./quantity";
 import { prisma } from "./prisma";
 import { cleanRoomName } from "./room";
@@ -166,15 +166,16 @@ function quotationRemarks(setCount: number, setSubTotal: number, grandTotal: num
   return lines.join("\n");
 }
 
-// ช่องรายละเอียดของรายการในใบ FA: ชื่อห้อง + ขนาด (ผ้าม่าน) + จำนวนชุด
-//   ผ้าม่าน ห้องนอน 1 ชุด → "ห้องนอน: 2 ม. x 1.5 ม. x 1 หน้าต่าง"
-//   ผ้าม่าน ไม่ระบุห้อง 7 ชุด → "2 ม. x 1.5 ม. x 1 หน้าต่าง (ติดเหมือนกัน 7 ชุด)"
-//   ราง ห้องนอน 1 ชุด → "ห้องนอน" · ราง ไม่ระบุห้อง 7 ชุด → "ติดเหมือนกัน 7 ชุด" · ราง ไม่ระบุห้อง 1 ชุด → ""
+// ช่องรายละเอียดของรายการในใบ FA: ชื่อห้อง + ขนาด + จำนวนชุด
+//   ผ้าม่าน ห้องนอน 1 ชุด → "ห้องนอน: กว้าง 2 × สูง 1.5 ม. × 1 หน้าต่าง"
+//   ราง ไม่ระบุห้อง 7 ชุด → "กว้าง 2 ม. × 1 หน้าต่าง (ติดเหมือนกัน 7 ชุด)"
+//   อุปกรณ์ (ชุด/ชิ้น) ห้องนอน 1 ชุด → "ห้องนอน" · ไม่ระบุห้อง 7 ชุด → "ติดเหมือนกัน 7 ชุด" · ไม่ระบุห้อง 1 ชุด → ""
 function faDescription(item: PricedItem, setCount: number): string {
-  // ผ้าม่าน: quantity ใน FlowAccount = ตร.ม. / หลา รวม → บอกขนาดที่มาของตัวเลขไว้
+  // ผ้าม่าน / ราง: quantity ใน FlowAccount = ตร.ม. / หลา / เมตร รวม → บอกขนาดที่มาของตัวเลขไว้
   let text = "";
-  if (isAreaUnit(item.product.price_unit)) {
-    text = `${item.width} ม. x ${item.height} ม. x ${item.windows} หน้าต่าง`;
+  const size = sizeText(item.width, item.height, item.product.price_unit);
+  if (size !== null) {
+    text = `${size} × ${item.windows} หน้าต่าง`;
   }
 
   // ชื่อห้องที่ลูกค้าเลือกใน LIFF ไว้หน้าสุด

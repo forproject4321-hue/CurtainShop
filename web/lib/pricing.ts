@@ -51,6 +51,16 @@ export function usesSize(unit: Unit): boolean {
   return priceMode(unit) !== "piece";
 }
 
+// ข้อความขนาด ใช้เหมือนกันทุกหน้าและทุกเอกสาร (อยากเปลี่ยนคำ แก้ที่นี่ที่เดียว)
+//   ผ้าม่าน (2, 1.5, "หลา") → "กว้าง 2 × สูง 1.5 ม."
+//   ราง (3, 0, "เมตร")      → "กว้าง 3 ม."  (ไม่มีสูง)
+//   อุปกรณ์ "ชุด" / "ชิ้น"     → null (ไม่มีขนาด)
+export function sizeText(width: unknown, height: unknown, unit: Unit): string | null {
+  if (!usesSize(unit)) return null;
+  if (!isAreaUnit(unit)) return `กว้าง ${Number(width)} ม.`;
+  return `กว้าง ${Number(width)} × สูง ${Number(height)} ม.`;
+}
+
 
 // ============================================================
 // บล็อก 2: สูตรแต่ละแบบ (qty = จำนวนบาน / จำนวนชิ้น)

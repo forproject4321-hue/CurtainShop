@@ -2,7 +2,7 @@
 //   ตารางรายการสินค้า / การ์ดลูกค้า / การ์ดสรุปยอดเงิน
 //   แก้หน้าตาที่นี่ที่เดียว ทั้ง 2 หน้าเปลี่ยนตาม
 import { MapPin, Phone } from "lucide-react";
-import { isAreaUnit, lineArea, lineTotal } from "@/lib/pricing";
+import { isAreaUnit, lineArea, lineTotal, sizeText } from "@/lib/pricing";
 import { splitVat } from "@/lib/documents";
 import { baht, Card } from "@/components/admin/ui";
 
@@ -21,10 +21,9 @@ export type ItemRow = {
   room_name: string | null; // ห้องที่ติด ไม่ระบุ = null
 };
 
-// ขนาดหน้าต่าง: (2, 1.5) → "2 × 1.5 ม." · ไม่มีขนาด (ราง/อุปกรณ์) → "-"
-function sizeText(item: ItemRow) {
-  if (item.width === null || item.height === null) return "-";
-  return `${item.width} × ${item.height} ม.`;
+// ขนาดของรายการ (ข้อความจาก lib/pricing.ts) · อุปกรณ์ที่ไม่มีขนาด → "-"
+function itemSize(item: ItemRow): string {
+  return sizeText(item.width, item.height, item.price_unit) ?? "-";
 }
 
 // จำนวน: ผ้าม่าน = กี่หน้าต่าง + จำนวนที่คิดเงิน · อย่างอื่น = จำนวน + หน่วย
@@ -57,7 +56,7 @@ export function ItemTable({ items }: { items: ItemRow[] }) {
           <thead>
             <tr className="border-b border-soft-line text-left text-sm text-muted-foreground">
               <th className="py-3 pr-4 font-medium">สินค้า</th>
-              <th className="py-3 pr-4 font-medium whitespace-nowrap">ขนาด (กว้าง × สูง)</th>
+              <th className="py-3 pr-4 font-medium whitespace-nowrap">ขนาด</th>
               <th className="py-3 pr-4 font-medium">จำนวน</th>
               <th className="py-3 pr-4 font-medium text-right">ราคา/หน่วย</th>
               <th className="py-3 font-medium text-right">รวม</th>
@@ -71,7 +70,7 @@ export function ItemTable({ items }: { items: ItemRow[] }) {
                   {/* ห้องที่ติด (ช่องรายละเอียดเหมือนใบ FA) ไม่ระบุห้อง = ไม่โชว์ */}
                   {item.room_name && <span className="block text-sm text-muted-foreground">{item.room_name}</span>}
                 </td>
-                <td className="py-4 pr-4 whitespace-nowrap tabular-nums">{sizeText(item)}</td>
+                <td className="py-4 pr-4 whitespace-nowrap tabular-nums">{itemSize(item)}</td>
                 <td className="py-4 pr-4 whitespace-nowrap tabular-nums"><QuantityText item={item} /></td>
                 <td className="py-4 pr-4 text-right whitespace-nowrap tabular-nums">
                   {baht(item.unit_price)}
@@ -95,7 +94,7 @@ export function ItemTable({ items }: { items: ItemRow[] }) {
               <span className="font-semibold whitespace-nowrap tabular-nums">{baht(lineTotal(item, item.price_unit))}</span>
             </div>
             <p className="mt-1 text-sm text-muted-foreground tabular-nums">
-              {sizeText(item) !== "-" && <>{sizeText(item)} · </>}
+              {itemSize(item) !== "-" && <>{itemSize(item)} · </>}
               {quantityInline(item)} · {baht(item.unit_price)} ต่อ {item.price_unit}
             </p>
           </div>
@@ -110,7 +109,7 @@ export function ItemTable({ items }: { items: ItemRow[] }) {
 // ============================================================
 export function CustomerCard({ name, lineName, phone, address, taxId, projectName }: {
   name: string;                 // ชื่อลูกค้า / บริษัท
-  lineName?: string;            // ชื่อ LINE (ใบประเมินมี ใบเสนอราคาไม่มี)
+  lineName?: string;            // ชื่อ LINE
   phone?: string | null;        // เบอร์โทร กดโทรได้
   address?: string | null;      // ที่อยู่
   taxId?: string | null;        // เลขผู้เสียภาษี
@@ -136,20 +135,20 @@ export function CustomerCard({ name, lineName, phone, address, taxId, projectNam
 
 // ============================================================
 // บล็อก 3: การ์ดสรุปยอดเงิน (ราคาร้านรวม VAT แล้ว → แยก VAT ออกมาโชว์)
-//   ไม่ส่ง perSet = ไม่โชว์รวมต่อ 1 ชุด / ไม่ส่ง deposit = ไม่โชว์มัดจำ-คงเหลือ (ใบประเมิน)
+//   มีชุดเดียว = ไม่โชว์รวมต่อ 1 ชุด / ไม่ส่ง deposit = ไม่โชว์มัดจำ-คงเหลือ (ใบประเมิน)
 // ============================================================
 export function SummaryCard({ title, total, sets, perSet, deposit }: {
   title: string;     // หัวการ์ด เช่น "สรุปยอดเงิน" / "ราคาประเมิน"
   total: number;     // ยอดรวมทั้งสิ้น (รวม VAT)
   sets: number;      // ติดเหมือนกันกี่ชุด
-  perSet?: number;   // รวมต่อ 1 ชุด
+  perSet: number;    // รวมต่อ 1 ชุด
   deposit?: number;  // มัดจำ
 }) {
   const { beforeVat, vat } = splitVat(total);
   return (
     <Card title={title} size="lg">
       <div className="px-5 pb-5 space-y-2 text-base">
-        {sets > 1 && perSet !== undefined && <SummaryRow label="รวมต่อ 1 ชุด" value={baht(perSet)} />}
+        {sets > 1 && <SummaryRow label="รวมต่อ 1 ชุด" value={baht(perSet)} />}
         {sets > 1 && <SummaryRow label="ติดเหมือนกัน" value={`× ${sets} ชุด`} />}
         <SummaryRow label="มูลค่าสินค้า (ก่อน VAT 7%)" value={baht(beforeVat)} />
         <SummaryRow label="ภาษีมูลค่าเพิ่ม (VAT 7%)" value={baht(vat)} />
