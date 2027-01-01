@@ -342,3 +342,38 @@ export async function notifyJobStatus(jobId: number) {
   );
   await notify(job.quotation.price_estimate.customer.line_user_id, message);
 }
+
+// ออกใบกำกับภาษีและใบเสร็จแล้ว (ออกพร้อมกัน จึงแจ้งการ์ดเดียว) · เรียกหลังบันทึกใบเสร็จสำเร็จแล้วเท่านั้น
+export async function notifyReceiptIssued(receiptId: number) {
+  const receipt = await prisma.receipt.findUnique({
+    where: { receipt_id: receiptId },
+    select: {
+      flowaccount_serial: true,
+      payment: { select: {
+        amount: true,
+        tax_invoice: { select: { flowaccount_serial: true } },
+        invoice: { select: {
+          type: true,
+          quotation: { select: { price_estimate: { select: { customer: { select: { line_user_id: true } } } } } },
+        } },
+      } },
+    },
+  });
+  if (!receipt) return; // ไม่เจอใบเสร็จ = ไม่มีอะไรให้แจ้ง
+
+  const payment = receipt.payment;
+  let label = "ยอดคงเหลือ";
+  if (payment.invoice.type === "deposit") label = "ค่ามัดจำ";
+
+  const message = flexCard(
+    "ร้านออกใบกำกับภาษีและใบเสร็จแล้ว",
+    "ออกใบกำกับภาษีและใบเสร็จแล้ว",
+    [
+      ["ใบกำกับภาษี", payment.tax_invoice?.flowaccount_serial ?? "-"],
+      ["ใบเสร็จ", receipt.flowaccount_serial ?? "-"],
+      [label, `฿${baht(Number(payment.amount))}`],
+    ],
+    { label: "ดูเอกสาร", url: liffUrl("documents?type=receipts") },
+  );
+  await notify(payment.invoice.quotation.price_estimate.customer.line_user_id, message);
+}

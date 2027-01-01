@@ -68,13 +68,14 @@ describe("encrypt / decrypt", () => {
     category: "Security",
     scenario: "token ถูกแก้ → อ่านไม่ได้",
     prerequisites: "token ถูกต้องของ admin_id 3",
-    data: "เปลี่ยนตัวอักษรท้ายของ token",
-    steps: ["encrypt()", "แก้ตัวอักษรท้าย", "decrypt(token ที่แก้)"],
+    data: "เปลี่ยนตัวอักษรแรกของลายเซ็น",
+    steps: ["encrypt()", "แก้ตัวอักษรแรกของลายเซ็น", "decrypt(token ที่แก้)"],
     expected: "undefined",
   }, async () => {
     const token = await session.encrypt({ admin_id: 3, expiresAt: new Date().toISOString() });
-    const lastChar = token.slice(-1);
-    const tampered = token.slice(0, -1) + (lastChar === "A" ? "B" : "A");
+    // token = header.payload.ลายเซ็น · ไม่แก้ตัวท้ายสุด เพราะบางค่าเปลี่ยนแล้วลายเซ็นยังเท่าเดิม (เทสจะตกแบบสุ่ม)
+    const [header, payload, signature] = token.split(".");
+    const tampered = `${header}.${payload}.${signature[0] === "A" ? "B" : "A"}${signature.slice(1)}`;
     expect(await session.decrypt(tampered)).toBeUndefined();
   });
 

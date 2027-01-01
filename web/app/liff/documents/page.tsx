@@ -115,7 +115,7 @@ export default function LiffDocuments() {
 
       {data && tab === "tax" && (
         <PaperList rows={data.tax_invoices} docType="tax-invoices" title="ใบกำกับภาษี"
-          empty="ใบกำกับภาษีจะแสดงที่นี่เมื่อคุณแจ้งขอและร้านออกเอกสารให้แล้ว" />
+          empty="ยังไม่มีใบกำกับภาษี ร้านจะออกให้หลังได้รับชำระเงิน" />
       )}
 
       {data && tab === "receipts" && (

@@ -62,7 +62,7 @@ export default async function EstimateDetail({ params }: { params: Promise<{ id:
           <Badge color={style.color} size="lg">{style.label}</Badge>
           {stage === "contacted" && (
             <ButtonLink href={`/admin/quotations/new?estimate_id=${estimate.estimate_id}`}>
-              ทำใบเสนอราคา <ChevronRight size={18} />
+              ทำใบเสนอราคา
             </ButtonLink>
           )}
           {stage === "quoted" && (

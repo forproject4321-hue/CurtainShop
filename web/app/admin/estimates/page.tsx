@@ -7,7 +7,7 @@
 //     สถานะเป็นปุ่มเลือก ▾ · ปุ่มทำใบเสนอราคาโผล่เฉพาะแถวที่ติดต่อแล้ว
 //     ช่องทางติดต่อ: ชื่อ LINE อยู่ใต้ชื่อลูกค้า · เบอร์โทรมีคอลัมน์ของตัวเอง (ปุ่มแชท LINE OA ไม่ทำ: รหัสลูกค้าคนละ provider)
 //     กดตรงไหนของแถวก็ได้ = เปิดหน้ารายละเอียด (ปุ่ม/ลิงก์ในแถวทำงานของมันเอง ไม่เปิดหน้า)
-import { Check, ChevronRight, Phone } from "lucide-react";
+import { Check, Phone } from "lucide-react";
 import { verifySession } from "@/lib/admin-auth";
 import { countByTab, listEstimates, stageOf, TABS, type EstimateRow, type Stage, type Tab } from "@/lib/estimates";
 import { PAGE_SIZE, pageRange, parsePage } from "@/lib/pagination";
@@ -267,7 +267,7 @@ function MainAction({ estimate, stage, size }: { estimate: EstimateRow; stage: S
   if (stage !== "contacted") return null;
   return (
     <ButtonLink href={`/admin/quotations/new?estimate_id=${estimate.estimate_id}`} size={size}>
-      ทำใบเสนอราคา <ChevronRight size={16} />
+      ทำใบเสนอราคา
     </ButtonLink>
   );
 }

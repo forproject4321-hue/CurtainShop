@@ -116,7 +116,7 @@ export async function POST(req: Request) {
       set_count: input.set_count, // จำนวนชุดจากฟอร์ม (แอดมินแก้ได้)
       details: {
         project_name: input.project_name ?? null,
-        want_tax_invoice: Boolean(buyer.want_tax_invoice),
+        want_tax_invoice: Boolean(buyer.want_tax_invoice), //ลูกค้าต้องได้รับทุกคน แต่ต้องแจ้งยุสเสอแอดมินก่อนว่า ใบกำกับภาษีจำเปน!
         customer: customer, // เก็บชื่อ/ที่อยู่ ณ วันออกใบ ลูกค้าแก้ทีหลังใบเก่าไม่เปลี่ยน
       },
       quotation_item: { create: itemRows },
