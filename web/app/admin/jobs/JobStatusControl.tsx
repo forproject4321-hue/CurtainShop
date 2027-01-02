@@ -37,6 +37,7 @@ export function JobStatusControl({ jobId, status, serial, customer, projectName 
   const titleId = `job-${jobId}-title`;
   const [sending, setSending] = useState(false); // ยิง API เปลี่ยนสถานะอยู่
   const [error, setError] = useState("");         // ข้อความผิดพลาดจาก API
+  const [done, setDone] = useState(false);       // เปลี่ยนสำเร็จแล้ว การ์ดโชว์ผลแทนปุ่มยืนยัน
   const router = useRouter();
 
   // เลื่อนหน้า/ย่อขยายจอ = ปิดเมนู (ไม่งั้นเมนูลอยค้างผิดที่)
@@ -85,14 +86,17 @@ export function JobStatusControl({ jobId, status, serial, customer, projectName 
       setError(data?.error ?? "เปลี่ยนสถานะไม่สำเร็จ กรุณาลองใหม่");
       return;
     }
-    setNextStatus(""); // สำเร็จ = ปิดการ์ด
-    router.refresh();  // โหลดข้อมูลหน้าใหม่ งานจะย้ายไปแท็บที่ถูกต้อง
+    setDone(true); // ยังไม่รีเฟรช ไม่งั้นงานย้ายแท็บ การ์ดหายก่อนได้อ่าน
   }
 
   function closeCard() {
     if (sending) return; // ยิง API อยู่ = ห้ามปิด
     setError("");
     setNextStatus("");
+    if (done) {
+      setDone(false);
+      router.refresh(); // โหลดข้อมูลหน้าใหม่ งานจะย้ายไปแท็บที่ถูกต้อง
+    }
   }
 
   // เลือกสถานะนี้ได้ไหม: ("completed" ตอนงานเป็น in_progress) → true · ("completed" ตอนเป็น pending) → false
@@ -149,39 +153,61 @@ export function JobStatusControl({ jobId, status, serial, customer, projectName 
             className="w-full max-w-sm rounded-2xl border border-border bg-card p-6 shadow-xl"
             onClick={(event) => event.stopPropagation()}>
 
-            <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <ClipboardCheck size={20} />
-            </div>
-            <h2 id={titleId} className="text-center font-serif text-lg font-bold">
-              เปลี่ยนสถานะงาน
-            </h2>
+            {/* เปลี่ยนสำเร็จ: บอกว่างานไปอยู่แท็บไหน */}
+            {done && (
+              <div className="text-center" role="status">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-700 text-white">
+                  <Check size={24} strokeWidth={3} />
+                </div>
+                <h2 id={titleId} className="font-serif text-lg font-bold">เปลี่ยนสถานะแล้ว</h2>
+                <p className="mt-3 text-sm font-semibold">{serial} {customer}</p>
+                <p className="mt-1 text-sm leading-6 text-muted-foreground">
+                  งานนี้อยู่ในแท็บ &quot;{JOB_STATUS[nextStatus][0]}&quot; แล้ว
+                </p>
+                <button type="button" autoFocus onClick={closeCard}
+                  className="mt-6 min-h-11 w-full rounded-xl px-4 text-sm font-semibold bg-emerald-700 text-white  cursor-pointer transition hover:bg-emerald-800">
+                  เสร็จสิ้น
+                </button>
+              </div>
+            )}
 
-            {/* ข้อมูลงานให้ตรวจอีกรอบ กันเลือกผิดแถว */}
-            <div className="mt-4 space-y-1 rounded-xl bg-muted/50 px-4 py-3 text-sm">
-              <DetailRow label="ใบเสนอราคา">{serial}</DetailRow>
-              <DetailRow label="ลูกค้า">{customer || "-"}</DetailRow>
-              {projectName !== "" && <DetailRow label="โครงการ">{projectName}</DetailRow>}
-              <DetailRow label="สถานะตอนนี้">{JOB_STATUS[status][0]}</DetailRow>
-              <DetailRow label="เปลี่ยนเป็น">{JOB_STATUS[nextStatus][0]}</DetailRow>
-            </div>
+            {!done && (
+              <>
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+                  <ClipboardCheck size={20} />
+                </div>
+                <h2 id={titleId} className="text-center font-serif text-lg font-bold">
+                  เปลี่ยนสถานะงาน
+                </h2>
 
-            <p className="mt-3 text-center text-sm leading-6 text-muted-foreground">
-              ระบบจะส่ง LINE แจ้งลูกค้าทันที และเปลี่ยนกลับไม่ได้
-            </p>
+                {/* ข้อมูลงานให้ตรวจอีกรอบ กันเลือกผิดแถว */}
+                <div className="mt-4 space-y-1 rounded-xl bg-muted/50 px-4 py-3 text-sm">
+                  <DetailRow label="ใบเสนอราคา">{serial}</DetailRow>
+                  <DetailRow label="ลูกค้า">{customer || "-"}</DetailRow>
+                  {projectName !== "" && <DetailRow label="โครงการ">{projectName}</DetailRow>}
+                  <DetailRow label="สถานะตอนนี้">{JOB_STATUS[status][0]}</DetailRow>
+                  <DetailRow label="เปลี่ยนเป็น">{JOB_STATUS[nextStatus][0]}</DetailRow>
+                </div>
 
-            {error && <p className="mt-3 text-center text-sm text-red-700">{error}</p>}
+                <p className="mt-3 text-center text-sm leading-6 text-muted-foreground">
+                  ระบบจะส่ง LINE แจ้งลูกค้าทันที และเปลี่ยนกลับไม่ได้
+                </p>
 
-            <div className="mt-6 grid grid-cols-2 gap-2.5">
-              {/* autoFocus ที่ยกเลิก: กด Enter เผลอๆ จะไม่ส่ง */}
-              <button type="button" autoFocus onClick={closeCard} disabled={sending}
-                className="min-h-11 rounded-xl border border-border bg-card px-4 text-sm font-semibold cursor-pointer transition hover:bg-muted disabled:opacity-50">
-                ยกเลิก
-              </button>
-              <button type="button" onClick={send} disabled={sending}
-                className="min-h-11 rounded-xl bg-emerald-700 px-4 text-sm font-semibold text-white cursor-pointer transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50">
-                {sending ? "กำลังบันทึก..." : "ยืนยัน"}
-              </button>
-            </div>
+                {error && <p className="mt-3 text-center text-sm text-red-700">{error}</p>}
+
+                <div className="mt-6 grid grid-cols-2 gap-2.5">
+                  {/* autoFocus ที่ยกเลิก: กด Enter เผลอๆ จะไม่ส่ง */}
+                  <button type="button" autoFocus onClick={closeCard} disabled={sending}
+                    className="min-h-11 rounded-xl border border-border bg-card px-4 text-sm font-semibold cursor-pointer transition hover:bg-muted disabled:opacity-50">
+                    ยกเลิก
+                  </button>
+                  <button type="button" onClick={send} disabled={sending}
+                    className="min-h-11 rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground cursor-pointer transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+                    {sending ? "กำลังบันทึก..." : "ยืนยัน"}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

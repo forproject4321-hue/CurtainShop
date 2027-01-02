@@ -6,11 +6,10 @@ import { CheckCircle2, FileSignature, Info, MessageSquareWarning, Pencil } from 
 import { prisma } from "@/lib/prisma";
 import type { QuotationDetails } from "@/lib/quotation";
 import { lineTotal } from "@/lib/pricing";
-import { ActionButton } from "@/components/admin/ActionButton";
 import { DocLinks } from "@/components/admin/DocLinks";
 import { CustomerCard, ItemTable, SummaryCard, type ItemRow } from "@/components/admin/DocDetail";
 import { Pill } from "@/components/admin/list-ui";
-import { baht, Card, PageHeader, thDate } from "@/components/admin/ui";
+import { Card, PageHeader, thDate } from "@/components/admin/ui";
 import { ContractStatusPill } from "@/components/admin/ContractStatusPill";
 import { SendContractButton } from "./SendContractButton";
 import { verifySession } from "@/lib/admin-auth";
@@ -32,7 +31,6 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
         include: { product: { select: { name: true, price_unit: true } } },
       },
       invoice: { select: { type: true } },
-      job: { select: { status: true } },
       contract: { select: { contract_id: true, status: true } },
     },
   });
@@ -53,10 +51,6 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
       room_name: row.room_name,
     });
   }
-
-  const hasInvoice = (type: string) => quotation.invoice.some((i) => i.type === type);
-  // ออกใบแจ้งหนี้คงเหลือหลังงานเสร็จสิ้น (Activity Diagram 3-5)
-  const canBalance = hasInvoice("deposit") && !hasInvoice("balance") && ["completed", "closed"].includes(quotation.job?.status ?? "");
 
   const c = details.customer;
   // รายการเก็บเป็นยอดต่อ 1 ชุด ยอดรวม = รวมต่อชุด x ติดเหมือนกันกี่ชุด (ราคาร้านรวม VAT แล้ว)
@@ -138,17 +132,6 @@ export default async function QuotationDetail({ params }: { params: Promise<{ id
           <Link href={`/admin/contracts/${quotation.contract.contract_id}`} className="text-base text-primary underline">
             ดูใบสัญญา
           </Link>
-        </div>
-      )}
-
-      {canBalance && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-card px-5 py-4 shadow-card border-l-4 border-primary">
-          <p className="text-base text-foreground font-semibold">
-            {`งานเสร็จสิ้นแล้ว · ออกใบแจ้งหนี้ยอดคงเหลือ ${baht(total - deposit)}`}
-          </p>
-          <ActionButton url="/api/admin/invoices" size="lg"
-            body={{ quotation_id: quotation.quotation_id, type: "balance" }}
-            label="ออกใบแจ้งหนี้ยอดคงเหลือ" />
         </div>
       )}
 

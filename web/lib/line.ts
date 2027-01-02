@@ -236,7 +236,7 @@ export async function notifyContractConfirmed(contractId: number) {
 }
 
 // 4 แจ้งเตือนการออกใบแจ้งหนี้ (มัดจำ/ยอดคงเหลือ) ขอบเขต 1.3.6.2, Activity Diagram 3-4/3-5 "แจ้งเตือนลูกค้าผ่าน LINE OA"
-//   ตอนนี้ออกได้แค่มัดจำ (type "deposit") · ยอดคงเหลือ (type "balance") ทำทีหลัง ข้อความรองรับไว้แล้ว
+//   ใช้ทั้ง 2 งวด: มัดจำ (type "deposit") กับยอดคงเหลือ (type "balance")
 export async function notifyInvoiceIssued(invoiceId: number) {
   //ดึงข้อมูลจาก invoice → quotation → price_estimate → customer เพื่อเอา line_user_id
    const invoice = await prisma.invoice.findUnique({

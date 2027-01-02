@@ -105,7 +105,7 @@ test("กดที่งาน → เปิดใบเสนอราคา", 
   await expect(page).toHaveURL(/\/admin\/quotations\/\d+$/);
 });
 
-test("ยืนยันเปลี่ยนสถานะ: ไม่สำเร็จ → เห็นข้อความ · สำเร็จ → การ์ดปิดและโหลดหน้าใหม่", async ({ page, context }) => {
+test("ยืนยันเปลี่ยนสถานะ: ไม่สำเร็จ → เห็นข้อความ · สำเร็จ → การ์ดบอกผล แล้วโหลดหน้าใหม่ตอนปิด", async ({ page, context }, testInfo) => {
   await loginAs(context, OWNER_ADMIN_ID);
   let status = 409;
   const sent: { path: string; body: unknown }[] = [];
@@ -124,12 +124,64 @@ test("ยืนยันเปลี่ยนสถานะ: ไม่สำเ
   await expect(card.getByText("งานนี้เปลี่ยนเป็นสถานะนี้ไม่ได้")).toBeVisible();
 
   status = 200;
-  const refreshed = page.waitForRequest((request) => request.method() === "GET" && request.url().includes("/admin/jobs") && request.headers()["rsc"] === "1");
   await card.getByRole("button", { name: "ยืนยัน" }).click();
+  await expect(card.getByText("เปลี่ยนสถานะแล้ว")).toBeVisible();
+  await expect(card.getByText('งานนี้อยู่ในแท็บ "กำลังดำเนินการ" แล้ว')).toBeVisible();
+  await page.screenshot({ path: `e2e-results/jobs/${testInfo.project.name}/done.png` });
+
+  const refreshed = page.waitForRequest((request) => request.method() === "GET" && request.url().includes("/admin/jobs") && request.headers()["rsc"] === "1");
+  await card.getByRole("button", { name: "เสร็จสิ้น" }).click();
   await refreshed;
   await expect(card).toBeHidden();
 
   expect(sent).toHaveLength(2);
   expect(sent[0].path).toMatch(/^\/api\/admin\/jobs\/\d+\/status$/);
   expect(sent[0].body).toMatchObject({ nextStatus: "in_progress" });
+});
+
+test("งานที่เสร็จแล้ว: ปุ่มออกใบแจ้งหนี้คงเหลือ → หน้าต่างบอกยอด ยกเลิกได้ ยืนยันแล้วส่งถูกงวด", async ({ page, context }, testInfo) => {
+  await loginAs(context, OWNER_ADMIN_ID);
+  // กันหลุดไปออกใบจริงใน FlowAccount
+  const sentBodies: unknown[] = [];
+  await page.route("**/api/admin/**", async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    sentBodies.push(route.request().postDataJSON());
+    if (sentBodies.length === 1) return route.fulfill({ status: 502, json: { error: "ส่งใบแจ้งหนี้ไป FlowAccount ไม่สำเร็จ" } });
+    return route.fulfill({ status: 201, json: { invoice_id: 40 } });
+  });
+
+  await page.goto("/admin/jobs?tab=completed");
+  await page.waitForLoadState("networkidle");
+  const button = page.locator("main button:visible", { hasText: "ออกใบคงเหลือ" }).first();
+  test.skip((await button.count()) === 0, "ไม่มีงานที่เสร็จแล้วรอออกใบคงเหลือ");
+
+  await button.click();
+  const card = page.getByRole("dialog");
+  for (const label of ["รวมทั้งสิ้น", "หักมัดจำ", "ยอดคงเหลือ"]) {
+    await expect(card.getByText(label, { exact: true })).toBeVisible();
+  }
+  await page.screenshot({ path: `e2e-results/jobs/${testInfo.project.name}/balance.png` });
+  await card.getByRole("button", { name: "ยกเลิก" }).click();
+  await expect(card).toBeHidden();
+  await expect(page).toHaveURL(/\/admin\/jobs/); // กดในหน้าต่างต้องไม่เปิดใบเสนอราคา
+  expect(sentBodies).toHaveLength(0);
+
+  // ไม่สำเร็จ → เห็นข้อความ การ์ดไม่ปิด · สำเร็จ → การ์ดปิด
+  await button.click();
+  await card.getByRole("button", { name: "ยืนยันออกใบ" }).click();
+  await expect(card.getByText("ส่งใบแจ้งหนี้ไป FlowAccount ไม่สำเร็จ")).toBeVisible();
+  await card.getByRole("button", { name: "ยืนยันออกใบ" }).click();
+  await expect(card).toBeHidden();
+  expect(sentBodies).toEqual(Array(2).fill({ quotation_id: expect.any(Number), type: "balance" }));
+});
+
+test("งานที่ปิดแล้ว: เป็นป้ายอย่างเดียว เปลี่ยนสถานะหรือออกใบคงเหลือไม่ได้", async ({ page, context }) => {
+  await loginAs(context, OWNER_ADMIN_ID);
+  await page.goto("/admin/jobs?tab=closed");
+  await page.waitForLoadState("networkidle");
+  const jobs = page.locator("main p:visible", { hasText: "มัดจำ ฿" });
+  test.skip((await jobs.count()) === 0, "ไม่มีงานที่ปิดแล้ว");
+
+  await expect(page.locator("main button:visible", { hasText: "ปิดงาน" })).toHaveCount(0); // ไม่มีแถบเลือกสถานะ
+  await expect(page.locator("main button:visible", { hasText: "ออกใบคงเหลือ" })).toHaveCount(0);
 });

@@ -8,6 +8,7 @@ import {
   daysSince, FilterPills, ListCard, ListEmpty, ListFooter, ListHeader, listHref, ListTable, MobileList,
   Pill, RowChevron, WaitingDays,
 } from "@/components/admin/list-ui";
+import { IssueBalanceInvoiceButton } from "./IssueBalanceInvoiceButton";
 import { JobStatusControl } from "./JobStatusControl";
 import { verifySession } from "@/lib/admin-auth";
 import { PAGE_SIZE, pageRange, parsePage } from "@/lib/pagination";
@@ -18,8 +19,9 @@ import type { QuotationDetails } from "@/lib/quotation";
 
 const TABS = ["all", "pending", "in_progress", "completed", "closed"] as const;
 
-// ลำดับในแท็บ "ทั้งหมด": งานที่ร้านต้องทำอยู่บน งานที่ปิดแล้วอยู่ล่างสุด
-const STATUS_ORDER = ["pending", "in_progress", "completed", "closed"];
+// ลำดับในแท็บ "ทั้งหมด" (เลขน้อยอยู่บน): งานที่ร้านยังต้องทำอยู่บน งานที่ปิดแล้วอยู่ล่างสุด
+//   pending กับ in_progress เลขเท่ากัน = กดเริ่มงานแล้วแถวอยู่ที่เดิม ไม่กระโดดหนี
+const STATUS_ORDER: Record<string, number> = { pending: 1, in_progress: 1, completed: 2, closed: 3 };
 
 // ป้าย "ผ่านมาแล้ว" เปลี่ยนสีเมื่องานค้างนานเกินนี้ (วัน)
 // TODO: ถามร้านว่าปกติงานควรเสร็จภายในกี่วัน (ตอนนี้ใช้เท่าหน้าใบสัญญา: 7 วันเหลือง, 14 วันแดง)
@@ -39,6 +41,7 @@ type JobRow = {
   signed_at: Date | null;      // วันที่ลูกค้าเซ็นสัญญา
   created_at: Date;            // วันที่จ่ายมัดจำ (งานเริ่มนับวันจากตรงนี้)
   completed_at: Date | null;   // วันที่งานเสร็จ · ยังไม่เสร็จ = null
+  balance_step: string;        // งวดคงเหลือถึงขั้นไหน: issue / waiting / receipt / done (ดู balanceStep)
 };
 
 // บล็อก 2: หน้ารายการ
@@ -62,6 +65,13 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
           confirmed_at: true,
           details: true, // ชื่อลูกค้า + ชื่อโครงการ
           contract: { select: { signed_at: true } },
+          invoice: {
+            where: { type: "balance" }, // ใบแจ้งหนี้งวดคงเหลือ
+            select: {
+              flowaccount_serial: true,
+              payment: { where: { status: "paid" }, select: { receipt: { select: { receipt_id: true } } } },
+            },
+          },
         },
       },
     },
@@ -84,10 +94,11 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
       signed_at: job.quotation.contract?.signed_at ?? null,
       created_at: job.created_at,
       completed_at: job.completed_at,
+      balance_step: balanceStep(job.quotation.invoice),
     });
   }
-  // เรียงตามสถานะ · สถานะเดียวกันยังเรียงตามวันจ่ายมัดจำเหมือนเดิม
-  rows.sort((first, second) => STATUS_ORDER.indexOf(first.status) - STATUS_ORDER.indexOf(second.status));
+  // เรียงตามกลุ่มสถานะ · กลุ่มเดียวกันยังเรียงตามวันจ่ายมัดจำเหมือนเดิม
+  rows.sort((first, second) => STATUS_ORDER[first.status] - STATUS_ORDER[second.status]);
 
   // งานที่ตรงกับคำค้น (ไม่ได้ค้น = ทุกงาน) · ตัวเลขในแท็บนับจากงานที่ค้นเจอ
   const found = rows.filter((row) => matchesSearch(row, search));
@@ -142,7 +153,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
                 <td className="py-5 pr-4 whitespace-nowrap tabular-nums group-hover:text-primary group-hover:underline">{row.serial}</td>
 
                 {/* ลูกค้า + โครงการ (ป้ายเล็กด้านบน = ชื่อโครงการ) */}
-                <td className="py-5 pr-4 min-w-40 max-w-64">
+                <td className="py-5 pr-4 min-w-28 xl:min-w-40 max-w-64">
                   {row.project_name !== "" && (
                     <span className="inline-block mb-1 rounded-md bg-muted px-1.5 py-0.5 text-sm font-medium text-muted-foreground">
                       {row.project_name}
@@ -155,7 +166,8 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
 
                 <td className="py-5 pr-4 whitespace-nowrap">
                   <p className="tabular-nums">{thDate(row.created_at)}</p>
-                  <EarlierDates row={row} />
+                  {/* iPad แนวนอนที่ไม่พอ ซ่อนไว้ ให้ปุ่มท้ายแถวไม่ล้นจอ */}
+                  <div className="hidden xl:block"><EarlierDates row={row} /></div>
                 </td>
 
                 <td className="py-5 pr-4 text-right whitespace-nowrap">
@@ -165,7 +177,14 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
 
                 <td className="py-5 pr-4 text-center"><JobDays row={row} now={now} /></td>
 
-                <td className="py-5 text-right"><RowChevron href={`/admin/quotations/${row.quotation_id}`} /></td>
+                {/* ท้ายแถว: งานที่เสร็จแล้ว = ขั้นต่อไปของงวดคงเหลือ · งานอื่น = ลูกศรเปิดใบเสนอราคา */}
+                <td className="py-3">
+                  <div className="flex justify-end">
+                    {row.status === "completed" && row.balance_step !== "done"
+                      ? <BalanceStep row={row} />
+                      : <RowChevron href={`/admin/quotations/${row.quotation_id}`} />}
+                  </div>
+                </td>
               </ClickableRow>
             ))}
           </tbody>
@@ -202,6 +221,7 @@ export default async function Jobs({ searchParams }: { searchParams: Promise<{ t
                   </div>
                 </div>
               </Link>
+              {row.status === "completed" && <div className="mt-3"><BalanceStep row={row} /></div>}
             </div>
           ))}
         </MobileList>
@@ -254,6 +274,42 @@ function JobStatus({ row }: { row: JobRow }) {
   }
   const [label, color] = JOB_STATUS[row.status]; // ชื่อกับสีมาจากที่เดียวกับแดชบอร์ดและ LINE
   return <Pill color={color}>{label}</Pill>;
+}
+
+// งวดคงเหลือถึงขั้นไหนแล้ว ดูจากใบแจ้งหนี้ + การจ่ายที่สำเร็จ (ไม่เก็บเป็นสถานะใน DB)
+//   ยังไม่มีใบ → "issue" · มีใบ ยังไม่จ่าย → "waiting" · จ่ายแล้ว ไม่มีใบเสร็จ → "receipt" · ครบแล้ว → "done"
+//   จ่ายแล้ว แต่ใบแจ้งหนี้ไม่มีใน FlowAccount (ข้อมูลทดสอบเก่า) → "done" เพราะออกใบเสร็จต่อไม่ได้ (กฎเดียวกับหน้าใบแจ้งหนี้)
+function balanceStep(balanceInvoices: {
+  flowaccount_serial: string | null;
+  payment: { receipt: { receipt_id: number } | null }[];
+}[]): string {
+  const invoice = balanceInvoices[0];
+  if (!invoice) return "issue";
+  const paidPayment = invoice.payment[0];
+  if (!paidPayment) return "waiting";
+  if (paidPayment.receipt === null && invoice.flowaccount_serial !== null) return "receipt";
+  return "done";
+}
+
+// ขั้นต่อไปของงานที่เสร็จแล้ว (เก็บเงินงวดคงเหลือ)
+function BalanceStep({ row }: { row: JobRow }) {
+  if (row.balance_step === "issue") {
+    return (
+      <IssueBalanceInvoiceButton
+        quotationId={row.quotation_id}
+        serial={row.serial}
+        customer={row.customer}
+        totalText={baht(row.total_amount)}
+        depositText={baht(row.deposit_amount)}
+        balanceText={baht(row.total_amount - row.deposit_amount)}
+      />
+    );
+  }
+  if (row.balance_step === "waiting") return <p className="text-sm whitespace-nowrap text-muted-foreground">รอจ่ายคงเหลือ</p>;
+  if (row.balance_step === "receipt") {
+    return <Link href="/admin/invoices?tab=receipt" className="inline-block py-1 text-sm whitespace-nowrap text-primary underline">รอใบเสร็จคงเหลือ</Link>;
+  }
+  return null;
 }
 
 // วันที่ก่อนมาเป็นงาน: อนุมัติใบเสนอราคา + เซ็นสัญญา (ไม่มีวันที่ = ไม่โชว์บรรทัดนั้น)
