@@ -190,7 +190,14 @@ export async function POST(req: Request) {
       flowaccount_serial: receiptDoc.documentSerial,
     },
   });
-  // บล็อก 7: แจ้งลูกค้าทาง LINE การ์ดเดียวบอกทั้ง 2 ใบ
+  // บล็อก 7: ออกใบเสร็จงวดคงเหลือแล้ว = ปิดงาน
+    if (invoice.type === "balance") {
+      await prisma.job.updateMany({
+        where: { quotation_id: quotation.quotation_id, status: "completed" }, // ปิดได้จากขั้นเสร็จสิ้นเท่านั้น
+        data: { status: "closed" },
+      });
+    }
+  // บล็อก 8: แจ้งลูกค้าทาง LINE การ์ดเดียวบอกทั้ง 2 ใบ
   await notifyReceiptIssued(receipt.receipt_id);
   return NextResponse.json({ ok: true });
 }

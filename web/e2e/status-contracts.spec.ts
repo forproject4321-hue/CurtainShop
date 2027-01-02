@@ -112,7 +112,7 @@ test.describe("แอดมิน", () => {
     const href = await firstLink(page, "/admin/contracts?tab=signed", /^\/admin\/contracts\/\d+$/);
     test.skip(href === null, "ไม่มีใบสัญญาที่รอตรวจ");
     await openAndShoot(page, href!, "contract-signed", testInfo.project.name);
-    await expect(page.getByText("ตรวจไฟล์ด้านขวาก่อนยืนยัน")).toBeVisible();
+    await expect(page.getByText("ตรวจไฟล์ทั้ง 2 ฝั่งให้ตรงกัน")).toBeVisible();
 
     await page.getByRole("button", { name: "ให้ลูกค้าเซ็นใหม่" }).click();
     const dialog = page.getByRole("dialog");

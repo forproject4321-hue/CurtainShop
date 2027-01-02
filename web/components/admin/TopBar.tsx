@@ -14,6 +14,7 @@ const SEARCH_PLACEHOLDER: Record<string, string> = {
   "/admin/estimates": "ค้นหาชื่อลูกค้า ชื่อ LINE เบอร์โทร เลขที่",
   "/admin/contracts": "ค้นหาเลขที่ ลูกค้า โครงการ",
   "/admin/invoices": "ค้นหาชื่อลูกค้า เลขที่ใบแจ้งหนี้",
+  "/admin/jobs": "ค้นหาเลขที่ ลูกค้า โครงการ",
 };
 
 export function TopBar({ avatar }: { avatar: React.ReactNode }) {

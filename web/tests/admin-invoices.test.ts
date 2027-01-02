@@ -1,5 +1,5 @@
 // ทดสอบ API ออกใบแจ้งหนี้ฝั่งแอดมิน
-//   POST /api/admin/invoices   ออกใบแจ้งหนี้มัดจำจากใบเสนอราคา   app/api/admin/invoices/route.ts
+//   POST /api/admin/invoices   ออกใบแจ้งหนี้มัดจำ / คงเหลือ   app/api/admin/invoices/route.ts
 //   รันด้วย: npm test
 //   ไม่ต่อฐานข้อมูลจริง ไม่ยิง FlowAccount จริง ไม่ส่ง LINE จริง: จำลอง getSession, prisma, flowAccount, notifyInvoiceIssued
 import { POST as createInvoice } from "@/app/api/admin/invoices/route";
@@ -186,7 +186,7 @@ describe("ตรวจ login และค่าที่ส่งมา", () => 
     ["ไม่ส่ง quotation_id", { type: "deposit" }],
     ["quotation_id เป็นตัวอักษร", { quotation_id: "abc", type: "deposit" }],
     ["quotation_id ติดลบ", { quotation_id: -1, type: "deposit" }],
-    ["type ไม่ใช่ deposit", { quotation_id: 30, type: "balance" }],
+    ["type ที่ไม่รู้จัก", { quotation_id: 30, type: "receipt" }],
     ["ไม่ส่ง type", { quotation_id: 30 }],
   ];
   testCaseEach(INV, badBodies, {
@@ -194,7 +194,7 @@ describe("ตรวจ login และค่าที่ส่งมา", () => 
     category: "Validation",
     scenario: "ค่าที่ส่งมาผิดรูปแบบ → 400",
     prerequisites: "login อยู่",
-    data: "ไม่มี quotation_id, \"abc\", -1, type = balance, ไม่มี type",
+    data: "ไม่มี quotation_id, \"abc\", -1, type = receipt, ไม่มี type",
     steps: ["POST /api/admin/invoices"],
     expected: "400 · ไม่หาใบเสนอราคา ไม่ยิง FA",
   }, async ([, body]) => {
@@ -277,6 +277,81 @@ describe("เอกสารยังไม่พร้อมออกใบแ�
     expect(data.error).toBe("ใบเสนอราคานี้ออกใบแจ้งหนี้มัดจำแล้ว");
     expect(flowAccountMock).not.toHaveBeenCalled();
     expect(createInvoiceRow).not.toHaveBeenCalled();
+  });
+});
+
+// ============================================================
+// บล็อก 4.1: งวดคงเหลือ
+// ============================================================
+describe("ออกใบแจ้งหนี้คงเหลือ", () => {
+  // งานเสร็จแล้ว ออกใบมัดจำไปแล้ว · ยอดไม่ลงตัวครึ่ง ไว้เช็กว่าใช้ ยอดรวม - มัดจำ จริง
+  const JOB_DONE = {
+    ...QUOTATION, total_amount: "10700.01", deposit_amount: "5350.00",
+    job: { status: "completed" }, invoice: [{ type: "deposit" }],
+  };
+
+  testCase(INV, {
+    no: "11",
+    category: "Invoice",
+    scenario: "งานเสร็จแล้ว → สร้างใบใหม่ใน FA (ไม่ upgrade ซ้ำ) ยอด = รวม - มัดจำ",
+    prerequisites: "งาน completed · มีใบมัดจำแล้ว",
+    data: "quotation_id = 30 · type = balance",
+    steps: ["POST /api/admin/invoices", "ตรวจ payload ที่ส่ง FA, แถวที่บันทึก และการแจ้งเตือน"],
+    expected: "201 · ยิง /billing-notes ยอด 5,350.01 · DB type = balance · แจ้ง LINE",
+  }, async () => {
+    findQuotation.mockResolvedValue(JOB_DONE);
+    const { status } = await callCreate({ quotation_id: 30, type: "balance" });
+    expect(status).toBe(201);
+
+    expect(flowAccountMock.mock.calls).toEqual([["POST", "/billing-notes", expect.any(Object)]]);
+    const payload = sentPayload();
+    expect(payload.documentStructureType).toBe("SimpleDocument");
+    expect(payload.documentReference).toBeUndefined();
+    expect(payload.reference).toBe("QT2026120005");
+    expect(payload.publishedOn).toBe(today());
+    expect(payload.grandTotal).toBe(5350.01);
+    expect(payload.items[0].name).toBe("ค่างวดคงเหลือ ใบเสนอราคา QT2026120005");
+    expect(payload.remarks).toContain("แบ่งชำระงวดที่ 2 (คงเหลือ) จากยอดรวม 10,700.01 บาท");
+
+    expect(createInvoiceRow.mock.calls[0][0].data).toMatchObject({ quotation_id: 30, type: "balance", amount: 5350.01 });
+    expect(notifyMock).toHaveBeenCalledWith(40);
+  });
+
+  const notDone: [string, object | null][] = [
+    ["รอดำเนินการ", { status: "pending" }],
+    ["กำลังดำเนินการ", { status: "in_progress" }],
+    ["ปิดงานแล้ว", { status: "closed" }],
+    ["ยังไม่มีงาน", null],
+  ];
+  testCaseEach(INV, notDone, {
+    no: "12",
+    category: "Business Logic",
+    scenario: "งานไม่ได้อยู่ขั้นเสร็จสิ้น → 409",
+    prerequisites: "งานไม่ใช่ completed",
+    data: "job = pending, in_progress, closed, ไม่มี",
+    steps: ["POST /api/admin/invoices"],
+    expected: "409 · ไม่ยิง FA",
+  }, async ([, job]) => {
+    findQuotation.mockResolvedValue({ ...JOB_DONE, job });
+    const { status } = await callCreate({ quotation_id: 30, type: "balance" });
+    expect(status).toBe(409);
+    expect(flowAccountMock).not.toHaveBeenCalled();
+  });
+
+  testCase(INV, {
+    no: "13",
+    category: "Business Logic",
+    scenario: "เคยออกใบคงเหลือแล้ว (กดซ้ำ) → 409",
+    prerequisites: "มีใบแจ้งหนี้ balance แล้ว",
+    data: "quotation_id = 30 · type = balance",
+    steps: ["POST /api/admin/invoices"],
+    expected: "409 ใบเสนอราคานี้ออกใบแจ้งหนี้คงเหลือแล้ว · ไม่ยิง FA",
+  }, async () => {
+    findQuotation.mockResolvedValue({ ...JOB_DONE, invoice: [{ type: "deposit" }, { type: "balance" }] });
+    const { status, data } = await callCreate({ quotation_id: 30, type: "balance" });
+    expect(status).toBe(409);
+    expect(data.error).toBe("ใบเสนอราคานี้ออกใบแจ้งหนี้คงเหลือแล้ว");
+    expect(flowAccountMock).not.toHaveBeenCalled();
   });
 });
 

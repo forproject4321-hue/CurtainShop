@@ -15,6 +15,7 @@ jest.mock("@/lib/prisma", () => ({
     payment: { findUnique: jest.fn() },
     tax_invoice: { upsert: jest.fn() },
     receipt: { create: jest.fn() },
+    job: { updateMany: jest.fn() },
   },
 }));
 jest.mock("@/lib/flowaccount", () => ({ flowAccount: jest.fn() }));
@@ -24,6 +25,7 @@ const getSessionMock = getSession as jest.Mock;
 const findPayment = prisma.payment.findUnique as jest.Mock;
 const saveTaxInvoice = prisma.tax_invoice.upsert as jest.Mock;
 const createReceipt = prisma.receipt.create as jest.Mock;
+const closeJob = prisma.job.updateMany as jest.Mock;
 const flowAccountMock = flowAccount as jest.Mock;
 const notifyReceiptMock = notifyReceiptIssued as jest.Mock;
 
@@ -36,6 +38,7 @@ const INVOICE = {
   flowaccount_record_id: BigInt(500),
   flowaccount_serial: "BL001",
   quotation: {
+    quotation_id: 30,
     flowaccount_serial: "QT001",
     total_amount: 9170,
     set_count: 1,
@@ -425,5 +428,36 @@ describe("POST /api/admin/receipts", () => {
     expect(result.status).toBe(502);
     expect(result.data.error).toContain("ติดต่อ FlowAccount ไม่ได้");
     expect(calledPaths()).toEqual(["/bank-accounts"]);
+  });
+
+  testCase(RECEIPT, {
+    no: "19",
+    category: "Positive",
+    scenario: "ออกใบเสร็จงวดคงเหลือ → ปิดงานของใบเสนอราคานั้น",
+    prerequisites: "งานเสร็จสิ้นแล้ว",
+    data: "invoice.type = balance",
+    steps: ["ยิง POST"],
+    expected: "งาน completed → closed · เอกสารเขียนงวดที่ 2",
+  }, async () => {
+    findPayment.mockResolvedValue({ ...PAYMENT, invoice: { ...INVOICE, type: "balance" } });
+    expect((await issue()).status).toBe(200);
+    expect(closeJob.mock.calls).toEqual([[{ where: { quotation_id: 30, status: "completed" }, data: { status: "closed" } }]]);
+    expect(sentTo("/upgrade/tax-invoices").remarks).toContain("งวดที่ 2 (คงเหลือ)");
+  });
+
+  testCase(RECEIPT, {
+    no: "20",
+    category: "Negative",
+    scenario: "ใบเสร็จมัดจำ หรือใบเสร็จคงเหลือออกไม่ผ่าน → ไม่ปิดงาน",
+    prerequisites: "-",
+    data: "deposit สำเร็จ · balance ที่ FA ไม่รับ",
+    steps: ["ยิง POST ทีละกรณี"],
+    expected: "ไม่แตะตาราง job",
+  }, async () => {
+    expect((await issue()).status).toBe(200);
+    flowAccountMock.mockResolvedValue(FA_FAIL);
+    findPayment.mockResolvedValue({ ...PAYMENT, invoice: { ...INVOICE, type: "balance" } });
+    expect((await issue()).status).toBe(502);
+    expect(closeJob).not.toHaveBeenCalled();
   });
 });

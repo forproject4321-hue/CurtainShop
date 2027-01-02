@@ -1,9 +1,12 @@
+// POST /api/admin/invoices   ออกใบแจ้งหนี้ใน FlowAccount + บันทึก DB + แจ้ง LINE
+//   body: { quotation_id: 30, type: "deposit" } = มัดจำ   หน้าที่เรียก: app/admin/contracts/[id]/IssueDepositInvoiceButton.tsx
+//   body: { quotation_id: 30, type: "balance" } = คงเหลือ  หน้าที่เรียก: app/admin/jobs/IssueBalanceInvoiceButton.tsx
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/admin-auth";
 import { prisma } from "@/lib/prisma";
 import { meetsRequirements, requires } from "@/lib/status-rules";
 import { flowAccount } from "@/lib/flowaccount";
-import { amountFields, contactFields, FA_DOC_TYPE, faDoc, itemListText, today } from "@/lib/documents";
+import { amountFields, contactFields, FA_DOC_TYPE, faDoc, itemListText, r2, today } from "@/lib/documents";
 import { notifyInvoiceIssued } from "@/lib/line";
 import { installmentRemarks } from "@/lib/quotation";
 
@@ -15,14 +18,18 @@ export async function POST(req: Request) {
   // บล็อก 2: อ่าน id,type  → 400  
   const body = await req.json().catch(() => null);
   if (!/^\d+$/.test(body?.quotation_id )) return NextResponse.json({ error: "ไม่พบใบเสนอราคา" }, { status: 400 });
-  if (body.type !== "deposit") return NextResponse.json({ error: "รับเฉพาะใบแจ้งหนี้มัดจำ" }, { status: 400 });
+  const type = body.type;
+  if (type !== "deposit" && type !== "balance") {
+    return NextResponse.json({ error: "ชนิดใบแจ้งหนี้ไม่ถูกต้อง" }, { status: 400 });
+  }
 
   try {
-    // บล็อก 3: หาใบเสนอราคา + เช็กใบสัญญา เช็กสถานะ → 404 / 409
+    // บล็อก 3: หาใบเสนอราคา + เช็กใบสัญญา (มัดจำ) / เช็กงานเสร็จ (คงเหลือ) → 404 / 409
     const quotation = await prisma.quotation.findUnique(
     { where: { quotation_id: Number(body.quotation_id) },
      include:{
         contract: true,
+        job: true,
         invoice: {select: {type: true}} ,//ถ้าตรวจแล้วเจอ = แสดงว่าเคยออกแล้วใช้กับบล็อค 4
        quotation_item: {include: {product: true}},
     }
@@ -30,20 +37,36 @@ export async function POST(req: Request) {
     );
     
     if (!quotation) return NextResponse.json({ error: "ไม่พบใบเสนอราคา" }, { status: 404 });
-    if (!meetsRequirements(requires.invoice,{ contract :quotation.contract?.status ?? "" })) {
+    // มัดจำ: ใบสัญญาต้องตรวจผ่านแล้ว
+    if (type === "deposit" && !meetsRequirements(requires.invoice,{ contract :quotation.contract?.status ?? "" })) {
       return NextResponse.json({ error: "ใบสัญญายังไม่ผ่านการตรวจสอบ ออกใบแจ้งหนี้ไม่ได้" }, { status: 409 });
+    }
+    // คงเหลือ: งานต้องเสร็จแล้ว
+    if (type === "balance" && quotation.job?.status !== "completed") {
+      return NextResponse.json({ error: "งานยังไม่เสร็จ ออกใบแจ้งหนี้คงเหลือไม่ได้" }, { status: 409 });
     }
     //บล็อก 4: 
     // หาใบเสนอราคาใน FA เพื่อ upgrade invoice 
     if(!quotation.flowaccount_record_id){
         return NextResponse.json({ error:"ใบเสนอราคานี้ยังไม่มีใน FlowAccount"},{status:409});
     }
-    //หาว่าใบเสนอราคานี้เคยออกมัดจำไปหรือยัง 
-    if (quotation.invoice.some((invoice) => invoice.type === "deposit")) {
-        return NextResponse.json({ error:"ใบเสนอราคานี้ออกใบแจ้งหนี้มัดจำแล้ว"},{status:409});
+    //หาว่าใบเสนอราคานี้เคยออกงวดนี้ไปหรือยัง 
+    if (quotation.invoice.some((invoice) => invoice.type === type)) {
+        const typeText = type === "deposit" ? "มัดจำ" : "คงเหลือ";
+        return NextResponse.json({ error:`ใบเสนอราคานี้ออกใบแจ้งหนี้${typeText}แล้ว`},{status:409});
     }
     //บล็อค 5: เตรียม payload ที่จะใส่ใบแจ้งหนี้
-    const amount = Number(quotation.deposit_amount);  // Decimal → Number
+    const total = Number(quotation.total_amount);      // Decimal → Number
+    const deposit = Number(quotation.deposit_amount);
+    // ยอด + ชื่อรายการ + ชื่องวด แยกตามชนิด (คำเดียวกับใบเสร็จใน api/admin/receipts)
+    let amount = deposit;
+    let itemName = `ค่ามัดจำ ใบเสนอราคา ${quotation.flowaccount_serial}`;
+    let installment = "งวดที่ 1 (มัดจำ)";
+    if (type === "balance") {
+      amount = r2(total - deposit); // 10,700 - 5,350 = 5,350
+      itemName = `ค่างวดคงเหลือ ใบเสนอราคา ${quotation.flowaccount_serial}`;
+      installment = "งวดที่ 2 (คงเหลือ)";
+    }
     const dueDate = today(7);                          // ครบกำหนด (ยังไม่สเถียร)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const customer = (quotation.details as any).customer;
@@ -52,32 +75,47 @@ export async function POST(req: Request) {
     const sets = Number(quotation.set_count) || 1;
     const description = itemListText(quotation.quotation_item, sets);
     //ตัว หมายเหตุเอกสารอ้างอิงใบเสนอราคา 
-    const remarks = installmentRemarks("งวดที่ 1 (มัดจำ)",Number(quotation.total_amount),quotation.flowaccount_serial)
+    const remarks = installmentRemarks(installment, total, quotation.flowaccount_serial)
     
-    // บล็อก 6: upgrade ใบเสนอราคา → ใบแจ้งหนี้ใน FA → 502
-    let doc = null;
-    try {
-        //ส่ง payload
-    const res = await flowAccount("POST", "/upgrade/billing-notes", {
-        
+    // บล็อก 6: ออกใบแจ้งหนี้ใน FA → 502
+    //   ช่องที่ทั้ง 2 งวดใช้เหมือนกัน
+    const payload = {
         creditType: 1,
         dueDate: dueDate,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         projectName: (quotation.details as any).project_name ?? "",
         reference: quotation.flowaccount_serial,
          ...contactFields(customer),
-         ...amountFields(amount, `ค่ามัดจำ ใบเสนอราคา ${quotation.flowaccount_serial}`, description),
+         ...amountFields(amount, itemName, description),
          remarks: remarks,
-         "documentReference": [
+    };
+
+    let doc = null;
+    try {
+      let res = null;
+      if (type === "deposit") {
+        // มัดจำ: แปลง (upgrade) จากใบเสนอราคา
+        res = await flowAccount("POST", "/upgrade/billing-notes", {
+          ...payload,
+          documentReference: [
             {
-            "recordId": Number(quotation.flowaccount_record_id),
-            "referenceDocumentSerial": quotation.flowaccount_serial,
-            "referenceDocumentType": FA_DOC_TYPE.quotation
+              recordId: Number(quotation.flowaccount_record_id),
+              referenceDocumentSerial: quotation.flowaccount_serial,
+              referenceDocumentType: FA_DOC_TYPE.quotation,
             },
-        ],
-        "documentStructureType": "UpgradeSimpleDocument"
-    });
-    doc = faDoc(res);
+          ],
+          documentStructureType: "UpgradeSimpleDocument",
+        });
+      } else {
+        // คงเหลือ: FA ไม่ให้ upgrade ใบเสนอราคาใบเดิมซ้ำ (code 70002)
+        //   จึงสร้างใบใหม่ แล้วอ้างเลขใบเสนอราคาในช่อง reference กับหมายเหตุแทน
+        res = await flowAccount("POST", "/billing-notes", {
+          ...payload,
+          publishedOn: today(),
+          documentStructureType: "SimpleDocument",
+        });
+      }
+      doc = faDoc(res);
     } catch {
     doc = null;
     }
@@ -89,7 +127,7 @@ export async function POST(req: Request) {
     const invoice = await prisma.invoice.create({
     data: {
         quotation_id: quotation.quotation_id,          
-        type: "deposit",                  
+        type: type,
         amount: amount,                 
         due_date: new Date(dueDate),               
         flowaccount_record_id: BigInt(doc.recordId),  
